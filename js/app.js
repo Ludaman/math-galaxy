@@ -382,6 +382,9 @@
 
       const bossUnlocked = partialPct >= 50;
       const isLocked = isSubLessonLocked(sub.id);
+      const lockIconSvg = isLocked
+        ? `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5" fill="currentColor" fill-opacity="0.22"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.4" fill="currentColor" stroke="none"/></svg>`
+        : `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V6.5a4 4 0 0 1 7.6-1.7"/></svg>`;
 
       const card = document.createElement("div");
       card.className = `sublesson-card ${isMastered ? "mastered" : ""} ${isLocked ? "excluded-quickplay" : ""}`;
@@ -395,7 +398,7 @@
         isLocked
           ? "Locked from random Quick Play modes (tap to include)"
           : "Included in random Quick Play modes (tap to lock out)"
-      }" aria-label="${isLocked ? "Unlock for Quick Play" : "Lock from Quick Play"}">${isLocked ? "🔒" : "🔓"}</button>
+      }" aria-label="${isLocked ? "Unlock for Quick Play" : "Lock from Quick Play"}">${lockIconSvg}</button>
             </div>
           </div>
           <h3>${escapeHtml(sub.title)}</h3>

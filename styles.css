@@ -1165,8 +1165,9 @@ select {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 32px;
+  height: 32px;
+  padding: 0;
   border-radius: 9px;
   border: 1px solid rgba(52, 211, 153, 0.4);
   background: rgba(52, 211, 153, 0.14);
@@ -1174,6 +1175,12 @@ select {
   font-size: 0.92rem;
   cursor: pointer;
   touch-action: manipulation;
+}
+
+.sub-lock-btn svg {
+  width: 17px;
+  height: 17px;
+  display: block;
 }
 
 .sub-lock-btn.is-locked {

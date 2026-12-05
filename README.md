@@ -1,0 +1,51 @@
+# 🚀 Math Galaxy Quest
+
+A free, privacy-first, mobile-friendly space math game built with plain HTML, CSS, and vanilla JavaScript—no logins, no backend servers, and no tracking.
+
+## Features
+- **4 Core Math Tracks (42 Sub-Lessons, 856 Problems):**
+  - **Addition, Subtraction, Multiplication, and Division**
+  - Covers foundational facts through 3-digit problems, negative numbers, and like-denominator fractions (with dedicated unsimplified vs. simplified exact-answer lessons and in-game rule hints).
+  - **Parent Sub-Lesson Locks (`🔓`/`🔒`):** Control which sub-lessons appear in random Quick Play modes. Multi-digit, fraction, and negative-number sub-lessons start locked by default.
+- **Multiple Ways to Play:**
+  - **Quick Play:** Adaptive mix weighted toward unmastered and missed problems.
+  - **Launch / Quick 5 / Boss Battle:** Practice individual sub-lessons with horizontal or vertical layouts and unlock a timed Boss Battle at 50% sub-lesson progress.
+  - **Asteroid Attack:** Interactive arcade mode where answers fly in as asteroids at varied speeds and angles.
+  - **Mystery Pod:** Missing-number equations (e.g., `6 × ? = 42`).
+  - **Alien Scanner:** Fast True/False equation verification.
+- **Rewards & Multi-Kid Profiles:**
+  - Star Coins, Battle Pass progression, Mystery Pet Eggs, ship paints/trails/weapons, and pet gear.
+  - Supports multiple local kid profiles and a shared mini leaderboard (managed in **⚙️**).
+- **Privacy & Cross-Device Save Transfer (`❓` Help):**
+  - Zero server-side storage: all progress stays in browser `localStorage`.
+  - Versioned (`MGQ1:` v1 Base64) plain-text **Export / Import** lets parents copy a kid's name, mastery progress, unlocks, and lesson locks across browsers or devices.
+
+## Project Structure
+```text
+├── index.html          # App shell, strict CSP meta tag, game views & modals
+├── styles.css          # Space theme, responsive mobile layout, stacked fractions
+├── manifest.json       # Web app manifest
+├── data/
+│   ├── addition.js     # Addition sub-lessons & problems
+│   ├── subtraction.js  # Subtraction sub-lessons & problems
+│   ├── multiplication.js
+│   ├── division.js
+│   └── rewards.js      # Battle pass tiers, ships, pets, and cosmetic items
+└── js/
+    ├── sound.js        # Web Audio API sound effects (no external audio files)
+    ├── svg-renderer.js # Procedural SVG spaceships, pets, eggs, and bosses
+    ├── storage.js      # Sanitized localStorage persistence & MGQ1 export/import
+    └── app.js          # Game loop, mastery engine, UI rendering & input handling
+```
+
+## Self-Hosting
+Because Math Galaxy Quest is 100% static files with no build step:
+
+1. **Local preview:** Open `index.html` directly or serve the folder with any static server (`npx serve .` or `python -m http.server`).
+2. **GitHub Pages (Free):**
+   - Fork or push this repo to a public GitHub repository.
+   - Go to **Settings → Pages → Deploy from a branch**, pick `main` and `/ (root)`, and click **Save**.
+3. **Firebase Hosting / Cloudflare Pages / Netlify:** Deploy the repository root directly. (On platforms supporting custom HTTP headers, adding `X-Frame-Options: DENY` and `X-Content-Type-Options: nosniff` alongside the `<meta>` CSP in `index.html` is recommended.)
+
+## License & Cost
+Free for families, teachers, and self-hosters, with no plans to ever charge for access.

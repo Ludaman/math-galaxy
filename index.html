@@ -1,0 +1,564 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'; connect-src 'none';" />
+  <title>Math Galaxy Quest</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#1e1b4b" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="stars-bg" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-icon">🚀</span>
+      <div>
+        <h1>Math Galaxy</h1>
+        <div class="active-pilot-badge" title="Switch or rename players in ⚙️">
+          <span>🧑‍🚀</span> <span id="active-kid-label">Kid 1</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="stats-pills">
+      <div class="pill pill-coins" title="Star Coins for customizations">
+        <span>🪙</span> <span id="coins-count">0</span>
+      </div>
+      <div class="pill pill-solved" title="Total problems solved">
+        <span>⭐</span> <span id="solved-count">0</span> solved
+      </div>
+      <button id="mute-btn" class="icon-btn" title="Toggle sound effects" aria-label="Toggle sound">🔊</button>
+      <button id="help-info-btn" class="icon-btn" title="Parent Guide, Privacy & Save Transfer" aria-label="Help and Save Transfer">❓</button>
+      <button id="settings-tables-btn" class="icon-btn" title="Lesson Tables & Parent View" aria-label="Lesson Tables">⚙️</button>
+    </div>
+  </header>
+
+  <nav class="main-nav" aria-label="Primary navigation">
+    <button class="nav-btn active" data-tab="play">🎮 Play</button>
+    <button class="nav-btn" data-tab="hangar">🛸 Pets & Ships</button>
+    <button class="nav-btn" data-tab="leaderboard">🏆 Leaderboard</button>
+  </nav>
+
+  <main class="container">
+    <!-- ==================== PLAY TAB ==================== -->
+    <section id="tab-play" class="tab-panel active">
+      <!-- Mission Selection View -->
+      <div id="mission-select-view">
+        <div class="battlepass-card card">
+          <div class="battlepass-top">
+            <div class="unlock-preview-pair">
+              <div id="home-ship-preview" class="mini-avatar"></div>
+              <div id="home-pet-preview" class="mini-avatar"></div>
+            </div>
+            <div class="battlepass-headline">
+              <div class="unlock-header-row">
+                <strong id="next-unlock-title">Battle Pass</strong>
+                <span id="next-unlock-ratio" class="badge">0/3 ⭐</span>
+              </div>
+              <div id="next-unlock-sub" class="bp-compact-sub">3 more ⭐ → Mystery Egg</div>
+            </div>
+            <div class="bp-scroll-controls">
+              <button id="bp-scroll-left" class="bp-arrow-btn" aria-label="Scroll rewards left" title="Scroll left">◀</button>
+              <button id="bp-scroll-right" class="bp-arrow-btn" aria-label="Scroll rewards right" title="Scroll right">▶</button>
+            </div>
+          </div>
+
+          <div id="battle-pass-scroll" class="battle-pass-scroll" tabindex="0" aria-label="Battle Pass rewards track">
+            <div id="battle-pass-track" class="battle-pass-track"></div>
+          </div>
+        </div>
+
+        <div class="op-toolbar card">
+          <div class="toolbar-field">
+            <label for="operation-select">Math Skill</label>
+            <select id="operation-select">
+              <option value="addition" selected>➕ Addition</option>
+              <option value="subtraction">➖ Subtraction</option>
+              <option value="multiplication">✖️ Multiplication</option>
+              <option value="division">➗ Division</option>
+            </select>
+          </div>
+          <div class="toolbar-field">
+            <label for="round-length-select">Mission Length</label>
+            <select id="round-length-select">
+              <option value="5">5 Questions (Quick)</option>
+              <option value="10" selected>10 Questions (Sprint)</option>
+              <option value="15">15 Questions (Voyage)</option>
+              <option value="20">20 Questions (Galaxy)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="modes-row">
+          <div id="quick-play-banner" class="quick-play-card card">
+            <div class="quick-play-info">
+              <span class="lvl-pill">⚡ Adaptive Mix</span>
+              <h3 id="quick-play-title">Quick Play: Addition</h3>
+              <p id="quick-play-desc" class="muted">Mixes easy & harder problems automatically.</p>
+            </div>
+            <button id="quick-play-btn" class="primary-btn quick-play-btn">Quick Play ▶</button>
+          </div>
+
+          <div class="asteroid-card card">
+            <div class="quick-play-info">
+              <h3>☄️ Asteroid Attack</h3>
+              <p id="asteroid-status-msg" class="muted">Time attack! Blast incoming asteroids before impact.</p>
+            </div>
+            <button id="asteroid-play-btn" class="primary-btn asteroid-start-btn quick-play-btn">Asteroid Attack ☄️</button>
+          </div>
+
+          <div class="mystery-card card">
+            <div class="quick-play-info">
+              <h3>🔍 Mystery Pod</h3>
+              <p class="muted">Find the missing number! (e.g., 6 × ? = 42)</p>
+            </div>
+            <button id="mystery-play-btn" class="primary-btn mystery-start-btn quick-play-btn">Mystery Pod 🔍</button>
+          </div>
+
+          <div class="scanner-card card">
+            <div class="quick-play-info">
+              <h3>👽 Alien Scanner</h3>
+              <p class="muted">Fast reflex! Tap ✅ True or ❌ False.</p>
+            </div>
+            <button id="scanner-play-btn" class="primary-btn scanner-start-btn quick-play-btn">Alien Scanner 👽</button>
+          </div>
+        </div>
+
+        <div class="section-header">
+          <h2 id="sublesson-heading">Or Pick a Sub-Lesson</h2>
+          <span id="op-mastery-summary" class="badge">0 / 5 mastered</span>
+        </div>
+
+        <div id="sublesson-list" class="sublesson-grid"></div>
+      </div>
+
+      <!-- Active Mission View -->
+      <div id="mission-play-view" class="hidden">
+        <div class="play-hud card">
+          <button id="quit-mission-btn" class="ghost-btn">← Exit</button>
+          <div class="hud-center">
+            <div id="play-lesson-label" class="hud-title">Addition • Sums up to 10</div>
+            <div class="hud-meta">
+              <span id="hud-pilot-badge" class="hud-pilot-tag">Corbin</span>
+              <span>•</span>
+              <span>Q <strong id="hud-q-num">1</strong>/<strong id="hud-q-total">10</strong></span>
+              <span>•</span>
+              <span>⏱️ <strong id="hud-timer">0.0s</strong></span>
+              <span>•</span>
+              <span>🔥 <strong id="hud-streak">0</strong></span>
+            </div>
+          </div>
+          <div class="hud-coins">+<span id="hud-coins">0</span> 🪙</div>
+        </div>
+
+        <div class="space-stage card">
+          <div id="flight-track" class="flight-track">
+            <div class="planet-start">🌍</div>
+            <div class="flight-line">
+              <div id="flight-progress-bar" class="flight-line-fill" style="width: 0%"></div>
+              <div id="flight-craft" class="flight-craft" style="left: 0%">
+                <div id="play-ship-svg"></div>
+              </div>
+            </div>
+            <div class="planet-goal">🪐</div>
+          </div>
+
+          <!-- Boss Battle Arena (visible during Sub-Lesson Boss Battle) -->
+          <div id="boss-battle-stage" class="boss-arena hidden">
+            <div class="boss-fighters">
+              <div class="fighter-col">
+                <div class="hp-header">
+                  <span>🐾 Your Pet</span>
+                  <span id="pet-hp-text">100/100</span>
+                </div>
+                <div class="hp-track"><div id="pet-hp-fill" class="hp-fill pet-hp-fill" style="width: 100%"></div></div>
+              </div>
+              <div class="vs-badge">VS</div>
+              <div class="fighter-col">
+                <div class="hp-header">
+                  <span id="boss-name-label">👾 Space Boss</span>
+                  <span id="boss-hp-text">100/100</span>
+                </div>
+                <div class="hp-track"><div id="boss-hp-fill" class="hp-fill boss-hp-fill" style="width: 100%"></div></div>
+                <div class="boss-charge-row">
+                  <span class="charge-lbl">⚡ Attacking:</span>
+                  <div class="charge-track"><div id="boss-charge-fill" class="charge-fill" style="width: 0%"></div></div>
+                </div>
+              </div>
+            </div>
+            <div class="boss-visual-row">
+              <div id="boss-pet-slot" class="copilot-pet"></div>
+              <div id="boss-attack-fx" class="boss-attack-fx"></div>
+              <div id="boss-monster-svg" class="boss-monster-svg"></div>
+            </div>
+          </div>
+
+          <div id="copilot-corner" class="copilot-corner">
+            <div id="play-pet-svg" class="copilot-pet"></div>
+            <div id="pet-speech" class="speech-bubble">Let's blast off!</div>
+          </div>
+        </div>
+
+        <div id="question-card" class="question-card card">
+          <div id="layout-mode-bar" class="layout-mode-bar" role="group" aria-label="Problem layout style">
+            <button class="layout-pill active" data-layout="mix" title="Mix horizontal & stacked">🔀 Mix</button>
+            <button class="layout-pill" data-layout="horizontal" title="Left-to-right">↔ Row</button>
+            <button class="layout-pill" data-layout="vertical" title="Vertical stacked columns">↕ Stack</button>
+          </div>
+          <div id="question-rule-hint" class="rule-hint-banner hidden"></div>
+          <div id="question-prompt" class="question-prompt">3 + 4 = ?</div>
+          <div id="answer-display" class="answer-display empty">?</div>
+          <div id="feedback-banner" class="feedback-banner" aria-live="polite"></div>
+
+          <div id="numpad-grid" class="numpad" role="group" aria-label="Number pad">
+            <div id="pad-special-row" class="pad-special-row hidden">
+              <button id="pad-neg-btn" class="pad-btn pad-special" data-key="-">− Negative</button>
+              <button id="pad-slash-btn" class="pad-btn pad-special" data-key="/">/ Fraction</button>
+            </div>
+            <button class="pad-btn" data-key="1">1</button>
+            <button class="pad-btn" data-key="2">2</button>
+            <button class="pad-btn" data-key="3">3</button>
+            <button class="pad-btn" data-key="4">4</button>
+            <button class="pad-btn" data-key="5">5</button>
+            <button class="pad-btn" data-key="6">6</button>
+            <button class="pad-btn" data-key="7">7</button>
+            <button class="pad-btn" data-key="8">8</button>
+            <button class="pad-btn" data-key="9">9</button>
+            <button class="pad-btn pad-clear" data-key="clear">Clear</button>
+            <button class="pad-btn" data-key="0">0</button>
+            <button class="pad-btn pad-back" data-key="back">⌫</button>
+            <button class="pad-btn pad-submit" data-key="submit">LAUNCH ANSWER 🚀</button>
+          </div>
+
+          <div id="scanner-pad" class="scanner-pad hidden" role="group" aria-label="True or False scanner">
+            <button id="scan-true-btn" class="scan-btn scan-true">
+              <span class="scan-icon">✅</span>
+              <strong>TRUE</strong>
+              <span class="scan-sub">Equation is right!</span>
+            </button>
+            <button id="scan-false-btn" class="scan-btn scan-false">
+              <span class="scan-icon">❌</span>
+              <strong>FALSE</strong>
+              <span class="scan-sub">Alien trap!</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Full-Screen Asteroid Arcade View -->
+      <div id="asteroid-arcade-view" class="asteroid-arcade hidden">
+        <div class="ast-hud card">
+          <button id="ast-exit-btn" class="ghost-btn">← Exit</button>
+          <div class="ast-hud-mid">
+            <div class="ast-title">
+              <span id="ast-op-label">Addition</span> • Wave <strong id="ast-wave-num">1</strong>/<strong id="ast-wave-total">15</strong>
+            </div>
+            <div class="ast-sub-row">
+              <span id="ast-shields">🛡️ ❤️❤️❤️</span>
+              <span>•</span>
+              <span>⏱️ <strong id="ast-countdown">9.5s</strong></span>
+              <span>•</span>
+              <span>🔥 <strong id="ast-streak">0</strong></span>
+            </div>
+          </div>
+          <div class="hud-coins">+<span id="ast-coins">0</span> 🪙</div>
+        </div>
+
+        <div id="ast-sky" class="ast-sky card">
+          <div class="ast-timer-bar">
+            <div id="ast-timer-fill" class="ast-timer-fill" style="width: 100%"></div>
+          </div>
+          <div id="ast-targets-layer" class="ast-targets-layer"></div>
+          <div id="ast-laser-beam" class="ast-laser-beam hidden"></div>
+          <div id="ast-explosion" class="ast-explosion hidden">💥</div>
+          <div class="ast-shield-line"></div>
+          <div id="ast-ship-dock" class="ast-ship-dock">
+            <div id="ast-ship-svg" class="ast-ship-svg"></div>
+          </div>
+        </div>
+
+        <div id="ast-prompt-card" class="ast-prompt-card card">
+          <div id="ast-pet-svg" class="copilot-pet"></div>
+          <div class="ast-prompt-center">
+            <div id="ast-rule-hint" class="rule-hint-banner hidden" style="margin-bottom:4px;"></div>
+            <div id="ast-feedback" class="ast-feedback">Tap the asteroid with the right answer!</div>
+            <div id="ast-prompt" class="ast-prompt">7 × 8 = ?</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Mission Summary View -->
+      <div id="mission-summary-view" class="hidden">
+        <div class="summary-card card">
+          <div class="summary-hero">
+            <div id="summary-pet-svg" class="mini-avatar-lg"></div>
+            <div>
+              <h2 id="summary-heading">Mission Complete! 🎉</h2>
+              <p id="summary-sub" class="muted">Great flying across the Math Galaxy!</p>
+            </div>
+          </div>
+
+          <div id="new-unlock-callout" class="new-unlock-callout hidden"></div>
+
+          <div class="summary-stats">
+            <div class="stat-box">
+              <div class="stat-val" id="sum-correct">9 / 10</div>
+              <div class="stat-lbl">Correct</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="sum-time">24.2s</div>
+              <div class="stat-lbl">Total Time</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="sum-speed">2.7s</div>
+              <div class="stat-lbl">Sec / Correct</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-val" id="sum-coins">+24 🪙</div>
+              <div class="stat-lbl">Coins Earned</div>
+            </div>
+          </div>
+
+          <div id="summary-review-list" class="review-list"></div>
+
+          <div class="summary-actions">
+            <button id="play-again-btn" class="primary-btn">Play Again 🔁</button>
+            <button id="go-hangar-btn" class="secondary-btn">Customize Ship & Pet 🛸</button>
+            <button id="back-menu-btn" class="ghost-btn">All Lessons</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== HANGAR & PETS TAB ==================== -->
+    <section id="tab-hangar" class="tab-panel">
+      <div class="hangar-stage card">
+        <div class="hangar-preview-box">
+          <div id="hangar-ship-preview" class="hangar-ship"></div>
+          <div class="hangar-caption" id="hangar-ship-name">Comet Cruiser</div>
+        </div>
+        <div class="hangar-preview-box">
+          <div id="hangar-pet-preview" class="hangar-pet"></div>
+          <div class="hangar-caption" id="hangar-pet-name">Astro Pup</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>🌟 Unlock Progress Track (Earned by Solving Problems)</h3>
+        <p class="muted">You have solved <strong id="hangar-total-solved">0</strong> problems. Keep playing to unlock every spaceship and pet!</p>
+        <div id="unlock-track-grid" class="unlock-track-grid"></div>
+      </div>
+
+      <div class="card">
+        <div class="custom-tabs">
+          <button class="subtab-btn active" data-custom="ship">🚀 Spaceship & Parts</button>
+          <button class="subtab-btn" data-custom="pet">🐾 Pet & Gear</button>
+        </div>
+        <div id="hangar-custom-content"></div>
+      </div>
+    </section>
+
+    <!-- ==================== PARENT SETTINGS & LESSON TABLES TAB ==================== -->
+    <section id="tab-tables" class="tab-panel">
+      <div class="card parent-players-card">
+        <div class="tables-controls">
+          <div>
+            <h2>👨‍👩‍👧‍👦 Players & Kids</h2>
+            <p class="muted">Choose who is playing, rename kids, or add another player profile.</p>
+          </div>
+          <button id="add-kid-btn" class="primary-btn" style="flex: 0 0 auto;">+ Add Kid</button>
+        </div>
+        <div id="kids-manager-list" class="kids-manager-grid"></div>
+      </div>
+
+      <div class="card tables-controls">
+        <div>
+          <h2>📋 Sub-Lesson Question & Answer Tables</h2>
+          <p class="muted">Inspect every question & answer, check work, and track 50-point concept mastery.</p>
+        </div>
+        <label class="toggle-label">
+          <input type="checkbox" id="hide-answers-toggle" />
+          Hide Answers (Study Mode)
+        </label>
+      </div>
+
+      <div class="tables-selectors card">
+        <div id="tables-op-pills" class="pill-tabs"></div>
+        <div id="tables-sub-pills" class="pill-tabs secondary-pills"></div>
+      </div>
+
+      <div id="table-viewer-card" class="card">
+        <div class="table-header-bar">
+          <div>
+            <h3 id="table-title">Sums up to 10</h3>
+            <p id="table-desc" class="muted"></p>
+          </div>
+          <div class="table-actions">
+            <span id="table-mastery-badge" class="badge">0 / 25 mastered</span>
+            <button id="practice-from-table-btn" class="primary-btn">Practice This Lesson ▶</button>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="qa-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>ID</th>
+                <th>Question</th>
+                <th>Answer</th>
+                <th>Difficulty</th>
+                <th>Best Time</th>
+                <th>Mastery</th>
+                <th>Record</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="qa-table-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== LEADERBOARD TAB ==================== -->
+    <section id="tab-leaderboard" class="tab-panel">
+      <div class="card">
+        <div class="leaderboard-top">
+          <div>
+            <h2>🏆 Mini Space Leaderboard</h2>
+            <p class="muted">Compare your fastest mission speeds and highest correct scores!</p>
+          </div>
+          <div class="leaderboard-filters">
+            <select id="lb-op-filter">
+              <option value="all">All Operations</option>
+              <option value="addition">Addition (+)</option>
+              <option value="subtraction">Subtraction (−)</option>
+              <option value="multiplication">Multiplication (×)</option>
+              <option value="division">Division (÷)</option>
+            </select>
+            <button id="reset-progress-btn" class="danger-ghost-btn" title="Clear local save data">Reset Save</button>
+          </div>
+        </div>
+
+        <div class="leaderboard-split">
+          <div class="lb-panel">
+            <h3>⚡ Fastest Speed (Sec / Correct)</h3>
+            <div id="lb-speed-list" class="lb-list"></div>
+          </div>
+          <div class="lb-panel">
+            <h3>🎯 Most Correct Answers</h3>
+            <div id="lb-correct-list" class="lb-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Egg Hatch Reveal Modal -->
+  <div id="egg-hatch-modal" class="egg-hatch-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="hatch-title">
+    <div class="egg-hatch-card card">
+      <div id="hatch-stage" class="hatch-stage"></div>
+      <h2 id="hatch-title">An Egg Is Hatching! 🥚</h2>
+      <p id="hatch-subtitle" class="muted">Get ready to meet your new space pet...</p>
+      <button id="hatch-close-btn" class="primary-btn hidden" style="margin-top:12px;">Awesome! Take Them Flying 🚀</button>
+    </div>
+  </div>
+
+  <!-- Exit Confirmation Modal (when pressing Back on main Play screen) -->
+  <div id="exit-confirm-modal" class="egg-hatch-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="exit-modal-title">
+    <div class="egg-hatch-card card" style="border-color: var(--accent);">
+      <div style="font-size: 2.5rem; margin-bottom: 8px;">🚀</div>
+      <h2 id="exit-modal-title">Exit Math Galaxy?</h2>
+      <p class="muted">Your progress, pets, and coins are safely saved.</p>
+      <div class="summary-actions" style="justify-content: center; margin-top: 16px;">
+        <button id="exit-stay-btn" class="primary-btn">Stay & Play 🎮</button>
+        <button id="exit-leave-btn" class="secondary-btn">Yes, Exit</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Parent Help, Privacy & Device Transfer Modal -->
+  <div id="help-modal" class="egg-hatch-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+    <div class="help-modal-card card">
+      <div class="help-modal-header">
+        <h2 id="help-modal-title">❓ Parent Guide & Save Transfer</h2>
+        <button id="help-close-btn" class="icon-btn" aria-label="Close help" title="Close">✕</button>
+      </div>
+
+      <div class="help-section">
+        <h3>🔒 How Your Kid's Data Is Saved</h3>
+        <p class="muted">
+          <strong>No logins, no accounts, and no server storage:</strong> Everything—your kid's name, question progress, unlocked pets/ships, and locked lessons—is saved <strong>only inside this browser on this device</strong>.
+        </p>
+        <p class="muted">
+          We designed it this way to keep your family's privacy safe and keep the app simple and free to run. Because nothing is saved online, progress does <strong>not</strong> sync automatically between devices (phone vs. computer) or across different browsers on the same device (such as Chrome vs. Edge or Safari), and private/incognito windows will not keep saves after closing.
+        </p>
+      </div>
+
+      <div class="help-section">
+        <h3>📦 Move Progress Between Browsers &amp; Devices</h3>
+        <p class="muted" style="margin-bottom: 8px;">
+          Use plain-text save codes below to copy a kid's name, question mastery, and lesson locks from one browser or device to another (versioned format <code>v1</code> for backwards compatibility).
+        </p>
+
+        <div class="help-transfer-block">
+          <div class="help-transfer-row">
+            <label for="help-export-scope">Export:</label>
+            <select id="help-export-scope">
+              <option value="active">Active Kid Only</option>
+              <option value="all">All Kids on This Device</option>
+            </select>
+          </div>
+          <div class="help-btn-row">
+            <button id="help-export-btn" class="secondary-btn">📤 Create Save Code</button>
+            <button id="help-copy-btn" class="ghost-btn">📋 Copy Code</button>
+          </div>
+          <textarea id="help-export-text" class="help-code-box" rows="3" readonly placeholder="Tap 'Create Save Code' to generate plain-text backup..." aria-label="Exported save code"></textarea>
+        </div>
+
+        <div class="help-transfer-block">
+          <div class="help-transfer-row">
+            <label for="help-import-mode">Import into:</label>
+            <select id="help-import-mode">
+              <option value="merge">Match kid name (or add new)</option>
+              <option value="replace_active">Replace currently active kid</option>
+            </select>
+          </div>
+          <textarea id="help-import-text" class="help-code-box" rows="3" maxlength="500000" placeholder="Paste MGQ1:... save code here to load progress..." aria-label="Import save code"></textarea>
+          <div class="help-btn-row">
+            <button id="help-import-btn" class="primary-btn">📥 Import Progress</button>
+          </div>
+          <div id="help-transfer-status" class="help-transfer-status hidden" role="status" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div class="help-section">
+        <h3>💛 Free Forever, Donations & Open Source</h3>
+        <p class="muted">
+          Math Galaxy is completely free to use, and we do <strong>not</strong> plan to ever charge for it.
+        </p>
+        <div id="donation-placeholder-slot" class="help-placeholder-box">
+          <strong>☕ Support / Donation Spot (Coming Later):</strong> This app is free! In the future we may add an optional tip/donation link here to help support hosting—never required.
+        </div>
+        <div id="github-placeholder-slot" class="help-placeholder-box">
+          <strong>💻 Self-Host &amp; Source Code:</strong> Inspect the code, fork it, or host your own copy from our public GitHub repository:
+          <a href="https://github.com/Ludaman/math-galaxy" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">github.com/Ludaman/math-galaxy</a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="data/addition.js"></script>
+  <script src="data/subtraction.js"></script>
+  <script src="data/multiplication.js"></script>
+  <script src="data/division.js"></script>
+  <script src="data/rewards.js"></script>
+  <script src="js/sound.js"></script>
+  <script src="js/svg-renderer.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

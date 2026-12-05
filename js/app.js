@@ -1,0 +1,2508 @@
+// Main application logic for Math Galaxy Quest
+
+(function () {
+  const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
+
+  let root = window.GameStorage.loadRoot();
+  let state = root.kids[root.activeKidId];
+  window.SoundFX.setMuted(root.muted);
+
+  let selectedOp = "addition";
+  let selectedTableOp = "addition";
+  let selectedTableSubId = window.MATH_LESSONS.addition.subLessons[0].id;
+  let activeCustomTab = "ship";
+
+  // Active mission state
+  let mission = null;
+  let timerInterval = null;
+  let asteroidInterval = null;
+  let bossInterval = null;
+
+  const BOSS_NAMES = ["Meteor Crab", "Laser Cyclops", "Void Kraken", "Cyber Mech", "Galaxy Overlord"];
+
+  // ---------- Helpers ----------
+  function $(id) {
+    return document.getElementById(id);
+  }
+
+  function escapeHtml(str) {
+    return String(str ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function getLesson(opKey) {
+    return window.MATH_LESSONS[opKey];
+  }
+
+  function getSubLesson(opKey, subId) {
+    const op = getLesson(opKey);
+    return op.subLessons.find((s) => s.id === subId) || op.subLessons[0];
+  }
+
+  const MASTERY_MAX = 50;
+  const MASTERY_CORRECT_BASE = 12;
+  const MASTERY_FAST_BONUS = 8; // under 3.0s -> +20 total
+  const MASTERY_WRONG_PENALTY = 10;
+
+  function getProblemMasteryPoints(problemId) {
+    const stat = state.questionStats[problemId];
+    return stat && typeof stat.masteryPoints === "number" ? stat.masteryPoints : 0;
+  }
+
+  function isProblemMastered(problemId) {
+    return getProblemMasteryPoints(problemId) >= MASTERY_MAX;
+  }
+
+  function getSubLessonMasteryCount(subLesson) {
+    return subLesson.problems.filter((p) => isProblemMastered(p.id)).length;
+  }
+
+  function isSubLessonMastered(subLesson) {
+    return getSubLessonMasteryCount(subLesson) >= subLesson.masteryTarget;
+  }
+
+  function getAllUnlockMilestones() {
+    const shipNodes = window.GAME_REWARDS.ships.map((s) => ({
+      kind: "ship",
+      ...s
+    }));
+    const petNodes = window.GAME_REWARDS.pets.map((p) => ({
+      kind: "pet",
+      ...p
+    }));
+    return [...shipNodes, ...petNodes].sort((a, b) => a.unlockAt - b.unlockAt);
+  }
+
+  function getNextMilestone() {
+    return getAllUnlockMilestones().find((m) => state.totalCorrect < m.unlockAt) || null;
+  }
+
+  function isMilestoneUnlocked(item) {
+    return state.totalCorrect >= item.unlockAt;
+  }
+
+  function getProblemBestTimeLabel(problem) {
+    const stat = state.questionStats[problem.id];
+    if (stat && typeof stat.bestTimeSec === "number") {
+      return `${stat.bestTimeSec.toFixed(1)}s`;
+    }
+    return problem.bestTime || "N/A";
+  }
+
+  function claimEligibleBattlePassTiers() {
+    const newlyClaimed = [];
+    window.GAME_REWARDS.battlePass.forEach((tier) => {
+      if (state.totalCorrect >= tier.unlockAt && !state.claimedPassTiers.includes(tier.tier)) {
+        state.claimedPassTiers.push(tier.tier);
+        if (tier.coins) {
+          state.coins += tier.coins;
+        }
+        if (tier.kind === "item" && !state.unlockedItems.includes(tier.id)) {
+          state.unlockedItems.push(tier.id);
+        }
+        if (tier.kind === "ship") {
+          state.equipped.shipId = tier.id;
+        }
+        if (tier.kind === "pet") {
+          state.equipped.petId = tier.id;
+        }
+        newlyClaimed.push(tier);
+      }
+    });
+    return newlyClaimed;
+  }
+
+  function saveState() {
+    root.kids[root.activeKidId] = state;
+    window.GameStorage.saveRoot(root);
+  }
+
+  function getActiveTabName() {
+    const activePanel = document.querySelector(".tab-panel.active");
+    return activePanel ? activePanel.id.replace("tab-", "") : "play";
+  }
+
+  function isOnMainPlayHome() {
+    return (
+      getActiveTabName() === "play" &&
+      !mission &&
+      !$("mission-select-view").classList.contains("hidden") &&
+      $("egg-hatch-modal").classList.contains("hidden")
+    );
+  }
+
+  function initHistoryNavigation() {
+    try {
+      window.history.replaceState({ screen: "guard" }, "");
+      window.history.pushState({ screen: "home" }, "");
+    } catch (e) {
+      // Ignore if browser restricts history API
+    }
+  }
+
+  function pushScreenHistory(screenName) {
+    try {
+      const cur = window.history.state && window.history.state.screen;
+      if (cur === "home" || !cur || cur === "guard") {
+        window.history.pushState({ screen: screenName }, "");
+      } else if (cur !== screenName) {
+        window.history.replaceState({ screen: screenName }, "");
+      }
+    } catch (e) {
+      // Ignore
+    }
+  }
+
+  function ensureHomeHistory() {
+    try {
+      const cur = window.history.state && window.history.state.screen;
+      if (!cur || cur === "guard") {
+        window.history.pushState({ screen: "home" }, "");
+      } else if (cur !== "home") {
+        window.history.replaceState({ screen: "home" }, "");
+      }
+    } catch (e) {
+      // Ignore
+    }
+  }
+
+  function isSubLessonLocked(subId) {
+    return Array.isArray(state.lockedSubLessons) && state.lockedSubLessons.includes(subId);
+  }
+
+  function toggleSubLessonLock(subId) {
+    if (!Array.isArray(state.lockedSubLessons)) state.lockedSubLessons = [];
+    const idx = state.lockedSubLessons.indexOf(subId);
+    if (idx >= 0) {
+      state.lockedSubLessons.splice(idx, 1);
+    } else {
+      state.lockedSubLessons.push(subId);
+    }
+    saveState();
+  }
+
+  function syncDefaultLockedSubLessons() {
+    if (!Array.isArray(state.lockedSubLessons)) state.lockedSubLessons = [];
+    if (!Array.isArray(state.seenDefaultLocks)) state.seenDefaultLocks = [];
+    let changed = false;
+    OPS_ORDER.forEach((opKey) => {
+      const op = getLesson(opKey);
+      op.subLessons.forEach((sub) => {
+        if (sub.defaultLocked && !state.seenDefaultLocks.includes(sub.id)) {
+          state.seenDefaultLocks.push(sub.id);
+          if (!state.lockedSubLessons.includes(sub.id)) {
+            state.lockedSubLessons.push(sub.id);
+          }
+          changed = true;
+        }
+      });
+    });
+    return changed;
+  }
+
+  function hasUnlockedSubLesson(opKey) {
+    const op = getLesson(opKey);
+    return op.subLessons.some((sub) => !isSubLessonLocked(sub.id));
+  }
+
+  function switchKid(kidId) {
+    if (!root.kids[kidId]) return;
+    if (mission) exitMissionToMenu({ skipHistory: true });
+    root.activeKidId = kidId;
+    state = root.kids[kidId];
+    syncDefaultLockedSubLessons();
+    claimEligibleBattlePassTiers();
+    saveState();
+    renderTopBar();
+    switchTab(getActiveTabName(), { skipHistory: true });
+  }
+
+  // ---------- Header & Navigation ----------
+  function renderTopBar() {
+    $("active-kid-label").textContent = state.pilotName;
+    $("coins-count").textContent = state.coins;
+    $("solved-count").textContent = state.totalCorrect;
+    $("mute-btn").textContent = root.muted ? "🔇" : "🔊";
+  }
+
+  function switchTab(tabName, options) {
+    const opts = options || {};
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.tab === tabName);
+    });
+    const gearBtn = $("settings-tables-btn");
+    if (gearBtn) gearBtn.classList.toggle("active", tabName === "tables");
+
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.id === `tab-${tabName}`);
+    });
+
+    if (!opts.skipHistory) {
+      if (tabName === "play" && isOnMainPlayHome()) {
+        ensureHomeHistory();
+      } else if (tabName !== "play") {
+        pushScreenHistory(tabName);
+      }
+    }
+
+    if (tabName === "play") renderPlayHome();
+    if (tabName === "hangar") renderHangar();
+    if (tabName === "tables") renderLessonTables();
+    if (tabName === "leaderboard") renderLeaderboard();
+  }
+
+  // ---------- Play Home / Mission Select & Battle Pass ----------
+  function renderBattlePass() {
+    $("home-ship-preview").innerHTML = window.SVGRenderer.renderShip(state.equipped);
+    $("home-pet-preview").innerHTML = window.SVGRenderer.renderPet(state.equipped);
+
+    const tiers = window.GAME_REWARDS.battlePass;
+    const nextTier = tiers.find((t) => state.totalCorrect < t.unlockAt) || null;
+    const claimedCount = tiers.filter((t) => state.totalCorrect >= t.unlockAt).length;
+
+    if (!nextTier) {
+      $("next-unlock-title").textContent = `Battle Pass (${tiers.length}/${tiers.length}) 🌟`;
+      $("next-unlock-ratio").textContent = `${state.totalCorrect} ⭐`;
+      $("next-unlock-sub").textContent = "All Battle Pass rewards unlocked!";
+    } else {
+      const remaining = nextTier.unlockAt - state.totalCorrect;
+      const displayNextName = nextTier.kind === "pet" ? "Mystery Egg" : nextTier.name;
+      $("next-unlock-title").textContent = `Next: ${displayNextName}`;
+      $("next-unlock-ratio").textContent = `${state.totalCorrect}/${nextTier.unlockAt} ⭐`;
+      $("next-unlock-sub").textContent = `${remaining} more ⭐ • Tier ${claimedCount + 1}/${tiers.length}`;
+    }
+
+    const track = $("battle-pass-track");
+    track.innerHTML = "";
+    let nextTierEl = null;
+
+    tiers.forEach((tier, idx) => {
+      const prevAt = idx === 0 ? 0 : tiers[idx - 1].unlockAt;
+      const isClaimed = state.totalCorrect >= tier.unlockAt;
+      const isNextUp = nextTier && nextTier.tier === tier.tier;
+
+      let pct = 0;
+      if (isClaimed) {
+        pct = 100;
+      } else if (state.totalCorrect > prevAt) {
+        pct = Math.min(100, Math.round(((state.totalCorrect - prevAt) / Math.max(1, tier.unlockAt - prevAt)) * 100));
+      }
+
+      let previewHtml = `<span>${tier.icon}</span>`;
+      let displayTitle = tier.name;
+      let displaySubtitle = tier.subtitle;
+
+      if (tier.kind === "ship") {
+        previewHtml = window.SVGRenderer.renderShip({ ...state.equipped, shipId: tier.id });
+      } else if (tier.kind === "pet") {
+        if (isClaimed) {
+          previewHtml = window.SVGRenderer.renderPet({ ...state.equipped, petId: tier.id });
+        } else {
+          previewHtml = window.SVGRenderer.renderEgg(tier.id, false);
+          displayTitle = "Mystery Egg";
+          displaySubtitle = "Hatch to reveal!";
+        }
+      }
+
+      const card = document.createElement("div");
+      card.className = `bp-tier ${isClaimed ? "claimed" : ""} ${isNextUp ? "next-up" : ""}`;
+      card.innerHTML = `
+        <div class="bp-tier-header">
+          <span>TIER ${tier.tier}</span>
+          <span>${tier.unlockAt} ⭐</span>
+        </div>
+        <div class="bp-preview">${previewHtml}</div>
+        <div class="bp-name">${displayTitle}</div>
+        <div class="bp-sub">${displaySubtitle}</div>
+        <div class="bp-status-pill">${isClaimed ? (tier.kind === "pet" ? "Hatched ✓" : "Unlocked ✓") : isNextUp ? "NEXT UP" : `${tier.unlockAt - state.totalCorrect} to go`}</div>
+        <div class="bp-bar-wrap">
+          <div class="bp-bar-fill" style="width:${pct}%"></div>
+        </div>
+      `;
+
+      if (isNextUp) nextTierEl = card;
+      track.appendChild(card);
+    });
+
+    // Center/bring the next-up tier into view cleanly without jumping page vertically
+    const scroller = $("battle-pass-scroll");
+    if (nextTierEl && scroller) {
+      const targetLeft = Math.max(0, nextTierEl.offsetLeft - 90);
+      scroller.scrollLeft = targetLeft;
+    }
+  }
+
+  function renderQuickPlayBanner() {
+    const op = getLesson(selectedOp);
+    $("quick-play-title").textContent = `Quick Play: ${op.label}`;
+    $("quick-play-desc").textContent =
+      `Random ${op.label.toLowerCase()} mix — adapts as you master facts.`;
+  }
+
+  function renderOperationSelect() {
+    const sel = $("operation-select");
+    if (sel) sel.value = selectedOp;
+  }
+
+  function renderSubLessons() {
+    const op = getLesson(selectedOp);
+    const masteredLessons = op.subLessons.filter(isSubLessonMastered).length;
+    $("sublesson-heading").textContent = `${op.label} Sub-Lessons`;
+    $("op-mastery-summary").textContent = `${masteredLessons} / ${op.subLessons.length} mastered`;
+
+    const list = $("sublesson-list");
+    list.innerHTML = "";
+
+    op.subLessons.forEach((sub) => {
+      const masteredFacts = getSubLessonMasteryCount(sub);
+      const isMastered = isSubLessonMastered(sub);
+      const masteredPct = Math.min(100, Math.round((masteredFacts / sub.masteryTarget) * 100));
+      const totalPts = sub.problems.reduce((sum, p) => sum + getProblemMasteryPoints(p.id), 0);
+      const practicingFacts = sub.problems.filter((p) => {
+        const pts = getProblemMasteryPoints(p.id);
+        return pts > 0 && pts < MASTERY_MAX;
+      }).length;
+      const partialPct = isMastered
+        ? 100
+        : Math.max(masteredPct, Math.min(100, Math.round((totalPts / (sub.masteryTarget * MASTERY_MAX)) * 100)));
+
+      const statusLabel = isMastered
+        ? "✓ Mastered!"
+        : partialPct > 0
+        ? `${masteredFacts}/${sub.masteryTarget} mastered • ${partialPct}%`
+        : `0/${sub.masteryTarget} goal`;
+      const subHint =
+        !isMastered && practicingFacts > 0
+          ? `${practicingFacts} fact${practicingFacts === 1 ? "" : "s"} in progress`
+          : sub.description;
+
+      const bossUnlocked = partialPct >= 50;
+      const isLocked = isSubLessonLocked(sub.id);
+
+      const card = document.createElement("div");
+      card.className = `sublesson-card ${isMastered ? "mastered" : ""} ${isLocked ? "excluded-quickplay" : ""}`;
+      card.innerHTML = `
+        <div>
+          <div class="sub-top">
+            <span class="lvl-pill">Level ${sub.level}</span>
+            <div class="sub-top-right">
+              <span class="mastery-pill">${statusLabel}</span>
+              <button type="button" class="sub-lock-btn ${isLocked ? "is-locked" : ""}" title="${
+        isLocked
+          ? "Locked from random Quick Play modes (tap to include)"
+          : "Included in random Quick Play modes (tap to lock out)"
+      }" aria-label="${isLocked ? "Unlock for Quick Play" : "Lock from Quick Play"}">${isLocked ? "🔒" : "🔓"}</button>
+            </div>
+          </div>
+          <h3>${escapeHtml(sub.title)}</h3>
+          <p class="muted">${escapeHtml(subHint)}</p>
+          ${isLocked ? '<span class="excluded-tag">🔒 Excluded from random Quick Play</span>' : ""}
+        </div>
+        <div>
+          <div class="progress-track" style="margin-bottom:10px;" title="Green: fully mastered (50/50) • Blue: partial mastery points">
+            <div class="progress-fill-partial" style="width:${partialPct}%"></div>
+            <div class="progress-fill" style="width:${masteredPct}%"></div>
+          </div>
+          <div class="sub-actions">
+            <button class="primary-btn start-btn">Launch ▶</button>
+            <button class="chill-btn quick-sub-btn" title="Relaxed 5-question practice (no timer pressure!)">🌱 Quick 5</button>
+            <button class="boss-btn" ${bossUnlocked ? "" : "disabled"} title="${
+        bossUnlocked
+          ? "Challenge the Sub-Lesson Boss!"
+          : "Reach 50% progress in this lesson to unlock Boss Battle"
+      }">${bossUnlocked ? "👾 Boss" : "🔒 Boss (50%)"}</button>
+          </div>
+        </div>
+      `;
+
+      card.querySelector(".sub-lock-btn").addEventListener("click", () => {
+        window.SoundFX.click();
+        toggleSubLessonLock(sub.id);
+        renderSubLessons();
+      });
+      card.querySelector(".start-btn").addEventListener("click", () => {
+        startMission(selectedOp, sub.id);
+      });
+      card.querySelector(".quick-sub-btn").addEventListener("click", () => {
+        startMission(selectedOp, sub.id, { chillPractice: true, count: 5 });
+      });
+      card.querySelector(".boss-btn").addEventListener("click", () => {
+        if (!bossUnlocked) return;
+        startMission(selectedOp, sub.id, { bossBattle: true, subLevel: sub.level, count: 20 });
+      });
+
+      list.appendChild(card);
+    });
+  }
+
+  function renderPlayHome() {
+    renderBattlePass();
+    renderOperationSelect();
+    renderQuickPlayBanner();
+    renderSubLessons();
+  }
+
+  // ---------- Active Mission Runner ----------
+  function buildAdaptiveQueue(opKey, count) {
+    const op = getLesson(opKey);
+    const unlockedSubs = op.subLessons.filter((sub) => !isSubLessonLocked(sub.id));
+    const sourceSubs = unlockedSubs.length > 0 ? unlockedSubs : [op.subLessons[0]];
+
+    const allProblems = sourceSubs.flatMap((sub) =>
+      sub.problems.map((p) => ({
+        ...p,
+        difficulty: p.difficulty || sub.level || 1,
+        ruleHint: sub.ruleHint || p.ruleHint || ""
+      }))
+    );
+
+    // Track completion ratio per difficulty level (1..12)
+    const levelStats = {};
+    for (let d = 1; d <= 12; d++) {
+      const atLevel = allProblems.filter((p) => p.difficulty === d);
+      const done = atLevel.filter((p) => isProblemMastered(p.id)).length;
+      levelStats[d] = atLevel.length > 0 ? done / atLevel.length : 1;
+    }
+
+    // Easier problems have higher base weights; mastery points (0..50) smoothly reduce
+    // frequency as a fact reaches 50/50. If a mastered fact gets missed, its points drop
+    // below 50 so it re-enters the active practice pool above hard unstarted facts.
+    const BASE_WEIGHTS = {
+      1: 42, 2: 24, 3: 12, 4: 5, 5: 3, 6: 2, 7: 1.5, 8: 1,
+      9: 1.2, 10: 1, 11: 1.2, 12: 1
+    };
+
+    const weightedPool = allProblems.map((p) => {
+      const diff = p.difficulty;
+      let weight = BASE_WEIGHTS[diff] || 4;
+      const stat = state.questionStats[p.id];
+      const pts = getProblemMasteryPoints(p.id);
+      const mastered = pts >= MASTERY_MAX;
+
+      if (mastered) {
+        // Fully mastered (50/50): keep a low constant review probability
+        weight = 0.5;
+      } else {
+        // Taper weight gently as mastery climbs from 0 toward 50,
+        // while keeping partially mastered facts well above 0.5
+        const masteryScale = 1 - (pts / MASTERY_MAX) * 0.6;
+        weight *= masteryScale;
+
+        // If previous difficulty tier is mostly mastered, boost this next tier
+        if (diff > 1 && levelStats[diff - 1] >= 0.6) {
+          weight *= 2.2;
+        }
+        // If missed recently or struggled previously, boost back above harder concepts
+        if (stat && (stat.lastWrong || stat.wrong > stat.correct)) {
+          weight *= 1.85;
+        }
+      }
+
+      return { problem: p, weight: Math.max(0.25, weight) };
+    });
+
+    const picked = [];
+    let available = [...weightedPool];
+
+    while (picked.length < count) {
+      if (available.length === 0) available = [...weightedPool];
+      const totalWeight = available.reduce((acc, item) => acc + item.weight, 0);
+      let roll = Math.random() * totalWeight;
+      let chosenIdx = available.length - 1;
+      for (let i = 0; i < available.length; i++) {
+        roll -= available[i].weight;
+        if (roll <= 0) {
+          chosenIdx = i;
+          break;
+        }
+      }
+      picked.push(available[chosenIdx].problem);
+      available.splice(chosenIdx, 1);
+    }
+
+    return picked;
+  }
+
+  function buildQuestionQueue(subLesson, count) {
+    // Prioritize unmastered or previously missed questions first, then shuffle cleanly
+    const tagged = subLesson.problems.map((p) => ({
+      ...p,
+      ruleHint: subLesson.ruleHint || p.ruleHint || ""
+    }));
+    const unmastered = [];
+    const mastered = [];
+    tagged.forEach((p) => {
+      if (isProblemMastered(p.id)) mastered.push(p);
+      else unmastered.push(p);
+    });
+
+    const shuffle = (arr) => {
+      const copy = [...arr];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    };
+
+    const ordered = [...shuffle(unmastered), ...shuffle(mastered)];
+    const queue = [];
+    while (queue.length < count) {
+      queue.push(...(queue.length === 0 ? ordered : shuffle(tagged)));
+    }
+    return queue.slice(0, count);
+  }
+
+  function getAsteroidTimeLimit(index, problem) {
+    // Dynamic countdown: starts around 9.5s and speeds up to 3.8s across the 15-wave assault
+    const baseSec = Math.max(3.8, 9.5 - index * 0.4);
+    const diffBonus = (problem.difficulty || 1) >= 4 ? 1.2 : 0;
+    return Number((baseSec + diffBonus).toFixed(1));
+  }
+
+  function gcd(a, b) {
+    let x = Math.abs(a);
+    let y = Math.abs(b);
+    while (y) {
+      const t = y;
+      y = x % y;
+      x = t;
+    }
+    return x || 1;
+  }
+
+  function generateDistractors(problem, count) {
+    const ans = problem.a;
+
+    // Fraction answer distractors (string "n/d")
+    if (typeof ans === "string" && ans.includes("/")) {
+      const [nStr, dStr] = ans.split("/");
+      const n = parseInt(nStr, 10);
+      const d = parseInt(dStr, 10);
+      const candidates = new Set();
+
+      // Common denominator mistakes or nearby numerators
+      if (n > 1) candidates.add(`${n - 1}/${d}`);
+      candidates.add(`${n + 1}/${d}`);
+      if (n > 2) candidates.add(`${n - 2}/${d}`);
+      candidates.add(`${n + 2}/${d}`);
+      candidates.add(`${n}/${d + d}`);
+      if (d > 2) candidates.add(`${n}/${d - 1}`);
+      candidates.add(`${n}/${d + 1}`);
+
+      const g = gcd(n, d);
+      if (g > 1) {
+        candidates.add(`${n / g}/${d / g}`);
+      }
+      ["1/2", "1/3", "2/3", "1/4", "3/4", "2/5", "3/5"].forEach((f) => candidates.add(f));
+
+      const valid = Array.from(candidates).filter((v) => v !== ans);
+      for (let i = valid.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [valid[i], valid[j]] = [valid[j], valid[i]];
+      }
+      return valid.slice(0, count);
+    }
+
+    const parts = parseMathPrompt(problem.q);
+    const candidates = new Set();
+    const allowNegatives = ans < 0 || String(problem.q).includes("-");
+
+    if (parts) {
+      const l = parseInt(parts.left, 10);
+      const r = parseInt(parts.right, 10);
+      if (parts.op === "×") {
+        candidates.add((l + 1) * r);
+        candidates.add(Math.max(0, l - 1) * r);
+        candidates.add(l * (r + 1));
+        candidates.add(l * Math.max(0, r - 1));
+      } else if (parts.op === "+" || parts.op === "−") {
+        candidates.add(ans + 10);
+        candidates.add(ans - 10);
+      }
+    }
+
+    if (ans !== 0) candidates.add(-ans);
+    [1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, 8, 10].forEach((d) => candidates.add(ans + d));
+
+    const valid = Array.from(candidates).filter((v) => (allowNegatives || v >= 0) && v !== ans);
+    for (let i = valid.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [valid[i], valid[j]] = [valid[j], valid[i]];
+    }
+
+    const picked = valid.slice(0, count);
+    let fallback = 1;
+    while (picked.length < count) {
+      if (!picked.includes(ans + fallback) && ans + fallback !== ans) {
+        picked.push(ans + fallback);
+      }
+      fallback += 1;
+    }
+    return picked;
+  }
+
+  function renderAsteroidShields() {
+    const el = $("ast-shields");
+    if (!el || !mission) return;
+    const hearts = "❤️".repeat(Math.max(0, mission.shields)) + "🤍".repeat(Math.max(0, 3 - mission.shields));
+    el.textContent = `🛡️ ${hearts}`;
+  }
+
+  function fireShipLaserAt(targetEl) {
+    const sky = $("ast-sky");
+    const beam = $("ast-laser-beam");
+    const boom = $("ast-explosion");
+    const dock = $("ast-ship-dock");
+    if (!sky || !beam || !boom || !dock || !targetEl) return;
+
+    const weapon =
+      window.GAME_REWARDS.shipWeapons.find((w) => w.id === state.equipped.shipWeaponId) ||
+      window.GAME_REWARDS.shipWeapons[0];
+
+    const skyRect = sky.getBoundingClientRect();
+    const dockRect = dock.getBoundingClientRect();
+    const rockRect = targetEl.getBoundingClientRect();
+
+    const startX = dockRect.left + dockRect.width / 2 - skyRect.left;
+    const startY = dockRect.top + 8 - skyRect.top;
+    const endX = rockRect.left + rockRect.width / 2 - skyRect.left;
+    const endY = rockRect.top + rockRect.height / 2 - skyRect.top;
+
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const dist = Math.hypot(dx, dy);
+    const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const tiltDeg = Math.max(-35, Math.min(35, angleDeg + 90));
+
+    dock.style.transform = `translateX(-50%) rotate(${tiltDeg.toFixed(1)}deg)`;
+    dock.classList.remove("ship-firing");
+    void dock.offsetWidth;
+    dock.classList.add("ship-firing");
+
+    beam.style.left = `${startX}px`;
+    beam.style.top = `${startY}px`;
+    beam.style.width = `${dist}px`;
+    beam.style.transform = `translateY(-50%) rotate(${angleDeg}deg)`;
+    beam.style.background = `linear-gradient(90deg, ${weapon.color}, #fde047, #ffffff)`;
+    beam.classList.remove("hidden");
+    void beam.offsetWidth;
+
+    targetEl.classList.add("decoy-pop");
+    boom.style.left = `${endX}px`;
+    boom.style.top = `${endY}px`;
+    boom.classList.remove("hidden");
+    void boom.offsetWidth;
+
+    setTimeout(() => {
+      beam.classList.add("hidden");
+      boom.classList.add("hidden");
+      dock.style.transform = "translateX(-50%) rotate(0deg)";
+    }, 380);
+  }
+
+  function handleAsteroidTap(chosenVal, btnEl) {
+    if (!mission || !mission.asteroidAttack || mission.locked || btnEl.dataset.dead === "1") return;
+    const q = mission.questions[mission.index];
+    const qTimeSec = Number(Math.max(0.2, (Date.now() - mission.questionStartTimeMs) / 1000).toFixed(1));
+    const fb = $("ast-feedback");
+
+    const prevStat = state.questionStats[q.id] || {
+      correct: 0,
+      wrong: 0,
+      bestTimeSec: null,
+      lastTimeSec: null,
+      masteryPoints: 0,
+      lastWrong: false
+    };
+    prevStat.lastTimeSec = qTimeSec;
+    state.totalAttempted += 1;
+
+    if (isAnswerMatch(chosenVal, q.a)) {
+      mission.locked = true;
+      clearInterval(asteroidInterval);
+      mission.correct += 1;
+      mission.streak += 1;
+      state.totalCorrect += 1;
+      if (mission.streak > state.bestStreak) state.bestStreak = mission.streak;
+      prevStat.correct += 1;
+      prevStat.lastWrong = false;
+      prevStat.bestTimeSec =
+        typeof prevStat.bestTimeSec === "number" ? Math.min(prevStat.bestTimeSec, qTimeSec) : qTimeSec;
+
+      const isFast = qTimeSec < 3.0;
+      const gained = MASTERY_CORRECT_BASE + (isFast ? MASTERY_FAST_BONUS : 0);
+      prevStat.masteryPoints = Math.min(MASTERY_MAX, (prevStat.masteryPoints || 0) + gained);
+
+      const bonus = mission.streak >= 3 ? 3 : 2;
+      mission.coinsEarned += bonus;
+      state.coins += bonus;
+
+      state.questionStats[q.id] = prevStat;
+      mission.results.push({ q: q.q, expected: q.a, given: chosenVal, isCorrect: true, timeSec: qTimeSec });
+      saveState();
+      renderTopBar();
+
+      $("ast-streak").textContent = mission.streak;
+      $("ast-coins").textContent = mission.coinsEarned;
+
+      window.SoundFX.correct(mission.streak);
+      fireShipLaserAt(btnEl);
+      triggerPetReaction(mission.streak >= 3 ? "pet-flip" : "pet-jump", $("ast-pet-svg"));
+
+      fb.textContent =
+        mission.streak >= 3
+          ? `💥 MEGA BLAST (${qTimeSec}s)! 🔥 +${gained} Mastery • +${bonus} 🪙`
+          : `💥 Direct Hit (${qTimeSec}s)! +${gained} Mastery (${prevStat.masteryPoints}/50) • +${bonus} 🪙`;
+      fb.className = "ast-feedback ok";
+
+      setTimeout(() => {
+        if (!mission) return;
+        mission.index += 1;
+        if (mission.index >= mission.questions.length) {
+          finishMission();
+        } else {
+          showCurrentQuestion();
+        }
+      }, 520);
+    } else {
+      btnEl.dataset.dead = "1";
+      btnEl.classList.add("decoy-pop");
+      mission.streak = 0;
+      prevStat.wrong += 1;
+      prevStat.lastWrong = true;
+      prevStat.masteryPoints = Math.max(0, (prevStat.masteryPoints || 0) - MASTERY_WRONG_PENALTY);
+      state.questionStats[q.id] = prevStat;
+
+      $("ast-streak").textContent = "0";
+      window.SoundFX.wrong();
+      triggerPetReaction("pet-encourage", $("ast-pet-svg"));
+      fb.textContent = `Wrong rock (${chosenVal})! Tap the right asteroid! (-${MASTERY_WRONG_PENALTY} Mastery)`;
+      fb.className = "ast-feedback bad";
+      saveState();
+      renderTopBar();
+    }
+  }
+
+  function handleAsteroidImpact() {
+    if (!mission || mission.locked || !mission.asteroidAttack) return;
+    mission.locked = true;
+    clearInterval(asteroidInterval);
+
+    const q = mission.questions[mission.index];
+    mission.shields -= 1;
+    mission.streak = 0;
+    state.totalAttempted += 1;
+
+    const prevStat = state.questionStats[q.id] || {
+      correct: 0,
+      wrong: 0,
+      bestTimeSec: null,
+      lastTimeSec: null,
+      masteryPoints: 0,
+      lastWrong: false
+    };
+    prevStat.wrong += 1;
+    prevStat.lastWrong = true;
+    prevStat.masteryPoints = Math.max(0, (prevStat.masteryPoints || 0) - MASTERY_WRONG_PENALTY);
+    state.questionStats[q.id] = prevStat;
+
+    mission.results.push({
+      q: q.q,
+      expected: q.a,
+      given: "Impact",
+      isCorrect: false,
+      timeSec: mission.asteroidLimitSec
+    });
+
+    renderAsteroidShields();
+    $("ast-streak").textContent = "0";
+    window.SoundFX.wrong();
+    triggerPetReaction("pet-encourage", $("ast-pet-svg"));
+
+    const sky = $("ast-sky");
+    if (sky) {
+      sky.classList.remove("shake");
+      void sky.offsetWidth;
+      sky.classList.add("shake");
+    }
+
+    const fb = $("ast-feedback");
+    fb.textContent = `💥 Shield Hit! ${q.q} = ${q.a} (-${MASTERY_WRONG_PENALTY} Mastery)`;
+    fb.className = "ast-feedback bad";
+
+    saveState();
+    renderTopBar();
+
+    setTimeout(() => {
+      if (!mission) return;
+      mission.index += 1;
+      if (mission.shields <= 0 || mission.index >= mission.questions.length) {
+        finishMission();
+      } else {
+        showCurrentQuestion();
+      }
+    }, 1150);
+  }
+
+  function spawnAsteroidField() {
+    clearInterval(asteroidInterval);
+    if (!mission || !mission.asteroidAttack) return;
+
+    const q = mission.questions[mission.index];
+    mission.asteroidLimitSec = getAsteroidTimeLimit(mission.index, q);
+    mission.asteroidStartMs = Date.now();
+
+    const distractors = generateDistractors(q, 3);
+    const answers = [q.a, ...distractors];
+    for (let i = answers.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [answers[i], answers[j]] = [answers[j], answers[i]];
+    }
+
+    const baseSlots = [15, 38, 62, 85];
+    const startTops = [4, 14, 7, 17];
+    // Distinct speed multipliers per asteroid (lead rock arrives right at limit; others trail at varied paces)
+    const speedFactors = [1.0, 0.88, 0.76, 0.66];
+    for (let i = speedFactors.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [speedFactors[i], speedFactors[j]] = [speedFactors[j], speedFactors[i]];
+    }
+    for (let i = startTops.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [startTops[i], startTops[j]] = [startTops[j], startTops[i]];
+    }
+
+    const layer = $("ast-targets-layer");
+    layer.innerHTML = "";
+    const activeTargets = [];
+
+    answers.forEach((val, idx) => {
+      const startX = Math.max(10, Math.min(90, baseSlots[idx] + (Math.random() * 10 - 5)));
+      const startY = startTops[idx];
+      // Vertical velocity (% per sec) based on speedFactor so 1.0 reaches y=90 at limit
+      const vy = ((90 - startY) / mission.asteroidLimitSec) * speedFactors[idx];
+      // Diagonal horizontal drift (% per sec) with varied directions
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      const vx = dir * (4 + Math.random() * 9);
+      const spinSec = (3.8 + Math.random() * 4.5).toFixed(1);
+      const spinDir = Math.random() < 0.5 ? "normal" : "reverse";
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ast-target";
+      btn.style.left = `${startX.toFixed(1)}%`;
+      btn.style.top = `${startY.toFixed(1)}%`;
+      btn.innerHTML = `
+        <svg viewBox="0 0 80 80" aria-hidden="true" style="animation-duration:${spinSec}s; animation-direction:${spinDir};">
+          <polygon points="40,4 64,14 76,38 68,66 42,76 16,66 6,40 18,14" fill="#78716c" stroke="#e7e5e4" stroke-width="3"/>
+          <circle cx="30" cy="28" r="8" fill="#57534e"/>
+          <circle cx="52" cy="48" r="10" fill="#57534e"/>
+          <circle cx="28" cy="54" r="5" fill="#44403c"/>
+        </svg>
+        <span class="ast-target-num">${val}</span>
+      `;
+      btn.addEventListener("pointerdown", (e) => {
+        e.preventDefault();
+        handleAsteroidTap(val, btn);
+      });
+      layer.appendChild(btn);
+      activeTargets.push({ el: btn, x: startX, y: startY, vx, vy });
+    });
+
+    $("ast-timer-fill").style.width = "100%";
+    $("ast-countdown").textContent = `${mission.asteroidLimitSec.toFixed(1)}s`;
+
+    let lastTickMs = Date.now();
+    asteroidInterval = setInterval(() => {
+      if (!mission || mission.locked) return;
+      const now = Date.now();
+      const dt = Math.min(0.1, (now - lastTickMs) / 1000);
+      lastTickMs = now;
+
+      const elapsed = (now - mission.asteroidStartMs) / 1000;
+      const remaining = Math.max(0, mission.asteroidLimitSec - elapsed);
+      const ratio = remaining / mission.asteroidLimitSec;
+
+      $("ast-timer-fill").style.width = `${Math.round(ratio * 100)}%`;
+      $("ast-countdown").textContent = `${remaining.toFixed(1)}s`;
+
+      // Move each asteroid along its own 2D velocity vector & bounce off side walls
+      activeTargets.forEach((t) => {
+        if (t.el.dataset.dead === "1") return;
+        t.x += t.vx * dt;
+        t.y = Math.min(90, t.y + t.vy * dt);
+
+        if (t.x < 10) {
+          t.x = 10;
+          t.vx = Math.abs(t.vx);
+        } else if (t.x > 90) {
+          t.x = 90;
+          t.vx = -Math.abs(t.vx);
+        }
+      });
+
+      // Soft separation so asteroids don't overlap each other's numbers
+      for (let i = 0; i < activeTargets.length; i++) {
+        const a = activeTargets[i];
+        if (a.el.dataset.dead === "1") continue;
+        for (let j = i + 1; j < activeTargets.length; j++) {
+          const b = activeTargets[j];
+          if (b.el.dataset.dead === "1") continue;
+          const dx = b.x - a.x;
+          const dy = b.y - a.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 0.1 && dist < 17) {
+            const push = (17 - dist) * 0.22;
+            const nx = dx / dist;
+            a.x = Math.max(10, Math.min(90, a.x - nx * push));
+            b.x = Math.max(10, Math.min(90, b.x + nx * push));
+            if (Math.sign(a.vx) === Math.sign(b.vx) || Math.abs(dx) < 12) {
+              a.vx = -Math.abs(a.vx || 5);
+              b.vx = Math.abs(b.vx || 5);
+            }
+          }
+        }
+      }
+
+      activeTargets.forEach((t) => {
+        if (t.el.dataset.dead === "1") return;
+        t.el.style.left = `${t.x.toFixed(2)}%`;
+        t.el.style.top = `${t.y.toFixed(2)}%`;
+      });
+
+      if (remaining <= 0) {
+        handleAsteroidImpact();
+      }
+    }, 40);
+  }
+
+  function renderBossBars() {
+    if (!mission || !mission.bossBattle) return;
+    const petPct = Math.max(0, Math.round((mission.petHp / 100) * 100));
+    const bossPct = Math.max(0, Math.round((mission.bossHp / 100) * 100));
+    $("pet-hp-text").textContent = `${Math.max(0, mission.petHp)}/100`;
+    $("pet-hp-fill").style.width = `${petPct}%`;
+    $("boss-hp-text").textContent = `${Math.max(0, mission.bossHp)}/100`;
+    $("boss-hp-fill").style.width = `${bossPct}%`;
+    $("boss-charge-fill").style.width = `${Math.min(100, Math.round(mission.bossChargePct))}%`;
+  }
+
+  function startBossTimer() {
+    clearInterval(bossInterval);
+    if (!mission || !mission.bossBattle) return;
+    const stepPct = (0.08 / mission.bossAttackSec) * 100;
+    bossInterval = setInterval(() => {
+      if (!mission || !mission.bossBattle || mission.locked) return;
+      mission.bossChargePct += stepPct;
+      if (mission.bossChargePct >= 100) {
+        mission.bossChargePct = 0;
+        mission.petHp = Math.max(0, mission.petHp - 20);
+        window.SoundFX.wrong();
+        triggerPetReaction("pet-encourage", $("boss-pet-slot"));
+        const bossEl = $("boss-monster-svg");
+        if (bossEl) {
+          bossEl.classList.remove("boss-strike");
+          void bossEl.offsetWidth;
+          bossEl.classList.add("boss-strike");
+        }
+        $("boss-attack-fx").textContent = `💥 ${mission.bossName} attacks! -20 Pet HP!`;
+        renderBossBars();
+        if (mission.petHp <= 0) {
+          mission.locked = true;
+          clearInterval(bossInterval);
+          setTimeout(() => {
+            if (mission) finishMission();
+          }, 700);
+        }
+      } else {
+        $("boss-charge-fill").style.width = `${Math.min(100, Math.round(mission.bossChargePct))}%`;
+      }
+    }, 80);
+  }
+
+  function isAnswerMatch(rawInput, expected) {
+    const clean = String(rawInput || "").trim();
+    if (typeof expected === "string") {
+      return clean === expected.trim();
+    }
+    if (!/^-?\d+$/.test(clean)) return false;
+    return parseInt(clean, 10) === expected;
+  }
+
+  function parseGeneralBinaryExpr(qText) {
+    const str = String(qText || "").trim();
+    // Fraction expression: "1/4 + 2/4" or "5/8 - 1/8"
+    const fracM = str.match(/^(\d+\/\d+)\s*([+\-−])\s*(\d+\/\d+)$/);
+    if (fracM) {
+      return { left: fracM[1], op: fracM[2] === "-" ? "−" : fracM[2], right: fracM[3], isFraction: true };
+    }
+    // Integer expression (with optional negative parentheses like "(-4) × (-5)" or "4 - (-3)")
+    const intM = str.match(/^\(?(-?\d+)\)?\s*([+\-−×÷])\s*\(?(-?\d+)\)?$/);
+    if (intM) {
+      return {
+        left: intM[1],
+        op: intM[2] === "-" ? "−" : intM[2],
+        right: intM[3],
+        isFraction: false
+      };
+    }
+    return null;
+  }
+
+  function formatPromptHtml(text, isStandaloneFraction) {
+    const safe = String(text || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+    const withFracs = safe.replace(/(\d+)\/(\d+)/g, '<span class="frac"><span class="frac-n">$1</span><span class="frac-d">$2</span></span>');
+    return isStandaloneFraction ? `Simplify ${withFracs} = ?` : withFracs;
+  }
+
+  function buildMysteryPrompt(q) {
+    const parsed = parseGeneralBinaryExpr(q.q);
+    if (!parsed) {
+      const isFracOnly = /^\d+\/\d+$/.test(String(q.q).trim());
+      return {
+        text: isFracOnly ? `Simplify ${q.q} = ?` : `${q.q} = ?`,
+        expected: q.a,
+        fullEq: `${q.q} = ${q.a}`
+      };
+    }
+    const hideLeft = Math.random() < 0.5;
+    const fmtSide = (val) => (val.startsWith("-") ? `(${val})` : val);
+    if (hideLeft) {
+      return {
+        text: `? ${parsed.op} ${fmtSide(parsed.right)} = ${q.a}`,
+        expected: parsed.isFraction ? parsed.left : parseInt(parsed.left, 10),
+        fullEq: `${fmtSide(parsed.left)} ${parsed.op} ${fmtSide(parsed.right)} = ${q.a}`
+      };
+    }
+    return {
+      text: `${fmtSide(parsed.left)} ${parsed.op} ? = ${q.a}`,
+      expected: parsed.isFraction ? parsed.right : parseInt(parsed.right, 10),
+      fullEq: `${fmtSide(parsed.left)} ${parsed.op} ${fmtSide(parsed.right)} = ${q.a}`
+    };
+  }
+
+  function buildScannerStatement(q) {
+    const isTrue = Math.random() < 0.5;
+    const isFracOnly = /^\d+\/\d+$/.test(String(q.q).trim());
+    const prefix = isFracOnly ? "Simplify: " : "";
+    if (isTrue) {
+      return { text: `${prefix}${q.q} = ${q.a}`, expectedBool: true, fullEq: `${q.q} = ${q.a}` };
+    }
+    const fake = generateDistractors(q, 1)[0];
+    return { text: `${prefix}${q.q} = ${fake}`, expectedBool: false, fullEq: `${q.q} = ${q.a}` };
+  }
+
+  function startMission(opKey, subId, options) {
+    window.SoundFX.click();
+    const opts = options || {};
+    const chillPractice = !!opts.chillPractice;
+    const asteroidAttack = !!opts.asteroidAttack;
+    const bossBattle = !!opts.bossBattle;
+    const mode = opts.mode || "standard"; // "standard" | "mystery" | "scanner"
+    const op = getLesson(opKey);
+    const isAdaptive = subId === "__adaptive__";
+    const sub = isAdaptive ? null : getSubLesson(opKey, subId);
+    const totalQ = opts.count || parseInt($("round-length-select").value, 10) || 10;
+    const subLevel = opts.subLevel || (sub ? sub.level : 1);
+    const bossName = BOSS_NAMES[(Math.max(1, subLevel) - 1) % BOSS_NAMES.length];
+
+    const baseTitle = asteroidAttack
+      ? "Asteroid Attack ☄️"
+      : bossBattle
+      ? `Boss: ${bossName} 👾`
+      : mode === "mystery"
+      ? "Mystery Pod 🔍"
+      : mode === "scanner"
+      ? "Alien Scanner 👽"
+      : isAdaptive
+      ? "Adaptive Mix ⚡"
+      : sub.title;
+    const title = chillPractice ? `${baseTitle} (Quick Practice 🌱)` : baseTitle;
+
+    mission = {
+      opKey,
+      opLabel: op.label,
+      subId: isAdaptive ? "__adaptive__" : sub.id,
+      subTitle: title,
+      chillPractice,
+      asteroidAttack,
+      bossBattle,
+      mode,
+      bossName,
+      subLevel,
+      petHp: 100,
+      bossHp: 100,
+      bossChargePct: 0,
+      bossAttackSec: Math.max(5.5, 8.2 - subLevel * 0.45),
+      shields: 3,
+      asteroidLimitSec: 9.5,
+      asteroidStartMs: Date.now(),
+      questions: isAdaptive ? buildAdaptiveQueue(opKey, totalQ) : buildQuestionQueue(sub, totalQ),
+      index: 0,
+      correct: 0,
+      streak: 0,
+      coinsEarned: 0,
+      input: "",
+      locked: false,
+      currentExpected: null,
+      currentExpectedBool: null,
+      currentFullEq: "",
+      startTimeMs: Date.now(),
+      questionStartTimeMs: Date.now(),
+      elapsedSec: 0,
+      results: [],
+      prevTotalCorrect: state.totalCorrect
+    };
+
+    document.body.classList.add("in-mission");
+    $("mission-select-view").classList.add("hidden");
+    $("mission-summary-view").classList.add("hidden");
+    pushScreenHistory("mission");
+
+    clearInterval(timerInterval);
+    clearInterval(asteroidInterval);
+    clearInterval(bossInterval);
+
+    if (asteroidAttack) {
+      document.body.classList.add("in-arcade");
+      $("mission-play-view").classList.add("hidden");
+      $("asteroid-arcade-view").classList.remove("hidden");
+      $("ast-op-label").textContent = op.label;
+      $("ast-wave-total").textContent = mission.questions.length;
+      $("ast-ship-svg").innerHTML = window.SVGRenderer.renderShip(state.equipped);
+      $("ast-pet-svg").innerHTML = window.SVGRenderer.renderPet(state.equipped);
+      renderAsteroidShields();
+    } else {
+      $("asteroid-arcade-view").classList.add("hidden");
+      $("mission-play-view").classList.remove("hidden");
+      $("play-lesson-label").textContent = `${op.label} • ${title}`;
+      $("hud-pilot-badge").textContent = state.pilotName;
+      $("hud-q-total").textContent = mission.questions.length;
+
+      const showLayoutBar = mode === "standard";
+      $("layout-mode-bar").classList.toggle("hidden", !showLayoutBar);
+      $("numpad-grid").classList.toggle("hidden", mode === "scanner");
+      $("answer-display").classList.toggle("hidden", mode === "scanner");
+      $("scanner-pad").classList.toggle("hidden", mode !== "scanner");
+
+      const needsSpecialKeys = mission.questions.some(
+        (pq) =>
+          (typeof pq.a === "string" && pq.a.includes("/")) ||
+          (typeof pq.a === "number" && pq.a < 0) ||
+          String(pq.q).includes("/") ||
+          String(pq.q).includes("(-") ||
+          String(pq.q).trim().startsWith("-")
+      );
+      $("pad-special-row").classList.toggle("hidden", !needsSpecialKeys);
+
+      if (bossBattle) {
+        $("flight-track").classList.add("hidden");
+        $("copilot-corner").classList.add("hidden");
+        $("boss-battle-stage").classList.remove("hidden");
+        $("boss-name-label").textContent = `👾 ${bossName}`;
+        $("boss-pet-slot").innerHTML = window.SVGRenderer.renderPet(state.equipped);
+        $("boss-monster-svg").innerHTML = window.SVGRenderer.renderBoss(subLevel);
+        $("boss-attack-fx").textContent = "Answer fast to stun the Boss!";
+        renderBossBars();
+        startBossTimer();
+      } else {
+        $("boss-battle-stage").classList.add("hidden");
+        $("flight-track").classList.remove("hidden");
+        $("copilot-corner").classList.remove("hidden");
+        $("play-ship-svg").innerHTML = window.SVGRenderer.renderShip(state.equipped);
+        $("play-pet-svg").innerHTML = window.SVGRenderer.renderPet(state.equipped);
+        renderLayoutModeBar();
+        $("pet-speech").textContent =
+          mode === "mystery"
+            ? "Crack the Mystery Pod! Find ? 🔍"
+            : mode === "scanner"
+            ? "Alien Scanner ready! True or False? 👽"
+            : chillPractice
+            ? "Chill Practice! Take your time, no rush! 🌱"
+            : "Ready for liftoff! You got this!";
+      }
+
+      if (chillPractice) {
+        $("hud-timer").textContent = "No Timer 🌱";
+      } else {
+        $("hud-timer").textContent = "0.0s";
+        timerInterval = setInterval(() => {
+          if (!mission) return;
+          mission.elapsedSec = (Date.now() - mission.startTimeMs) / 1000;
+          $("hud-timer").textContent = `${mission.elapsedSec.toFixed(1)}s`;
+        }, 100);
+      }
+    }
+
+    showCurrentQuestion();
+  }
+
+  function parseMathPrompt(qText) {
+    const m = String(qText || "").trim().match(/^(\d+)\s*([+\-−×÷])\s*(\d+)$/);
+    if (!m) return null;
+    return { left: m[1], op: m[2] === "-" ? "−" : m[2], right: m[3] };
+  }
+
+  function getLayoutPreference() {
+    return state.problemLayout || "mix";
+  }
+
+  function renderLayoutModeBar() {
+    const pref = getLayoutPreference();
+    document.querySelectorAll(".layout-pill").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.layout === pref);
+    });
+  }
+
+  function pickQuestionLayout(q) {
+    if (mission && mission.asteroidAttack) return "horizontal";
+    const pref = getLayoutPreference();
+    if (pref === "horizontal" || pref === "vertical") return pref;
+    // "mix": favor vertical slightly more on 2+ digit problems (for carrying/borrowing)
+    const parts = parseMathPrompt(q.q);
+    const hasMultiDigit = parts && (parts.left.length >= 2 || parts.right.length >= 2);
+    const verticalChance = hasMultiDigit ? 0.65 : 0.5;
+    return Math.random() < verticalChance ? "vertical" : "horizontal";
+  }
+
+  function renderQuestionPrompt() {
+    if (!mission) return;
+    const q = mission.questions[mission.index];
+    const promptEl = $("question-prompt");
+    const ansEl = $("answer-display");
+
+    if (mission.mode === "mystery" || mission.mode === "scanner") {
+      promptEl.classList.remove("is-vertical");
+      ansEl.classList.remove("vertical-aligned");
+      promptEl.innerHTML = formatPromptHtml(mission.currentPromptText, false);
+      return;
+    }
+
+    const isFracOnly = /^\d+\/\d+$/.test(String(q.q).trim());
+    if (isFracOnly || String(q.q).includes("/")) {
+      promptEl.classList.remove("is-vertical");
+      ansEl.classList.remove("vertical-aligned");
+      promptEl.innerHTML = formatPromptHtml(isFracOnly ? q.q : `${q.q} = ?`, isFracOnly);
+      return;
+    }
+
+    const parts = parseMathPrompt(q.q);
+
+    if (mission.currentLayout === "vertical" && parts) {
+      promptEl.classList.add("is-vertical");
+      if (parts.op === "÷") {
+        ansEl.classList.remove("vertical-aligned");
+        promptEl.innerHTML = `
+          <div class="stacked-division">
+            <span class="div-divisor">${parts.right}</span>
+            <span class="div-dividend">${parts.left}</span>
+          </div>
+        `;
+      } else {
+        ansEl.classList.add("vertical-aligned");
+        promptEl.innerHTML = `
+          <div class="stacked-math">
+            <span class="stacked-top">${parts.left}</span>
+            <span class="stacked-op">${parts.op}</span>
+            <span class="stacked-bottom">${parts.right}</span>
+          </div>
+        `;
+      }
+    } else {
+      promptEl.classList.remove("is-vertical");
+      ansEl.classList.remove("vertical-aligned");
+      promptEl.textContent = `${q.q} = ?`;
+    }
+  }
+
+  function showCurrentQuestion() {
+    const q = mission.questions[mission.index];
+    mission.input = "";
+    mission.locked = false;
+    mission.questionStartTimeMs = Date.now();
+    mission.currentLayout = pickQuestionLayout(q);
+
+    if (mission.asteroidAttack) {
+      $("ast-wave-num").textContent = mission.index + 1;
+      $("ast-streak").textContent = mission.streak;
+      $("ast-coins").textContent = mission.coinsEarned;
+      const isFracOnly = /^\d+\/\d+$/.test(String(q.q).trim());
+      $("ast-prompt").innerHTML = formatPromptHtml(isFracOnly ? q.q : `${q.q} = ?`, isFracOnly);
+      const astHint = $("ast-rule-hint");
+      if (q.ruleHint) {
+        astHint.textContent = q.ruleHint;
+        astHint.classList.remove("hidden");
+      } else {
+        astHint.classList.add("hidden");
+      }
+      const astFb = $("ast-feedback");
+      astFb.textContent = "Tap the asteroid with the right answer!";
+      astFb.className = "ast-feedback";
+      spawnAsteroidField();
+      return;
+    }
+
+    const ruleBanner = $("question-rule-hint");
+    if (ruleBanner) {
+      if (q.ruleHint) {
+        ruleBanner.textContent = q.ruleHint;
+        ruleBanner.classList.remove("hidden");
+      } else {
+        ruleBanner.classList.add("hidden");
+      }
+    }
+
+    if (mission.mode === "mystery") {
+      const mObj = buildMysteryPrompt(q);
+      mission.currentPromptText = mObj.text;
+      mission.currentExpected = mObj.expected;
+      mission.currentFullEq = mObj.fullEq;
+    } else if (mission.mode === "scanner") {
+      const sObj = buildScannerStatement(q);
+      mission.currentPromptText = sObj.text;
+      mission.currentExpectedBool = sObj.expectedBool;
+      mission.currentFullEq = sObj.fullEq;
+    } else {
+      mission.currentExpected = q.a;
+      mission.currentFullEq = `${q.q} = ${q.a}`;
+    }
+
+    $("hud-q-num").textContent = mission.index + 1;
+    $("hud-streak").textContent = mission.streak;
+    $("hud-coins").textContent = mission.coinsEarned;
+
+    if (!mission.bossBattle) {
+      const pct = Math.round((mission.index / mission.questions.length) * 100);
+      $("flight-progress-bar").style.width = `${pct}%`;
+      $("flight-craft").style.left = `${pct}%`;
+    }
+
+    renderQuestionPrompt();
+    updateAnswerDisplay();
+    const fb = $("feedback-banner");
+    fb.textContent = "";
+    fb.className = "feedback-banner";
+  }
+
+  function updateAnswerDisplay() {
+    const disp = $("answer-display");
+    if (!mission || mission.input === "") {
+      disp.textContent = "?";
+      disp.classList.add("empty");
+    } else {
+      disp.textContent = mission.input;
+      disp.classList.remove("empty");
+    }
+  }
+
+  function triggerPetReaction(animClass, targetEl) {
+    const petEl = targetEl || $("play-pet-svg");
+    if (!petEl) return;
+    petEl.classList.remove("pet-jump", "pet-flip", "pet-encourage", "pet-typing");
+    void petEl.offsetWidth;
+    petEl.classList.add(animClass);
+  }
+
+  function handlePadInput(key) {
+    if (!mission || mission.locked) return;
+    if (key === "clear") {
+      mission.input = "";
+      updateAnswerDisplay();
+      return;
+    }
+    if (key === "back") {
+      mission.input = mission.input.slice(0, -1);
+      updateAnswerDisplay();
+      return;
+    }
+    if (key === "submit") {
+      submitAnswer();
+      return;
+    }
+    if (key === "-") {
+      if (mission.input.startsWith("-")) {
+        mission.input = mission.input.slice(1);
+      } else if (mission.input.length < 7) {
+        mission.input = "-" + mission.input;
+      }
+      window.SoundFX.click();
+      updateAnswerDisplay();
+      return;
+    }
+    if (key === "/") {
+      if (/\d/.test(mission.input) && !mission.input.includes("/") && mission.input.length < 7) {
+        mission.input += "/";
+        window.SoundFX.click();
+        updateAnswerDisplay();
+      }
+      return;
+    }
+    if (/^\d$/.test(key) && mission.input.length < 8) {
+      mission.input += key;
+      window.SoundFX.click();
+      updateAnswerDisplay();
+      triggerPetReaction("pet-typing");
+      const cheerHints = [
+        "Ooh, nice thinking! 💭",
+        "You got this! 🚀",
+        "Looking good! ⭐",
+        "Tap LAUNCH when ready! 🎯"
+      ];
+      $("pet-speech").textContent = cheerHints[mission.input.length % cheerHints.length];
+    }
+  }
+
+  function getModeMasteryDelta(isCorrect, isFast) {
+    if (mission.mode === "scanner") {
+      return isCorrect ? (isFast ? 8 : 5) : 5;
+    }
+    if (mission.mode === "mystery") {
+      return isCorrect ? (isFast ? 13 : 8) : 7;
+    }
+    return isCorrect ? MASTERY_CORRECT_BASE + (isFast ? MASTERY_FAST_BONUS : 0) : MASTERY_WRONG_PENALTY;
+  }
+
+  function submitScannerAnswer(chosenBool) {
+    if (!mission || mission.locked || mission.mode !== "scanner") return;
+    evaluateAnswer(chosenBool === mission.currentExpectedBool, chosenBool ? "TRUE" : "FALSE");
+  }
+
+  function submitAnswer() {
+    if (!mission || mission.locked || mission.input === "" || mission.mode === "scanner") return;
+    if (mission.input === "-" || mission.input.endsWith("/")) return;
+    const raw = mission.input.trim();
+    evaluateAnswer(isAnswerMatch(raw, mission.currentExpected), raw);
+  }
+
+  function evaluateAnswer(isCorrect, userDisplayVal) {
+    mission.locked = true;
+
+    const q = mission.questions[mission.index];
+    const qTimeSec = Number(Math.max(0.2, (Date.now() - mission.questionStartTimeMs) / 1000).toFixed(1));
+
+    const prevStat = state.questionStats[q.id] || {
+      correct: 0,
+      wrong: 0,
+      bestTimeSec: null,
+      lastTimeSec: null,
+      masteryPoints: 0,
+      lastWrong: false
+    };
+    prevStat.lastTimeSec = qTimeSec;
+    state.totalAttempted += 1;
+
+    const fb = $("feedback-banner");
+    const qCard = $("question-card");
+    const petTarget = mission.bossBattle ? $("boss-pet-slot") : $("play-pet-svg");
+
+    if (isCorrect) {
+      mission.correct += 1;
+      mission.streak += 1;
+      state.totalCorrect += 1;
+      if (mission.streak > state.bestStreak) state.bestStreak = mission.streak;
+      prevStat.correct += 1;
+      prevStat.lastWrong = false;
+      prevStat.bestTimeSec =
+        typeof prevStat.bestTimeSec === "number" ? Math.min(prevStat.bestTimeSec, qTimeSec) : qTimeSec;
+
+      const isFast = qTimeSec < 3.0;
+      const gained = getModeMasteryDelta(true, isFast);
+      prevStat.masteryPoints = Math.min(MASTERY_MAX, (prevStat.masteryPoints || 0) + gained);
+
+      const bonus = mission.streak >= 3 ? 3 : 2;
+      mission.coinsEarned += bonus;
+      state.coins += bonus;
+
+      window.SoundFX.correct(mission.streak);
+      const speedTag = isFast ? "⚡ Fast!" : "";
+      fb.textContent =
+        mission.streak >= 3
+          ? `Awesome (${qTimeSec}s ${speedTag})! 🔥 +${gained} Mastery (${prevStat.masteryPoints}/50) • +${bonus} 🪙`
+          : `Good job (${qTimeSec}s ${speedTag})! +${gained} Mastery (${prevStat.masteryPoints}/50) • +${bonus} 🪙`;
+      fb.className = "feedback-banner ok";
+
+      if (mission.bossBattle) {
+        const superDmg = mission.streak >= 3 ? 10 : 0;
+        const dmg = (isFast ? 30 : 20) + superDmg;
+        mission.bossHp = Math.max(0, mission.bossHp - dmg);
+        mission.bossChargePct = 0; // stun/reset boss timer
+        const bossEl = $("boss-monster-svg");
+        if (bossEl) {
+          bossEl.classList.remove("boss-hit");
+          void bossEl.offsetWidth;
+          bossEl.classList.add("boss-hit");
+        }
+        $("boss-attack-fx").textContent =
+          superDmg > 0
+            ? `⚡ PET SUPER! -${dmg} Boss HP!`
+            : isFast
+            ? `💥 CRIT HIT! -${dmg} Boss HP!`
+            : `🎯 Direct Hit! -${dmg} Boss HP!`;
+        renderBossBars();
+      } else {
+        const craftEl = $("flight-craft");
+        if (craftEl) {
+          craftEl.classList.remove("ship-firing");
+          void craftEl.offsetWidth;
+          craftEl.classList.add("ship-firing");
+        }
+      }
+
+      if (mission.streak >= 3) {
+        triggerPetReaction("pet-flip", petTarget);
+        $("pet-speech").textContent = [
+          `MEGA FLIP! ${mission.streak} in a row! 🌟`,
+          `Unstoppable, ${state.pilotName}! 🔥`,
+          `Woohoo! Super flip! 🐾`
+        ][mission.streak % 3];
+      } else {
+        triggerPetReaction("pet-jump", petTarget);
+        $("pet-speech").textContent = [
+          "Good job! 🎉",
+          "Awesome math! ⭐",
+          "Way to go! 🚀",
+          "Nice jump! 🐾"
+        ][(mission.index + mission.correct) % 4];
+      }
+    } else {
+      mission.streak = 0;
+      prevStat.wrong += 1;
+      prevStat.lastWrong = true;
+      const lost = getModeMasteryDelta(false, false);
+      prevStat.masteryPoints = Math.max(0, (prevStat.masteryPoints || 0) - lost);
+
+      window.SoundFX.wrong();
+      triggerPetReaction("pet-encourage", petTarget);
+      qCard.classList.remove("shake");
+      void qCard.offsetWidth;
+      qCard.classList.add("shake");
+
+      if (mission.bossBattle) {
+        mission.petHp = Math.max(0, mission.petHp - 15);
+        mission.bossChargePct = 0;
+        const bossEl = $("boss-monster-svg");
+        if (bossEl) {
+          bossEl.classList.remove("boss-strike");
+          void bossEl.offsetWidth;
+          bossEl.classList.add("boss-strike");
+        }
+        $("boss-attack-fx").textContent = `💥 Boss counter-strike! -15 Pet HP!`;
+        renderBossBars();
+      }
+
+      const rightLabel =
+        mission.mode === "scanner"
+          ? `${mission.currentPromptText} is ${mission.currentExpectedBool ? "TRUE" : "FALSE"} (${mission.currentFullEq})`
+          : mission.mode === "mystery"
+          ? `${mission.currentFullEq} (answer: ${mission.currentExpected})`
+          : `${q.q} = ${q.a}`;
+
+      fb.textContent = `Not quite — ${rightLabel} (-${lost} Mastery → ${prevStat.masteryPoints}/50)`;
+      fb.className = "feedback-banner bad";
+      $("pet-speech").textContent = `Nice try! ${mission.currentFullEq}. Keep going!`;
+    }
+
+    state.questionStats[q.id] = prevStat;
+    mission.results.push({
+      q: mission.mode === "standard" ? q.q : mission.currentPromptText,
+      expected: mission.mode === "scanner" ? (mission.currentExpectedBool ? "TRUE" : "FALSE") : mission.currentExpected,
+      given: userDisplayVal,
+      isCorrect,
+      timeSec: qTimeSec
+    });
+    saveState();
+    renderTopBar();
+
+    setTimeout(() => {
+      if (!mission) return;
+      if (mission.bossBattle && (mission.bossHp <= 0 || mission.petHp <= 0)) {
+        finishMission();
+        return;
+      }
+      mission.index += 1;
+      if (mission.index >= mission.questions.length) {
+        if (mission.bossBattle && mission.bossHp > 0 && mission.petHp > 0) {
+          // Cycle sub-lesson questions until Boss or Pet hits 0 HP
+          mission.questions.push(...buildQuestionQueue(getSubLesson(mission.opKey, mission.subId), 10));
+          $("hud-q-total").textContent = mission.questions.length;
+        } else {
+          finishMission();
+          return;
+        }
+      }
+      showCurrentQuestion();
+    }, isCorrect ? 600 : 1250);
+  }
+
+  function finishMission() {
+    clearInterval(timerInterval);
+    clearInterval(asteroidInterval);
+    clearInterval(bossInterval);
+    mission.elapsedSec = Math.max(0.5, (Date.now() - mission.startTimeMs) / 1000);
+    $("flight-progress-bar").style.width = "100%";
+    $("flight-craft").style.left = "100%";
+
+    if (mission.asteroidAttack && mission.shields > 0 && mission.correct === mission.questions.length) {
+      mission.coinsEarned += 10;
+      state.coins += 10;
+    }
+
+    if (mission.bossBattle && mission.bossHp <= 0) {
+      mission.coinsEarned += 15;
+      state.coins += 15;
+    }
+
+    // Claim any newly reached Battle Pass tiers (coins, items, ships, pets)
+    const newlyUnlocked = claimEligibleBattlePassTiers();
+
+    if (newlyUnlocked.length > 0) {
+      window.SoundFX.unlock();
+    } else {
+      window.SoundFX.missionComplete();
+    }
+
+    // Save leaderboard entry to shared family leaderboard
+    root.sharedLeaderboard.push({
+      id: `run_${Date.now()}`,
+      profileId: root.activeKidId,
+      name: state.pilotName,
+      operation: mission.opKey,
+      subLessonTitle: mission.subTitle,
+      correct: mission.correct,
+      total: mission.results.length || mission.questions.length,
+      elapsedSec: Number(mission.elapsedSec.toFixed(1)),
+      chillPractice: !!mission.chillPractice,
+      isNpc: false
+    });
+    // Keep top 60 local runs across both kids
+    if (root.sharedLeaderboard.length > 60) {
+      root.sharedLeaderboard = root.sharedLeaderboard.slice(-60);
+    }
+    saveState();
+    renderTopBar();
+
+    // Render summary
+    document.body.classList.remove("in-mission");
+    document.body.classList.remove("in-arcade");
+    $("mission-play-view").classList.add("hidden");
+    $("asteroid-arcade-view").classList.add("hidden");
+    $("mission-summary-view").classList.remove("hidden");
+
+    $("summary-pet-svg").innerHTML = window.SVGRenderer.renderPet(state.equipped);
+    const total = mission.results.length || mission.questions.length;
+    $("summary-heading").textContent = mission.asteroidAttack
+      ? mission.shields <= 0
+        ? "Shields Down! 🛡️"
+        : "Asteroids Cleared! ☄️🌟"
+      : mission.bossBattle
+      ? mission.bossHp <= 0
+        ? `${mission.bossName} Defeated! 🏆👾`
+        : "Pet Needs Rest! 🛡️"
+      : mission.correct === total
+      ? "Perfect Mission! 🌟"
+      : "Mission Complete! 🚀";
+    $("summary-sub").textContent = `${mission.opLabel} • ${mission.subTitle}`;
+
+    $("sum-correct").textContent = `${mission.correct} / ${total}`;
+    $("sum-time").textContent = `${mission.elapsedSec.toFixed(1)}s`;
+    const spc = mission.correct > 0 ? (mission.elapsedSec / mission.correct).toFixed(2) + "s" : "—";
+    $("sum-speed").textContent = spc;
+    $("sum-coins").textContent = `+${mission.coinsEarned} 🪙`;
+
+    const unlockCallout = $("new-unlock-callout");
+    if (newlyUnlocked.length > 0) {
+      const names = newlyUnlocked.map((u) => `${u.icon} ${u.name} (${u.subtitle})`).join(" • ");
+      unlockCallout.textContent = `🎉 BATTLE PASS UNLOCK! ${names}`;
+      unlockCallout.classList.remove("hidden");
+    } else {
+      unlockCallout.classList.add("hidden");
+    }
+
+    // Trigger Mystery Egg hatching animation if any new pet unlocked!
+    const newlyHatchedPetTier = newlyUnlocked.find((u) => u.kind === "pet");
+    if (newlyHatchedPetTier) {
+      const petObj = window.GAME_REWARDS.pets.find((p) => p.id === newlyHatchedPetTier.id);
+      if (petObj) triggerEggHatchReveal(petObj);
+    }
+
+    const reviewList = $("summary-review-list");
+    reviewList.innerHTML = mission.results
+      .map(
+        (r) => `
+        <div class="review-item ${r.isCorrect ? "ok" : "bad"}">
+          <span><strong>${escapeHtml(r.q)}</strong> = ${escapeHtml(r.expected)}</span>
+          <span>${r.isCorrect ? `✓ ${r.timeSec}s` : `✗ (${escapeHtml(r.given)})`}</span>
+        </div>`
+      )
+      .join("");
+  }
+
+  function triggerEggHatchReveal(petObj) {
+    const modal = $("egg-hatch-modal");
+    const stage = $("hatch-stage");
+    const title = $("hatch-title");
+    const sub = $("hatch-subtitle");
+    const closeBtn = $("hatch-close-btn");
+
+    modal.classList.remove("hidden");
+    closeBtn.classList.add("hidden");
+    stage.className = "hatch-stage egg-shaking";
+    stage.innerHTML = window.SVGRenderer.renderEgg(petObj.id, false);
+    title.textContent = "A Mystery Egg Is Hatching! 🥚";
+    sub.textContent = "Keep watching...";
+
+    setTimeout(() => {
+      if (modal.classList.contains("hidden")) return;
+      stage.innerHTML = window.SVGRenderer.renderEgg(petObj.id, true);
+      title.textContent = "It's Cracking Open! ✨";
+      window.SoundFX.click();
+    }, 850);
+
+    setTimeout(() => {
+      if (modal.classList.contains("hidden")) return;
+      stage.className = "hatch-stage pet-popped";
+      stage.innerHTML = window.SVGRenderer.renderPet({ ...state.equipped, petId: petObj.id });
+      title.textContent = `🎉 Meet ${petObj.name}!`;
+      sub.textContent = `${petObj.tagline} — Hatched and ready to fly with ${state.pilotName}!`;
+      closeBtn.classList.remove("hidden");
+      window.SoundFX.unlock();
+    }, 1750);
+  }
+
+  function exitMissionToMenu(options) {
+    const opts = options || {};
+    clearInterval(timerInterval);
+    clearInterval(asteroidInterval);
+    clearInterval(bossInterval);
+    mission = null;
+    document.body.classList.remove("in-mission");
+    document.body.classList.remove("in-arcade");
+    $("mission-play-view").classList.add("hidden");
+    $("asteroid-arcade-view").classList.add("hidden");
+    $("mission-summary-view").classList.add("hidden");
+    $("mission-select-view").classList.remove("hidden");
+    if (!opts.skipHistory) ensureHomeHistory();
+    renderPlayHome();
+  }
+
+  // ---------- Hangar & Customization ----------
+  function renderHangar() {
+    const rewards = window.GAME_REWARDS;
+    const shipObj = rewards.ships.find((s) => s.id === state.equipped.shipId) || rewards.ships[0];
+    const petObj = rewards.pets.find((p) => p.id === state.equipped.petId) || rewards.pets[0];
+
+    $("hangar-ship-preview").innerHTML = window.SVGRenderer.renderShip(state.equipped);
+    $("hangar-pet-preview").innerHTML = window.SVGRenderer.renderPet(state.equipped);
+    $("hangar-ship-name").textContent = shipObj.name;
+    $("hangar-pet-name").textContent = petObj.name;
+    $("hangar-total-solved").textContent = state.totalCorrect;
+
+    // Unlock Track
+    const trackGrid = $("unlock-track-grid");
+    trackGrid.innerHTML = "";
+    getAllUnlockMilestones().forEach((item) => {
+      const unlocked = isMilestoneUnlocked(item);
+      const equipped =
+        (item.kind === "ship" && state.equipped.shipId === item.id) ||
+        (item.kind === "pet" && state.equipped.petId === item.id);
+
+      const node = document.createElement("div");
+      node.className = `track-node ${unlocked ? "unlocked" : "locked"}`;
+      let previewSvg = "";
+      let displayName = item.name;
+
+      if (item.kind === "ship") {
+        previewSvg = window.SVGRenderer.renderShip({ ...state.equipped, shipId: item.id });
+      } else if (unlocked) {
+        previewSvg = window.SVGRenderer.renderPet({ ...state.equipped, petId: item.id });
+      } else {
+        previewSvg = window.SVGRenderer.renderEgg(item.id, false);
+        displayName = "Mystery Egg";
+      }
+
+      node.innerHTML = `
+        ${previewSvg}
+        <div><strong>${displayName}</strong></div>
+        <div class="muted" style="font-size:0.75rem;">${item.kind === "ship" ? "Spaceship" : unlocked ? "Space Pet" : "Pet Egg"}</div>
+        <div style="margin-top:6px;">
+          ${
+            unlocked
+              ? `<button class="pill-tab-btn ${equipped ? "active" : ""}" style="width:100%">${
+                  equipped ? "Equipped ✓" : "Equip"
+                }</button>`
+              : `<span class="badge">${item.kind === "pet" ? `Hatch at ${item.unlockAt} ⭐` : `Solve ${item.unlockAt} ⭐`}</span>`
+          }
+        </div>
+      `;
+
+      if (unlocked) {
+        node.querySelector("button").addEventListener("click", () => {
+          window.SoundFX.click();
+          if (item.kind === "ship") state.equipped.shipId = item.id;
+          else state.equipped.petId = item.id;
+          saveState();
+          renderHangar();
+        });
+      }
+      trackGrid.appendChild(node);
+    });
+
+    // Customization Options
+    const content = $("hangar-custom-content");
+    content.innerHTML = "";
+
+    const groups =
+      activeCustomTab === "ship"
+        ? [
+            { title: "Paint Color", key: "shipPaintId", items: rewards.shipPaints, swatchKey: "primary" },
+            { title: "Ship Weapons", key: "shipWeaponId", items: rewards.shipWeapons, swatchKey: "color" },
+            { title: "Engine Trail", key: "shipTrailId", items: rewards.shipTrails, trailSwatch: true },
+            { title: "Ship Decal", key: "shipDecalId", items: rewards.shipDecals, symbolKey: "symbol" }
+          ]
+        : [
+            { title: "Space Suit Color", key: "petSuitId", items: rewards.petSuits, swatchKey: "color" },
+            { title: "Custom Pet Animations", key: "petAnimId", items: rewards.petAnims },
+            { title: "Hat & Visor", key: "petHatId", items: rewards.petHats },
+            { title: "Power Aura", key: "petAuraId", items: rewards.petAuras, swatchKey: "color" }
+          ];
+
+    groups.forEach((grp) => {
+      const h = document.createElement("h4");
+      h.className = "custom-group-title";
+      h.textContent = grp.title;
+      content.appendChild(h);
+
+      const grid = document.createElement("div");
+      grid.className = "custom-options-grid";
+
+      grp.items.forEach((item) => {
+        const isOwned = item.cost === 0 || state.unlockedItems.includes(item.id);
+        const isEquipped = state.equipped[grp.key] === item.id;
+
+        let prefix = "";
+        if (grp.swatchKey) {
+          prefix = `<span class="swatch" style="background:${item[grp.swatchKey]}"></span>`;
+        } else if (grp.trailSwatch) {
+          prefix = `<span class="swatch" style="background:linear-gradient(135deg,${item.colors[0]},${item.colors[1]})"></span>`;
+        } else if (grp.symbolKey) {
+          prefix = `<span>${item[grp.symbolKey]} </span>`;
+        }
+
+        const btn = document.createElement("button");
+        btn.className = `item-btn ${isEquipped ? "equipped" : ""} ${!isOwned ? "locked-item" : ""}`;
+        btn.innerHTML = `
+          <div>${prefix}<strong>${item.name}</strong></div>
+          ${item.desc ? `<div class="muted" style="font-size:0.75rem;">${item.desc}</div>` : ""}
+          <div class="muted" style="font-size:0.8rem;">
+            ${isEquipped ? "Equipped ✓" : isOwned ? "Owned — Tap to equip" : `Unlock: ${item.cost} 🪙`}
+          </div>
+        `;
+
+        btn.addEventListener("click", () => {
+          if (isOwned) {
+            window.SoundFX.click();
+            state.equipped[grp.key] = item.id;
+            saveState();
+            renderHangar();
+          } else if (state.coins >= item.cost) {
+            state.coins -= item.cost;
+            state.unlockedItems.push(item.id);
+            state.equipped[grp.key] = item.id;
+            window.SoundFX.unlock();
+            saveState();
+            renderTopBar();
+            renderHangar();
+          } else {
+            window.SoundFX.wrong();
+            alert(`You need ${item.cost - state.coins} more Star Coins! Play more math missions to earn coins.`);
+          }
+        });
+
+        grid.appendChild(btn);
+      });
+
+      content.appendChild(grid);
+    });
+  }
+
+  // ---------- Parent Kid Manager & Lesson Tables Viewer ----------
+  function renderKidsManager() {
+    const container = $("kids-manager-list");
+    if (!container) return;
+    container.innerHTML = "";
+
+    Object.entries(root.kids).forEach(([kidId, kid]) => {
+      const isCurrent = kidId === root.activeKidId;
+      const card = document.createElement("div");
+      card.className = `kid-manage-card ${isCurrent ? "active-kid" : ""}`;
+      card.innerHTML = `
+        <div>
+          <div><strong>${escapeHtml(kid.pilotName)}</strong> ${isCurrent ? '<span class="badge">Playing</span>' : ""}</div>
+          <div class="muted" style="font-size:0.78rem;">${kid.totalCorrect} ⭐ • ${kid.coins} 🪙</div>
+        </div>
+        <div class="kid-manage-actions">
+          ${isCurrent ? "" : `<button class="pill-tab-btn select-kid-btn">Select</button>`}
+          <button class="pill-tab-btn rename-kid-btn" title="Rename player">✏️</button>
+        </div>
+      `;
+
+      const selBtn = card.querySelector(".select-kid-btn");
+      if (selBtn) {
+        selBtn.addEventListener("click", () => {
+          window.SoundFX.click();
+          switchKid(kidId);
+        });
+      }
+
+      card.querySelector(".rename-kid-btn").addEventListener("click", () => {
+        const next = prompt("Enter name for this player:", kid.pilotName);
+        if (next && next.trim()) {
+          const clean = window.GameStorage.sanitizePilotName(next, kid.pilotName);
+          kid.pilotName = clean;
+          root.sharedLeaderboard.forEach((entry) => {
+            if (entry.profileId === kidId) entry.name = clean;
+          });
+          saveState();
+          renderTopBar();
+          renderKidsManager();
+        }
+      });
+
+      container.appendChild(card);
+    });
+  }
+
+  function renderLessonTables() {
+    renderKidsManager();
+    const opPills = $("tables-op-pills");
+    opPills.innerHTML = "";
+    OPS_ORDER.forEach((opKey) => {
+      const op = getLesson(opKey);
+      const btn = document.createElement("button");
+      btn.className = `pill-tab-btn ${selectedTableOp === opKey ? "active" : ""}`;
+      btn.textContent = `${op.symbol} ${op.label}`;
+      btn.addEventListener("click", () => {
+        selectedTableOp = opKey;
+        selectedTableSubId = op.subLessons[0].id;
+        renderLessonTables();
+      });
+      opPills.appendChild(btn);
+    });
+
+    const currentOp = getLesson(selectedTableOp);
+    const subPills = $("tables-sub-pills");
+    subPills.innerHTML = "";
+    currentOp.subLessons.forEach((sub) => {
+      const btn = document.createElement("button");
+      btn.className = `pill-tab-btn ${selectedTableSubId === sub.id ? "active" : ""}`;
+      btn.textContent = `L${sub.level}: ${sub.title}`;
+      btn.addEventListener("click", () => {
+        selectedTableSubId = sub.id;
+        renderLessonTables();
+      });
+      subPills.appendChild(btn);
+    });
+
+    const sub = getSubLesson(selectedTableOp, selectedTableSubId);
+    const masteredCount = getSubLessonMasteryCount(sub);
+    const hideAnswers = $("hide-answers-toggle").checked;
+
+    $("table-title").textContent = `${currentOp.label} — ${sub.title}`;
+    $("table-desc").textContent = `${sub.description} (Mastery goal: ${sub.masteryTarget} of ${sub.problems.length} facts)`;
+    $("table-mastery-badge").textContent = `${masteredCount} / ${sub.problems.length} mastered`;
+
+    const tbody = $("qa-table-body");
+    tbody.innerHTML = sub.problems
+      .map((p, idx) => {
+        const stat = state.questionStats[p.id] || {
+          correct: 0,
+          wrong: 0,
+          bestTimeSec: null,
+          masteryPoints: 0
+        };
+        const pts = getProblemMasteryPoints(p.id);
+        const pct = Math.min(100, Math.round((pts / MASTERY_MAX) * 100));
+        const mastered = pts >= MASTERY_MAX;
+        const bestTimeLabel = getProblemBestTimeLabel(p);
+        const diffLevel = p.difficulty || sub.level || 1;
+        const diffStars = diffLevel <= 5 ? "★".repeat(diffLevel) + "☆".repeat(5 - diffLevel) : `L${diffLevel} ${"★".repeat(Math.min(8, diffLevel))}`;
+
+        let statusTag = `<span class="status-tag status-new">New</span>`;
+        if (mastered && typeof stat.bestTimeSec === "number" && stat.bestTimeSec <= 3.0) {
+          statusTag = `<span class="status-tag status-mastered">Fast Master ⚡</span>`;
+        } else if (mastered) {
+          statusTag = `<span class="status-tag status-mastered">Mastered ★</span>`;
+        } else if (pts >= 30) {
+          statusTag = `<span class="status-tag status-practicing">Almost!</span>`;
+        } else if (pts > 0 || stat.correct + stat.wrong > 0) {
+          statusTag = `<span class="status-tag status-practicing">Learning</span>`;
+        }
+
+        return `
+          <tr>
+            <td>${idx + 1}</td>
+            <td class="muted">${p.id}</td>
+            <td class="qa-q">${p.q}</td>
+            <td class="qa-a ${hideAnswers ? "blurred" : ""}">${p.a}</td>
+            <td title="Difficulty ${diffLevel}/5" style="color:#fbbf24; white-space:nowrap;">${diffStars}</td>
+            <td><strong>${bestTimeLabel}</strong></td>
+            <td>
+              <div class="mastery-cell">
+                <span>${pts}/${MASTERY_MAX}</span>
+                <div class="mastery-mini-bar"><div class="mastery-mini-fill" style="width:${pct}%"></div></div>
+              </div>
+            </td>
+            <td>${stat.correct}✓ / ${stat.wrong}✗</td>
+            <td>${statusTag}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  // ---------- Mini Leaderboard ----------
+  function getCombinedLeaderboard(opFilter) {
+    const all = [...window.GAME_REWARDS.starterLeaderboard, ...root.sharedLeaderboard].map((entry) => {
+      const spc = entry.correct > 0 ? entry.elapsedSec / entry.correct : 999;
+      return { ...entry, secPerCorrect: spc };
+    });
+
+    const filtered = opFilter && opFilter !== "all" ? all.filter((e) => e.operation === opFilter) : all;
+
+    const bySpeed = [...filtered]
+      .filter((e) => e.correct >= 3 && !e.chillPractice)
+      .sort((a, b) => a.secPerCorrect - b.secPerCorrect || b.correct - a.correct);
+
+    const byCorrect = [...filtered].sort(
+      (a, b) => b.correct - a.correct || a.elapsedSec - b.elapsedSec
+    );
+
+    return { bySpeed, byCorrect };
+  }
+
+  function renderLeaderboardRows(items, mode) {
+    if (items.length === 0) {
+      return `<div class="muted" style="padding:8px;">No missions recorded yet for this filter. Play a round to claim #1!</div>`;
+    }
+    return items
+      .slice(0, 8)
+      .map((item, idx) => {
+        const scoreLabel =
+          mode === "speed"
+            ? `${item.secPerCorrect.toFixed(2)}s / Q`
+            : `${item.correct}/${item.total} (${item.elapsedSec}s)`;
+        const isActiveKid = !item.isNpc && item.profileId === root.activeKidId;
+        const badgeIcon = item.isNpc
+          ? '<span class="muted">(Bot)</span>'
+          : isActiveKid
+          ? "⭐ (Playing)"
+          : "🏅";
+        return `
+          <div class="lb-row ${item.isNpc ? "" : "player-row"}">
+            <div class="lb-rank">#${idx + 1}</div>
+            <div class="lb-main">
+              <div class="lb-name">${escapeHtml(item.name)} ${badgeIcon}</div>
+              <div class="lb-sub">${escapeHtml(item.operation)} • ${escapeHtml(item.subLessonTitle)}</div>
+            </div>
+            <div class="lb-score">${scoreLabel}</div>
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  function renderLeaderboard() {
+    const filter = $("lb-op-filter").value;
+    const { bySpeed, byCorrect } = getCombinedLeaderboard(filter);
+    $("lb-speed-list").innerHTML = renderLeaderboardRows(bySpeed, "speed");
+    $("lb-correct-list").innerHTML = renderLeaderboardRows(byCorrect, "correct");
+  }
+
+  // ---------- Event Wiring ----------
+  function bindEvents() {
+    document.querySelectorAll(".nav-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        window.SoundFX.click();
+        if (mission) exitMissionToMenu();
+        switchTab(btn.dataset.tab);
+      });
+    });
+
+    document.querySelectorAll("[data-jump-tab]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        window.SoundFX.click();
+        switchTab(btn.dataset.jumpTab);
+      });
+    });
+
+    $("add-kid-btn").addEventListener("click", () => {
+      const suggested = `Kid ${Object.keys(root.kids).length + 1}`;
+      const entered = prompt("Enter name for new player:", suggested);
+      if (entered === null) return;
+      window.SoundFX.click();
+      const { id } = window.GameStorage.addKid(root, entered);
+      state = root.kids[id];
+      renderTopBar();
+      renderKidsManager();
+      renderPlayHome();
+    });
+
+    $("mute-btn").addEventListener("click", () => {
+      root.muted = !root.muted;
+      window.SoundFX.setMuted(root.muted);
+      saveState();
+      renderTopBar();
+    });
+
+    $("settings-tables-btn").addEventListener("click", () => {
+      window.SoundFX.click();
+      if (mission) exitMissionToMenu({ skipHistory: true });
+      if (getActiveTabName() === "tables") {
+        switchTab("play");
+      } else {
+        switchTab("tables");
+      }
+    });
+
+    function setTransferStatus(msg, isOk) {
+      const box = $("help-transfer-status");
+      if (!box) return;
+      box.textContent = msg;
+      box.className = `help-transfer-status ${isOk ? "ok" : "err"}`;
+    }
+
+    function refreshHelpExportPreview() {
+      const scopeEl = $("help-export-scope");
+      const modeEl = $("help-import-mode");
+      if (scopeEl && scopeEl.options[0]) {
+        scopeEl.options[0].textContent = `Active Kid (${state.pilotName})`;
+      }
+      if (modeEl && modeEl.options[1]) {
+        modeEl.options[1].textContent = `Replace active kid (${state.pilotName})`;
+      }
+      const outEl = $("help-export-text");
+      if (outEl && scopeEl) {
+        outEl.value = window.GameStorage.exportSaveCode(root, scopeEl.value);
+      }
+    }
+
+    function openHelpModal() {
+      const statusBox = $("help-transfer-status");
+      if (statusBox) statusBox.className = "help-transfer-status hidden";
+      refreshHelpExportPreview();
+      $("help-modal").classList.remove("hidden");
+    }
+
+    function closeHelpModal() {
+      $("help-modal").classList.add("hidden");
+    }
+
+    $("help-info-btn").addEventListener("click", () => {
+      window.SoundFX.click();
+      openHelpModal();
+    });
+
+    $("help-close-btn").addEventListener("click", () => {
+      window.SoundFX.click();
+      closeHelpModal();
+    });
+
+    $("help-modal").addEventListener("click", (e) => {
+      if (e.target === $("help-modal")) {
+        closeHelpModal();
+      }
+    });
+
+    $("help-export-scope").addEventListener("change", () => {
+      window.SoundFX.click();
+      refreshHelpExportPreview();
+    });
+
+    $("help-export-btn").addEventListener("click", () => {
+      window.SoundFX.click();
+      refreshHelpExportPreview();
+      setTransferStatus("Save code generated! Copy and paste it on your other device.", true);
+    });
+
+    $("help-copy-btn").addEventListener("click", () => {
+      window.SoundFX.click();
+      const outEl = $("help-export-text");
+      if (!outEl.value.trim()) refreshHelpExportPreview();
+      const code = outEl.value;
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(code).then(
+          () => setTransferStatus("Save code copied to clipboard!", true),
+          () => {
+            outEl.focus();
+            outEl.select();
+            try {
+              document.execCommand("copy");
+              setTransferStatus("Save code copied to clipboard!", true);
+            } catch (e) {
+              setTransferStatus("Selected save code — tap Copy manually.", true);
+            }
+          }
+        );
+      } else {
+        outEl.focus();
+        outEl.select();
+        try {
+          document.execCommand("copy");
+          setTransferStatus("Save code copied to clipboard!", true);
+        } catch (e) {
+          setTransferStatus("Selected save code — tap Copy manually.", true);
+        }
+      }
+    });
+
+    $("help-import-btn").addEventListener("click", () => {
+      const rawCode = $("help-import-text").value;
+      const mode = $("help-import-mode").value;
+      const res = window.GameStorage.importSaveCode(root, rawCode, mode);
+      if (!res.ok) {
+        window.SoundFX.wrong();
+        setTransferStatus(res.error, false);
+        return;
+      }
+
+      window.SoundFX.click();
+      state = root.kids[root.activeKidId];
+      syncDefaultLockedSubLessons();
+      claimEligibleBattlePassTiers();
+      saveState();
+      renderTopBar();
+      renderPlayHome();
+      renderHangar();
+      renderLeaderboard();
+      renderLessonTables();
+      refreshHelpExportPreview();
+      $("help-import-text").value = "";
+      setTransferStatus(
+        `Imported ${res.count} player(s): ${res.names.join(", ")} (format v${res.schemaVersion}).`,
+        true
+      );
+    });
+
+    document.querySelectorAll(".layout-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        window.SoundFX.click();
+        state.problemLayout = btn.dataset.layout;
+        saveState();
+        renderLayoutModeBar();
+        if (mission && !mission.asteroidAttack) {
+          mission.currentLayout = pickQuestionLayout(mission.questions[mission.index]);
+          renderQuestionPrompt();
+        }
+      });
+    });
+
+    document.querySelectorAll(".pad-btn").forEach((btn) => {
+      btn.addEventListener("click", () => handlePadInput(btn.dataset.key));
+    });
+
+    document.addEventListener("keydown", (e) => {
+      const helpModal = $("help-modal");
+      if (helpModal && !helpModal.classList.contains("hidden")) {
+        if (e.key === "Escape") closeHelpModal();
+        return;
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA" || e.target.tagName === "SELECT")) {
+        return;
+      }
+      if (!mission || mission.asteroidAttack) return;
+      if (mission.mode === "scanner") {
+        if (e.key === "t" || e.key === "T" || e.key === "ArrowLeft") submitScannerAnswer(true);
+        else if (e.key === "f" || e.key === "F" || e.key === "ArrowRight") submitScannerAnswer(false);
+        return;
+      }
+      if (/^\d$/.test(e.key)) handlePadInput(e.key);
+      else if (e.key === "-") handlePadInput("-");
+      else if (e.key === "/") {
+        e.preventDefault();
+        handlePadInput("/");
+      }
+      else if (e.key === "Backspace") handlePadInput("back");
+      else if (e.key === "Escape") handlePadInput("clear");
+      else if (e.key === "Enter") {
+        e.preventDefault();
+        handlePadInput("submit");
+      }
+    });
+
+    $("scan-true-btn").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      submitScannerAnswer(true);
+    });
+    $("scan-false-btn").addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      submitScannerAnswer(false);
+    });
+
+    $("quit-mission-btn").addEventListener("click", () => exitMissionToMenu());
+    $("ast-exit-btn").addEventListener("click", () => exitMissionToMenu());
+    $("back-menu-btn").addEventListener("click", () => exitMissionToMenu());
+    $("play-again-btn").addEventListener("click", () => {
+      if (!mission) return;
+      startMission(mission.opKey, mission.subId, {
+        chillPractice: mission.chillPractice,
+        asteroidAttack: mission.asteroidAttack,
+        bossBattle: mission.bossBattle,
+        subLevel: mission.subLevel,
+        mode: mission.mode,
+        count: mission.questions.length
+      });
+    });
+    $("go-hangar-btn").addEventListener("click", () => {
+      exitMissionToMenu();
+      switchTab("hangar");
+    });
+
+    document.querySelectorAll(".subtab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        window.SoundFX.click();
+        activeCustomTab = btn.dataset.custom;
+        document.querySelectorAll(".subtab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+        renderHangar();
+      });
+    });
+
+    $("bp-scroll-left").addEventListener("click", () => {
+      $("battle-pass-scroll").scrollBy({ left: -280, behavior: "smooth" });
+    });
+    $("bp-scroll-right").addEventListener("click", () => {
+      $("battle-pass-scroll").scrollBy({ left: 280, behavior: "smooth" });
+    });
+
+    $("operation-select").addEventListener("change", (e) => {
+      window.SoundFX.click();
+      selectedOp = e.target.value;
+      renderQuickPlayBanner();
+      renderSubLessons();
+    });
+
+    function launchRandomMode(modeOptions) {
+      if (!hasUnlockedSubLesson(selectedOp)) {
+        window.SoundFX.wrong();
+        const opLabel = getLesson(selectedOp).label;
+        alert(`All ${opLabel} sub-lessons are locked! Tap 🔒 on at least one sub-lesson below to unlock it for random games.`);
+        return;
+      }
+      startMission(selectedOp, "__adaptive__", modeOptions);
+    }
+
+    $("quick-play-btn").addEventListener("click", () => {
+      launchRandomMode({});
+    });
+
+    $("asteroid-play-btn").addEventListener("click", () => {
+      launchRandomMode({ asteroidAttack: true, count: 15 });
+    });
+
+    $("mystery-play-btn").addEventListener("click", () => {
+      launchRandomMode({ mode: "mystery" });
+    });
+
+    $("scanner-play-btn").addEventListener("click", () => {
+      launchRandomMode({ mode: "scanner" });
+    });
+
+    $("hide-answers-toggle").addEventListener("change", renderLessonTables);
+    $("practice-from-table-btn").addEventListener("click", () => {
+      switchTab("play");
+      selectedOp = selectedTableOp;
+      renderPlayHome();
+      startMission(selectedTableOp, selectedTableSubId);
+    });
+
+    $("hatch-close-btn").addEventListener("click", () => {
+      window.SoundFX.click();
+      $("egg-hatch-modal").classList.add("hidden");
+    });
+
+    $("exit-stay-btn").addEventListener("click", () => {
+      window.SoundFX.click();
+      $("exit-confirm-modal").classList.add("hidden");
+      ensureHomeHistory();
+    });
+
+    $("exit-leave-btn").addEventListener("click", () => {
+      $("exit-confirm-modal").classList.add("hidden");
+      window.close();
+      try {
+        window.history.go(-1);
+      } catch (e) {
+        // Ignore
+      }
+      document.body.innerHTML =
+        '<div style="display:flex;min-height:100vh;align-items:center;justify-content:center;text-align:center;padding:24px;font-family:system-ui,sans-serif;"><div><div style="font-size:3rem;">👋🚀</div><h2>Thanks for playing Math Galaxy!</h2><p style="color:#94a3b8;">All progress is saved. You can close this tab now.</p></div></div>';
+    });
+
+    window.addEventListener("popstate", (e) => {
+      const helpModal = $("help-modal");
+      if (helpModal && !helpModal.classList.contains("hidden")) {
+        helpModal.classList.add("hidden");
+        ensureHomeHistory();
+        return;
+      }
+
+      const hatchModal = $("egg-hatch-modal");
+      if (!hatchModal.classList.contains("hidden")) {
+        hatchModal.classList.add("hidden");
+      }
+
+      const exitModal = $("exit-confirm-modal");
+      if (!exitModal.classList.contains("hidden")) {
+        exitModal.classList.add("hidden");
+        ensureHomeHistory();
+        return;
+      }
+
+      // If currently anywhere other than the main Play Home screen, return to main Play Home
+      if (!isOnMainPlayHome()) {
+        exitMissionToMenu({ skipHistory: true });
+        switchTab("play", { skipHistory: true });
+        ensureHomeHistory();
+        return;
+      }
+
+      // Already on main Play Home and hit Back into the guard state -> ask to exit
+      if (!e.state || e.state.screen === "guard") {
+        exitModal.classList.remove("hidden");
+      }
+    });
+
+    $("lb-op-filter").addEventListener("change", renderLeaderboard);
+    $("reset-progress-btn").addEventListener("click", () => {
+      if (
+        confirm(
+          `Reset solved progress, unlocks, coins, and leaderboard scores for ${state.pilotName}? (Other players' saves will not be affected.)`
+        )
+      ) {
+        state = window.GameStorage.resetActiveKid(root);
+        syncDefaultLockedSubLessons();
+        saveState();
+        renderTopBar();
+        renderLeaderboard();
+        renderPlayHome();
+      }
+    });
+  }
+
+  // ---------- Boot ----------
+  syncDefaultLockedSubLessons();
+  claimEligibleBattlePassTiers();
+  saveState();
+  initHistoryNavigation();
+  bindEvents();
+  renderTopBar();
+  renderPlayHome();
+})();

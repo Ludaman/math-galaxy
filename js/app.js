@@ -2,6 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
+  const APP_VERSION = "v1.1.0";
 
   let root = window.GameStorage.loadRoot();
   let state = root.kids[root.activeKidId];
@@ -227,6 +228,8 @@
     $("coins-count").textContent = state.coins;
     $("solved-count").textContent = state.totalCorrect;
     $("mute-btn").textContent = root.muted ? "🔇" : "🔊";
+    if ($("topbar-app-version")) $("topbar-app-version").textContent = APP_VERSION;
+    if ($("help-app-version")) $("help-app-version").textContent = APP_VERSION;
   }
 
   function switchTab(tabName, options) {

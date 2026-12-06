@@ -7,7 +7,7 @@
   <title>Math Galaxy Quest</title>
   <link rel="manifest" href="manifest.json?v=1.2.3" />
   <meta name="theme-color" content="#1e1b4b" />
-  <link rel="stylesheet" href="styles.css?v=1.2.3" />
+  <link rel="stylesheet" href="styles.css?v=1.2.4" />
 </head>
 <body>
   <div class="stars-bg" aria-hidden="true"></div>
@@ -311,6 +311,21 @@
 
           <div id="new-unlock-callout" class="new-unlock-callout hidden"></div>
 
+          <div id="summary-variety-nudge" class="summary-nudge-card hidden">
+            <div class="summary-nudge-text" id="summary-nudge-msg"></div>
+            <div class="summary-nudge-actions">
+              <button id="nudge-switch-btn" class="primary-btn">Try Subtraction ▶</button>
+              <button id="nudge-dismiss-btn" class="ghost-btn">✕ Dismiss</button>
+            </div>
+          </div>
+
+          <div class="summary-actions summary-actions-top">
+            <button id="play-again-btn" class="primary-btn">🔁 Play Again</button>
+            <button id="back-menu-btn" class="secondary-btn">🏠 All Lessons</button>
+            <button id="go-hangar-btn" class="ghost-btn">🛸 Ship &amp; Pet</button>
+          </div>
+          <div class="summary-tap-hint muted">Tap anywhere outside buttons to go back to All Lessons</div>
+
           <div class="summary-stats">
             <div class="stat-box">
               <div class="stat-val" id="sum-correct">9 / 10</div>
@@ -330,13 +345,8 @@
             </div>
           </div>
 
+          <h4 class="review-heading">📋 Question Report</h4>
           <div id="summary-review-list" class="review-list"></div>
-
-          <div class="summary-actions">
-            <button id="play-again-btn" class="primary-btn">Play Again 🔁</button>
-            <button id="go-hangar-btn" class="secondary-btn">Customize Ship & Pet 🛸</button>
-            <button id="back-menu-btn" class="ghost-btn">All Lessons</button>
-          </div>
         </div>
       </div>
     </section>
@@ -588,7 +598,7 @@
           <a href="https://github.com/Ludaman/math-galaxy" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">github.com/Ludaman/math-galaxy</a>
         </div>
       </div>
-      <div class="help-version-footer">App Version <strong id="help-app-version">v1.2.3</strong> • Save Format v1</div>
+      <div class="help-version-footer">App Version <strong id="help-app-version">v1.2.4</strong> • Save Format v1</div>
     </div>
   </div>
 
@@ -609,6 +619,6 @@
   <script src="js/sound.js"></script>
   <script src="js/svg-renderer.js?v=1.2.0"></script>
   <script src="js/storage.js?v=1.2.0"></script>
-  <script src="js/app.js?v=1.2.3"></script>
+  <script src="js/app.js?v=1.2.4"></script>
 </body>
 </html>

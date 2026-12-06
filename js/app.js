@@ -2,7 +2,9 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.2.3";
+  const APP_VERSION = "v1.2.4";
+  let missionsSinceVarietyNudge = 2;
+  let suggestedVarietyOp = null;
 
   function getLocalDateKey(dateObj) {
     const d = dateObj || new Date();
@@ -1923,6 +1925,112 @@
         </div>`
       )
       .join("");
+
+    renderSummaryVarietyNudge(mission, total, !!newlyHatchedPetTier || !!dailyReward);
+  }
+
+  function getOpMasterySummary(opKey) {
+    const op = getLesson(opKey);
+    const unlockedSubs = op.subLessons.filter((s) => !isSubLessonLocked(s.id));
+    const lockedSubs = op.subLessons.filter((s) => isSubLessonLocked(s.id));
+    let totalUnlockedFacts = 0;
+    let masteredUnlockedFacts = 0;
+    let highestLevelActive = 1;
+
+    unlockedSubs.forEach((sub) => {
+      let subMastered = 0;
+      sub.problems.forEach((p) => {
+        totalUnlockedFacts += 1;
+        if (isProblemMastered(p.id)) {
+          masteredUnlockedFacts += 1;
+          subMastered += 1;
+        }
+      });
+      if (subMastered > 0 && sub.level > highestLevelActive) {
+        highestLevelActive = sub.level;
+      }
+    });
+
+    const pct = totalUnlockedFacts > 0 ? Math.round((masteredUnlockedFacts / totalUnlockedFacts) * 100) : 0;
+    return {
+      opKey,
+      label: op.label,
+      unlockedCount: unlockedSubs.length,
+      lockedCount: lockedSubs.length,
+      pct,
+      highestLevelActive
+    };
+  }
+
+  function estimateGradeLabel(maxLevel) {
+    if (maxLevel <= 2) return "1st–2nd Grade";
+    if (maxLevel <= 5) return "2nd–3rd Grade";
+    if (maxLevel <= 8) return "3rd–4th Grade";
+    if (maxLevel <= 11) return "5th Grade";
+    return "6th Grade+";
+  }
+
+  function renderSummaryVarietyNudge(completedMission, totalQ, hasBlockingModal) {
+    const nudgeCard = $("summary-variety-nudge");
+    const msgEl = $("summary-nudge-msg");
+    const switchBtn = $("nudge-switch-btn");
+    if (!nudgeCard || !msgEl || !switchBtn) return;
+
+    missionsSinceVarietyNudge += 1;
+    suggestedVarietyOp = null;
+
+    if (hasBlockingModal || missionsSinceVarietyNudge < 3) {
+      nudgeCard.classList.add("hidden");
+      return;
+    }
+
+    const currSummary = getOpMasterySummary(completedMission.opKey);
+    const accuracy = totalQ > 0 ? completedMission.correct / totalQ : 0;
+    const spc = completedMission.correct > 0 ? completedMission.elapsedSec / completedMission.correct : 99;
+    const isCrushingIt = currSummary.pct >= 70 || (accuracy >= 0.9 && spc <= 3.2);
+
+    const kidRuns = root.sharedLeaderboard.filter((e) => !e.isNpc && e.profileId === root.activeKidId);
+    const lastThree = kidRuns.slice(-3);
+    const isSameOpStreak =
+      lastThree.length >= 3 && lastThree.every((r) => r.operation === completedMission.opKey);
+
+    if (!isCrushingIt && !isSameOpStreak) {
+      nudgeCard.classList.add("hidden");
+      return;
+    }
+
+    // Find other operations with unlocked lessons, preferring least mastered
+    const altOps = OPS_ORDER.filter((k) => k !== completedMission.opKey)
+      .map(getOpMasterySummary)
+      .filter((s) => s.unlockedCount > 0)
+      .sort((a, b) => a.pct - b.pct);
+
+    const bestAlt = altOps[0] || null;
+    const gradeLabel = estimateGradeLabel(
+      Math.max(currSummary.highestLevelActive, completedMission.subLevel || 1)
+    );
+
+    if (bestAlt && bestAlt.pct < 75) {
+      suggestedVarietyOp = bestAlt.opKey;
+      msgEl.textContent = isCrushingIt
+        ? `🌟 Awesome flying! Looks like you're operating around a ${gradeLabel} level and cruising in ${currSummary.label} — try ${bestAlt.label} next to keep growing!`
+        : `🌈 Mix it up! You've done 3 ${currSummary.label} missions in a row — jump into ${bestAlt.label} to keep your skills balanced!`;
+      switchBtn.textContent = `Try ${bestAlt.label} ▶`;
+      nudgeCard.classList.remove("hidden");
+      missionsSinceVarietyNudge = 0;
+      return;
+    }
+
+    if (currSummary.lockedCount > 0 && isCrushingIt) {
+      suggestedVarietyOp = completedMission.opKey;
+      msgEl.textContent = `🚀 You're ready for something harder! You're flying at a ${gradeLabel} level in ${currSummary.label} — ask a parent to unlock a locked 🔒 challenge!`;
+      switchBtn.textContent = `See ${currSummary.label} Lessons 🔓 ▶`;
+      nudgeCard.classList.remove("hidden");
+      missionsSinceVarietyNudge = 0;
+      return;
+    }
+
+    nudgeCard.classList.add("hidden");
   }
 
   let hatchReadyToClose = false;
@@ -2756,8 +2864,12 @@
 
     $("quit-mission-btn").addEventListener("click", () => exitMissionToMenu());
     $("ast-exit-btn").addEventListener("click", () => exitMissionToMenu());
-    $("back-menu-btn").addEventListener("click", () => exitMissionToMenu());
-    $("play-again-btn").addEventListener("click", () => {
+    $("back-menu-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      exitMissionToMenu();
+    });
+    $("play-again-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
       if (!mission) return;
       startMission(mission.opKey, mission.subId, {
         chillPractice: mission.chillPractice,
@@ -2768,9 +2880,35 @@
         count: mission.questions.length
       });
     });
-    $("go-hangar-btn").addEventListener("click", () => {
+    $("go-hangar-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
       exitMissionToMenu();
       switchTab("hangar");
+    });
+
+    $("nudge-switch-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      window.SoundFX.click();
+      if (suggestedVarietyOp && OPS_ORDER.includes(suggestedVarietyOp)) {
+        selectedOp = suggestedVarietyOp;
+      }
+      exitMissionToMenu();
+    });
+
+    $("nudge-dismiss-btn").addEventListener("click", (e) => {
+      e.stopPropagation();
+      window.SoundFX.click();
+      $("summary-variety-nudge").classList.add("hidden");
+    });
+
+    $("mission-summary-view").addEventListener("click", (e) => {
+      if (e.target && e.target.closest("button, a, .summary-nudge-card")) return;
+      const blockingOpen = ["daily-bonus-modal", "egg-hatch-modal", "help-modal", "exit-confirm-modal"].some(
+        (id) => $(id) && !$(id).classList.contains("hidden")
+      );
+      if (blockingOpen) return;
+      window.SoundFX.click();
+      exitMissionToMenu();
     });
 
     document.querySelectorAll(".subtab-btn").forEach((btn) => {

@@ -2214,8 +2214,62 @@ button:active {
 
 .summary-actions {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
+}
+
+.summary-actions-top {
+  margin: 4px 0 8px;
+}
+
+.summary-actions-top button {
+  flex: 1 1 115px;
+  padding: 10px 10px;
+}
+
+.summary-tap-hint {
+  text-align: center;
+  font-size: 0.78rem;
+  margin-bottom: 12px;
+}
+
+.review-heading {
+  margin: 0 0 8px;
+  font-size: 0.92rem;
+  color: #cbd5e1;
+}
+
+.summary-nudge-card {
+  margin: 8px 0 10px;
+  padding: 11px 12px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  background: linear-gradient(135deg, rgba(14, 165, 233, 0.16), rgba(168, 85, 247, 0.18));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.summary-nudge-text {
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #e0f2fe;
+  line-height: 1.38;
+}
+
+.summary-nudge-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.summary-nudge-actions .ghost-btn {
+  padding: 8px 12px;
+  font-size: 0.84rem;
+}
+
+#mission-summary-view .summary-card {
+  cursor: pointer;
 }
 
 /* Hangar & Unlock Track */

@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.2.1";
+  const APP_VERSION = "v1.2.2";
 
   function getLocalDateKey(dateObj) {
     const d = dateObj || new Date();
@@ -2747,12 +2747,10 @@
       }
     });
 
-    $("scan-true-btn").addEventListener("pointerdown", (e) => {
-      e.preventDefault();
+    $("scan-true-btn").addEventListener("click", () => {
       submitScannerAnswer(true);
     });
-    $("scan-false-btn").addEventListener("pointerdown", (e) => {
-      e.preventDefault();
+    $("scan-false-btn").addEventListener("click", () => {
       submitScannerAnswer(false);
     });
 

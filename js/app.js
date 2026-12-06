@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.1.4";
+  const APP_VERSION = "v1.1.5";
 
   let root = window.GameStorage.loadRoot();
   let state = root.kids[root.activeKidId];
@@ -1175,7 +1175,9 @@
       prevTotalCorrect: state.totalCorrect
     };
 
+    document.documentElement.classList.add("in-mission-lock");
     document.body.classList.add("in-mission");
+    window.scrollTo(0, 0);
     $("mission-select-view").classList.add("hidden");
     $("mission-summary-view").classList.add("hidden");
     pushScreenHistory("mission");
@@ -1703,8 +1705,10 @@
     renderTopBar();
 
     // Render summary
+    document.documentElement.classList.remove("in-mission-lock");
     document.body.classList.remove("in-mission");
     document.body.classList.remove("in-arcade");
+    window.scrollTo(0, 0);
     $("mission-play-view").classList.add("hidden");
     $("asteroid-arcade-view").classList.add("hidden");
     $("mission-summary-view").classList.remove("hidden");
@@ -1812,8 +1816,10 @@
     clearInterval(asteroidInterval);
     clearInterval(bossInterval);
     mission = null;
+    document.documentElement.classList.remove("in-mission-lock");
     document.body.classList.remove("in-mission");
     document.body.classList.remove("in-arcade");
+    window.scrollTo(0, 0);
     $("mission-play-view").classList.add("hidden");
     $("asteroid-arcade-view").classList.add("hidden");
     $("mission-summary-view").classList.add("hidden");

@@ -301,20 +301,56 @@ body.in-arcade #tab-play {
   height: 100%;
 }
 
-.ast-laser-beam {
+.ast-weapon-svg {
   position: absolute;
-  height: 8px;
-  border-radius: 999px;
-  transform-origin: left center;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   z-index: 5;
   pointer-events: none;
-  box-shadow: 0 0 16px rgba(56, 189, 248, 0.95);
-  animation: astBeamFlash 0.36s ease-out forwards;
+  overflow: visible;
+}
+
+.ast-fx-beam {
+  animation: astBeamFlash 0.38s ease-out forwards;
+}
+
+.ast-fx-lightning {
+  filter: drop-shadow(0 0 8px #fde047);
+  animation: astLightningFlicker 0.38s ease-out forwards;
+}
+
+.ast-fx-projectile {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: astProjectileFly 0.34s cubic-bezier(0.2, 0.85, 0.35, 1) forwards;
 }
 
 @keyframes astBeamFlash {
   0% { opacity: 1; filter: brightness(1.4); }
   100% { opacity: 0; filter: brightness(1); }
+}
+
+@keyframes astLightningFlicker {
+  0% { opacity: 1; stroke-width: 5.5; }
+  30% { opacity: 0.55; }
+  55% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes astProjectileFly {
+  0% {
+    transform: translate(0px, 0px) scale(0.85);
+    opacity: 1;
+  }
+  88% {
+    transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(1.1);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--tx, 0px), var(--ty, 0px)) scale(0.7);
+    opacity: 0;
+  }
 }
 
 .ast-explosion {
@@ -2300,48 +2336,174 @@ button:active {
   cursor: pointer;
 }
 
-/* Hangar & Unlock Track */
-.hangar-stage {
+/* Hangar & Sticky Live Showcase */
+.hangar-stage-sticky {
+  position: sticky;
+  top: 6px;
+  z-index: 25;
+  padding: 12px;
+  background: linear-gradient(160deg, rgba(16, 22, 52, 0.97), rgba(20, 27, 62, 0.97));
+  backdrop-filter: blur(10px);
+  border-color: rgba(56, 189, 248, 0.38);
+  box-shadow: 0 10px 26px rgba(5, 8, 22, 0.65);
+}
+
+.hangar-stage-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 16px;
-  background: radial-gradient(circle at center, rgba(56, 189, 248, 0.15), rgba(15, 23, 42, 0.92));
+  gap: 10px;
 }
 
 .hangar-preview-box {
+  position: relative;
   text-align: center;
-  padding: 12px;
-  background: rgba(15, 23, 42, 0.5);
+  padding: 10px 8px;
+  background: rgba(11, 16, 38, 0.65);
   border: 1px solid var(--border);
   border-radius: 14px;
+  min-width: 0;
 }
 
-.hangar-ship {
-  height: 125px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+.hangar-ship-wrap {
+  position: relative;
 }
 
-.hangar-ship svg {
-  height: 115px;
-}
-
+.hangar-ship,
 .hangar-pet {
-  height: 125px;
+  height: 98px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
+.hangar-ship svg,
 .hangar-pet svg {
-  height: 115px;
+  height: 92px;
+  max-width: 100%;
+}
+
+.hangar-weapon-fx {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  overflow: visible;
+  z-index: 4;
 }
 
 .hangar-caption {
   font-weight: 800;
-  margin-top: 6px;
+  font-size: 0.94rem;
+  margin-top: 4px;
   color: #e0f2fe;
+}
+
+.hangar-loadout-sub {
+  font-size: 0.74rem;
+  color: #bae6fd;
+  margin-top: 2px;
+}
+
+.hangar-preview-banner {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.16), rgba(168, 85, 247, 0.18));
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.hangar-preview-label {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #e0f2fe;
+}
+
+.hangar-preview-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hangar-preview-actions .primary-btn,
+.hangar-preview-actions .ghost-btn {
+  padding: 5px 10px;
+  font-size: 0.8rem;
+  flex: none;
+}
+
+.hangar-category-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.hangar-track-section {
+  margin-top: 14px;
+}
+
+.item-btn-card {
+  background: var(--bg-elevated);
+  border: 2px solid var(--border);
+  border-radius: 12px;
+  padding: 10px;
+  color: var(--text);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-align: left;
+}
+
+.item-btn-card.equipped {
+  border-color: var(--green);
+  background: rgba(52, 211, 153, 0.1);
+}
+
+.item-btn-card.previewing {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.12);
+}
+
+.item-card-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+
+.item-card-actions button {
+  flex: 1;
+  padding: 6px 8px;
+  border-radius: 9px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.item-try-btn {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  color: #bae6fd;
+}
+
+.item-buy-btn {
+  background: linear-gradient(135deg, #10b981, #059669);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: #ffffff;
+}
+
+.item-buy-btn.unaffordable {
+  background: rgba(148, 163, 184, 0.14);
+  border-color: rgba(148, 163, 184, 0.3);
+  color: #cbd5e1;
 }
 
 .unlock-track-grid {
@@ -2377,20 +2539,26 @@ button:active {
 }
 
 .custom-tabs {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 14px;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
 }
 
 .subtab-btn {
-  flex: 1;
-  padding: 10px;
-  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 6px;
+  border-radius: 11px;
   border: 1px solid rgba(148, 163, 184, 0.42);
   background: rgba(30, 39, 82, 0.92);
   color: #e2e8f0;
   font-weight: 700;
+  font-size: 0.85rem;
   cursor: pointer;
+  white-space: nowrap;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
@@ -2681,13 +2849,49 @@ button:active {
     grid-template-columns: repeat(2, 1fr);
   }
   .mini-board-grid,
-  .leaderboard-split,
-  .hangar-stage {
+  .leaderboard-split {
     grid-template-columns: 1fr;
   }
 }
 
 @media (max-width: 600px) {
+  .hangar-stage-sticky {
+    padding: 8px;
+  }
+
+  .hangar-preview-box {
+    padding: 7px 6px;
+  }
+
+  .hangar-ship,
+  .hangar-pet {
+    height: 76px;
+  }
+
+  .hangar-ship svg,
+  .hangar-pet svg {
+    height: 70px;
+  }
+
+  .hangar-caption {
+    font-size: 0.84rem;
+  }
+
+  .custom-tabs {
+    gap: 4px;
+  }
+
+  .subtab-btn {
+    flex-direction: column;
+    gap: 2px;
+    padding: 7px 3px;
+    font-size: clamp(0.68rem, 2.9vw, 0.78rem);
+  }
+
+  .subtab-ico {
+    font-size: 1rem;
+    line-height: 1;
+  }
   .main-nav {
     padding: 0 8px;
     gap: 6px;

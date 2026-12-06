@@ -33,7 +33,7 @@ function loadAppTestExports(options = {}) {
   assert(bootIdx !== -1, "Boot marker not found in js/app.js");
   appCode =
     appCode.slice(0, bootIdx) +
-    "\n  window.__testExports = { isAnswerMatch, generateDistractors, buildMysteryPrompt, buildScannerStatement, getPilotRank, syncEarnedBadges, checkAndAwardDailyBonus, renderSummaryVarietyNudge, playNextReveal, isSubLessonLocked, toggleSubLessonLock, syncDefaultLockedSubLessons, getOpMasterySummary, getRevealQueue: () => revealQueue, pushRevealQueue: (items) => { revealQueue = items.slice(); }, root, state, setMissionsSinceNudge: (n) => { missionsSinceVarietyNudge = n; }, getSuggestedVarietyOp: () => suggestedVarietyOp };\n})();\n";
+    "\n  window.__testExports = { isAnswerMatch, generateDistractors, buildMysteryPrompt, buildScannerStatement, getPilotRank, syncEarnedBadges, checkAndAwardDailyBonus, renderSummaryVarietyNudge, playNextReveal, isSubLessonLocked, toggleSubLessonLock, syncDefaultLockedSubLessons, getOpMasterySummary, renderWeaponAttackMarkup, getShowcaseEquipped, setHangarPreview: (p) => { hangarPreview = p; }, getRevealQueue: () => revealQueue, pushRevealQueue: (items) => { revealQueue = items.slice(); }, root, state, setMissionsSinceNudge: (n) => { missionsSinceVarietyNudge = n; }, getSuggestedVarietyOp: () => suggestedVarietyOp };\n})();\n";
   vm.runInContext(appCode, sandbox, { filename: "js/app.js" });
 
   return {
@@ -329,4 +329,36 @@ test("Sub-lesson lock toggles persist cleanly and op mastery summary updates", (
   const summary = exp.getOpMasterySummary("addition");
   assert.equal(summary.label, "Addition");
   assert(summary.unlockedCount >= 1 && summary.lockedCount >= 1);
+});
+
+test("Asteroid Attack renders distinct weapon animations and Hangar preview swaps loadout cleanly", () => {
+  const { sandbox, exp } = loadAppTestExports();
+  const R = sandbox.window.GAME_REWARDS;
+  const seenSvgs = new Set();
+
+  for (const w of R.shipWeapons) {
+    const fx = exp.renderWeaponAttackMarkup(w.id, 180, 320, 90, 120, w.color);
+    assert(fx.svgContent && fx.svgContent.trim().length > 20, `Missing SVG fx for ${w.id}`);
+    assert(fx.impactEmoji && fx.impactEmoji.length > 0, `Missing impact emoji for ${w.id}`);
+    assert(!seenSvgs.has(fx.svgContent), `Duplicate weapon animation SVG for ${w.id}`);
+    seenSvgs.add(fx.svgContent);
+  }
+
+  const missilesFx = exp.renderWeaponAttackMarkup("weapon-missiles", 180, 320, 90, 120, "#f43f5e");
+  assert(missilesFx.svgContent.includes("ast-fx-projectile"));
+  const ionFx = exp.renderWeaponAttackMarkup("weapon-ion", 180, 320, 90, 120, "#fde047");
+  assert(ionFx.svgContent.includes("ast-fx-lightning") && ionFx.svgContent.includes("<polyline"));
+
+  const baseEquipped = exp.getShowcaseEquipped();
+  assert.equal(baseEquipped.shipWeaponId, exp.state.equipped.shipWeaponId);
+  exp.setHangarPreview({ key: "shipWeaponId", item: R.shipWeapons[4] });
+  assert.equal(exp.getShowcaseEquipped().shipWeaponId, R.shipWeapons[4].id);
+  exp.setHangarPreview(null);
+  assert.equal(exp.getShowcaseEquipped().shipWeaponId, exp.state.equipped.shipWeaponId);
+
+  // Starter ship & pet must have unlockAt === 0 and not expose undefined shop cost
+  assert.equal(R.ships[0].unlockAt, 0);
+  assert.equal(R.pets[0].unlockAt, 0);
+  assert.equal(R.ships[0].cost, undefined);
+  assert.equal(R.pets[0].cost, undefined);
 });

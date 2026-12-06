@@ -326,6 +326,17 @@ body.in-arcade #tab-play {
   animation: astProjectileFly 0.34s cubic-bezier(0.2, 0.85, 0.35, 1) forwards;
 }
 
+.ast-fx-shockwave {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: astBombShockwave 0.42s ease-out forwards;
+}
+
+@keyframes astBombShockwave {
+  0% { transform: scale(0.25); opacity: 1; }
+  100% { transform: scale(1.85); opacity: 0; }
+}
+
 @keyframes astBeamFlash {
   0% { opacity: 1; filter: brightness(1.4); }
   100% { opacity: 0; filter: brightness(1); }
@@ -1912,6 +1923,24 @@ button:active {
   transform-origin: center center;
   animation: petCustomSpin 3.2s ease-in-out infinite;
 }
+
+.pet-svg.anim-rocket .pet-body { animation: petCustomBounce 0.72s ease-out infinite; }
+.pet-svg.anim-zigzag .pet-body { animation: petCustomMoonwalk 1.2s linear infinite; }
+.pet-svg.anim-pulse .pet-body { transform-origin: center; animation: pulseRing 1.3s ease-in-out infinite; }
+.pet-svg.anim-sway .pet-body { animation: petDance 2.6s ease-in-out infinite; }
+.pet-svg.anim-hopspin .pet-body { animation: petCustomStarhop 1.2s ease-in-out infinite; }
+.pet-svg.anim-orbit .pet-body { transform-origin: center; animation: spinSlow 4s linear infinite; }
+.pet-svg.anim-disco .pet-body { animation: petCustomWiggle 0.8s ease-in-out infinite; }
+.pet-svg.anim-tremble .pet-body { animation: petCustomWiggle 0.35s linear infinite; }
+.pet-svg.anim-figure8 .pet-body { animation: petCustomFloat 2s ease-in-out infinite; }
+.pet-svg.anim-pop .pet-body { animation: petCustomBounce 0.9s ease-in-out infinite; }
+.pet-svg.anim-glide .pet-body { animation: petCustomMoonwalk 2.8s ease-in-out infinite; }
+.pet-svg.anim-nod .pet-body { animation: petDance 1.1s ease-in-out infinite; }
+.pet-svg.anim-flipper .pet-body { transform-origin: center; animation: petCustomSpin 2.2s ease-in-out infinite; }
+.pet-svg.anim-superfloat .pet-body { animation: petCustomFloat 3.4s ease-in-out infinite; }
+.pet-svg.anim-hyper .pet-body { animation: petCustomBounce 0.65s cubic-bezier(0.28, 0.84, 0.42, 1) infinite; }
+.pet-svg.anim-bp-warp .pet-body { transform-origin: center; animation: petCustomSpin 1.8s linear infinite; }
+.pet-svg.anim-bp-royal .pet-body { animation: petCustomFloat 2.2s ease-in-out infinite; }
 
 .ship-svg .weapon-beam {
   opacity: 0.25;

@@ -1,8 +1,25 @@
 // Custom SVG generators for 15 Spaceships (+ Weapons), 15 Space Pets (+ Animations), and Mystery Eggs
 
 window.SVGRenderer = (function () {
+  let fillGradUid = 0;
+
   function findById(list, id) {
     return list.find((item) => item.id === id) || list[0];
+  }
+
+  function resolveGradientFill(item, fallbackColor, defsOut, prefix) {
+    if (item && Array.isArray(item.gradient) && item.gradient.length >= 2) {
+      const gradId = `${prefix}_${++fillGradUid}`;
+      const stops = item.gradient
+        .map((c, idx) => {
+          const pct = Math.round((idx / (item.gradient.length - 1)) * 100);
+          return `<stop offset="${pct}%" stop-color="${c}"/>`;
+        })
+        .join("");
+      defsOut.push(`<linearGradient id="${gradId}" x1="0%" y1="0%" x2="100%" y2="100%">${stops}</linearGradient>`);
+      return `url(#${gradId})`;
+    }
+    return fallbackColor;
   }
 
   function renderTrail(trail, x, y) {
@@ -21,74 +38,214 @@ window.SVGRenderer = (function () {
 
   function renderShipWeapon(weaponId) {
     if (!weaponId || weaponId === "weapon-none") return "";
-    if (weaponId === "weapon-laser") {
+    const rewards = window.GAME_REWARDS;
+    const wObj = (rewards && rewards.shipWeapons && rewards.shipWeapons.find((w) => w.id === weaponId)) || null;
+    const style = (wObj && wObj.fxStyle) || "laser";
+    const c1 = (wObj && wObj.color) || "#22d3ee";
+    const c2 = (wObj && wObj.color2) || "#fde047";
+
+    if (style === "laser") {
+      const quadLines =
+        wObj && wObj.count >= 4
+          ? `<line class="weapon-beam" x1="138" y1="45" x2="188" y2="45" stroke="${c2}" stroke-width="2.2" stroke-linecap="round"/>
+             <line class="weapon-beam" x1="138" y1="75" x2="188" y2="75" stroke="${c2}" stroke-width="2.2" stroke-linecap="round"/>`
+          : "";
       return `
         <g class="ship-weapon">
-          <rect x="116" y="31" width="24" height="5" rx="2" fill="#0f172a" stroke="#22d3ee" stroke-width="1.5"/>
-          <rect x="116" y="84" width="24" height="5" rx="2" fill="#0f172a" stroke="#22d3ee" stroke-width="1.5"/>
-          <circle cx="141" cy="33.5" r="3" fill="#22d3ee"/>
-          <circle cx="141" cy="86.5" r="3" fill="#22d3ee"/>
-          <line class="weapon-beam" x1="144" y1="33.5" x2="188" y2="33.5" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
-          <line class="weapon-beam" x1="144" y1="86.5" x2="188" y2="86.5" stroke="#22d3ee" stroke-width="3" stroke-linecap="round"/>
+          <rect x="116" y="31" width="24" height="5" rx="2" fill="#0f172a" stroke="${c1}" stroke-width="1.5"/>
+          <rect x="116" y="84" width="24" height="5" rx="2" fill="#0f172a" stroke="${c1}" stroke-width="1.5"/>
+          <circle cx="141" cy="33.5" r="3" fill="${c1}"/>
+          <circle cx="141" cy="86.5" r="3" fill="${c1}"/>
+          <line class="weapon-beam" x1="144" y1="33.5" x2="188" y2="33.5" stroke="${c1}" stroke-width="3" stroke-linecap="round"/>
+          <line class="weapon-beam" x1="144" y1="86.5" x2="188" y2="86.5" stroke="${c1}" stroke-width="3" stroke-linecap="round"/>
+          ${quadLines}
         </g>
       `;
     }
-    if (weaponId === "weapon-plasma") {
+
+    if (style === "plasma") {
       return `
         <g class="ship-weapon">
-          <rect x="150" y="54" width="18" height="12" rx="4" fill="#3b0764" stroke="#e879f9" stroke-width="2"/>
-          <circle cx="170" cy="60" r="6" fill="#c084fc" stroke="#ffffff" stroke-width="1.5"/>
-          <line class="weapon-beam" x1="176" y1="60" x2="190" y2="60" stroke="#e879f9" stroke-width="6" stroke-linecap="round"/>
+          <rect x="150" y="54" width="18" height="12" rx="4" fill="#3b0764" stroke="${c1}" stroke-width="2"/>
+          <circle cx="170" cy="60" r="6" fill="${c1}" stroke="#ffffff" stroke-width="1.5"/>
+          <line class="weapon-beam" x1="176" y1="60" x2="190" y2="60" stroke="${c1}" stroke-width="6" stroke-linecap="round"/>
         </g>
       `;
     }
-    if (weaponId === "weapon-missiles") {
+
+    if (style === "missile") {
       return `
         <g class="ship-weapon">
           <rect x="92" y="22" width="22" height="10" rx="3" fill="#334155" stroke="#fff" stroke-width="1.5"/>
-          <polygon points="114,23 123,27 114,31" fill="#f43f5e"/>
+          <polygon points="114,23 123,27 114,31" fill="${c1}"/>
           <rect x="92" y="88" width="22" height="10" rx="3" fill="#334155" stroke="#fff" stroke-width="1.5"/>
-          <polygon points="114,89 123,93 114,97" fill="#f43f5e"/>
-          <line class="weapon-beam" x1="125" y1="27" x2="186" y2="27" stroke="#fb7185" stroke-width="3" stroke-dasharray="6 4"/>
-          <line class="weapon-beam" x1="125" y1="93" x2="186" y2="93" stroke="#fb7185" stroke-width="3" stroke-dasharray="6 4"/>
+          <polygon points="114,89 123,93 114,97" fill="${c1}"/>
+          <line class="weapon-beam" x1="125" y1="27" x2="186" y2="27" stroke="${c2}" stroke-width="3" stroke-dasharray="6 4"/>
+          <line class="weapon-beam" x1="125" y1="93" x2="186" y2="93" stroke="${c2}" stroke-width="3" stroke-dasharray="6 4"/>
         </g>
       `;
     }
-    if (weaponId === "weapon-starburst") {
+
+    if (style === "bomb") {
       return `
         <g class="ship-weapon">
-          <polygon points="140,42 162,50 140,56" fill="#f472b6" stroke="#fff" stroke-width="1.5"/>
-          <polygon points="140,64 162,70 140,78" fill="#f472b6" stroke="#fff" stroke-width="1.5"/>
-          <circle cx="164" cy="60" r="6" fill="#fef08a" stroke="#f472b6" stroke-width="2"/>
-          <g class="weapon-beam">
-            <line x1="166" y1="50" x2="190" y2="43" stroke="#67e8f9" stroke-width="3" stroke-linecap="round"/>
-            <line x1="170" y1="60" x2="192" y2="60" stroke="#fef08a" stroke-width="3.5" stroke-linecap="round"/>
-            <line x1="166" y1="70" x2="190" y2="77" stroke="#f472b6" stroke-width="3" stroke-linecap="round"/>
-          </g>
+          <rect x="128" y="48" width="22" height="24" rx="8" fill="#1e293b" stroke="${c1}" stroke-width="2"/>
+          <circle cx="152" cy="60" r="9" fill="${c1}" stroke="${c2}" stroke-width="2"/>
+          <circle cx="155" cy="57" r="3" fill="#ffffff" opacity="0.85"/>
+          <circle class="weapon-beam" cx="176" cy="60" r="7" fill="${c2}" opacity="0.75"/>
         </g>
       `;
     }
-    if (weaponId === "weapon-ion") {
+
+    if (style === "missileBomb") {
       return `
         <g class="ship-weapon">
-          <path d="M 142 46 L 166 60 L 142 74" fill="none" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
-          <circle cx="168" cy="60" r="5" fill="#fef08a" stroke="#f59e0b" stroke-width="2"/>
-          <polyline class="weapon-beam" points="172,60 179,53 183,66 190,58" fill="none" stroke="#fde047" stroke-width="3" stroke-linecap="round"/>
+          <rect x="92" y="21" width="20" height="9" rx="3" fill="#334155" stroke="#fff" stroke-width="1.5"/>
+          <polygon points="112,22 121,25.5 112,29" fill="${c1}"/>
+          <rect x="92" y="90" width="20" height="9" rx="3" fill="#334155" stroke="#fff" stroke-width="1.5"/>
+          <polygon points="112,91 121,94.5 112,98" fill="${c1}"/>
+          <circle cx="164" cy="60" r="8" fill="${c2}" stroke="#fff" stroke-width="2"/>
+          <line class="weapon-beam" x1="123" y1="25.5" x2="186" y2="25.5" stroke="${c1}" stroke-width="3" stroke-dasharray="5 4"/>
+          <line class="weapon-beam" x1="173" y1="60" x2="190" y2="60" stroke="${c2}" stroke-width="4.5" stroke-linecap="round"/>
+          <line class="weapon-beam" x1="123" y1="94.5" x2="186" y2="94.5" stroke="${c1}" stroke-width="3" stroke-dasharray="5 4"/>
         </g>
       `;
     }
-    // weapon-nova
+
+    if (style === "laserBomb") {
+      return `
+        <g class="ship-weapon">
+          <rect x="118" y="30" width="22" height="5" rx="2" fill="#0f172a" stroke="${c1}" stroke-width="1.5"/>
+          <rect x="118" y="85" width="22" height="5" rx="2" fill="#0f172a" stroke="${c1}" stroke-width="1.5"/>
+          <circle cx="162" cy="60" r="7.5" fill="${c2}" stroke="#ffffff" stroke-width="1.8"/>
+          <line class="weapon-beam" x1="142" y1="32.5" x2="188" y2="32.5" stroke="${c1}" stroke-width="3" stroke-linecap="round"/>
+          <line class="weapon-beam" x1="170" y1="60" x2="190" y2="60" stroke="${c2}" stroke-width="5" stroke-linecap="round"/>
+          <line class="weapon-beam" x1="142" y1="87.5" x2="188" y2="87.5" stroke="${c1}" stroke-width="3" stroke-linecap="round"/>
+        </g>
+      `;
+    }
+
+    if (style === "electric") {
+      return `
+        <g class="ship-weapon">
+          <path d="M 142 44 L 166 60 L 142 76" fill="none" stroke="${c1}" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="168" cy="60" r="5" fill="${c2}" stroke="${c1}" stroke-width="2"/>
+          <polyline class="weapon-beam" points="172,60 179,51 183,68 190,56" fill="none" stroke="${c1}" stroke-width="3" stroke-linecap="round"/>
+        </g>
+      `;
+    }
+
+    // tribeam / starburst / nova
     return `
       <g class="ship-weapon">
-        <polygon points="154,48 176,60 154,72" fill="#34d399" stroke="#fff" stroke-width="1.8"/>
-        <circle cx="176" cy="60" r="5" fill="#fde047"/>
+        <polygon points="146,44 170,54 146,60 170,66 146,76" fill="${c1}" stroke="#fff" stroke-width="1.6"/>
+        <circle cx="172" cy="60" r="5.5" fill="${c2}" stroke="#ffffff" stroke-width="1.5"/>
         <g class="weapon-beam">
-          <line x1="178" y1="54" x2="190" y2="48" stroke="#f472b6" stroke-width="3" stroke-linecap="round"/>
-          <line x1="178" y1="60" x2="190" y2="60" stroke="#fde047" stroke-width="3.5" stroke-linecap="round"/>
-          <line x1="178" y1="66" x2="190" y2="72" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
+          <line x1="174" y1="53" x2="191" y2="44" stroke="${c1}" stroke-width="3" stroke-linecap="round"/>
+          <line x1="176" y1="60" x2="192" y2="60" stroke="${c2}" stroke-width="3.5" stroke-linecap="round"/>
+          <line x1="174" y1="67" x2="191" y2="76" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/>
         </g>
       </g>
     `;
+  }
+
+  const EXTRA_SHIP_SPECS = {
+    "bp-ship-pegasus":    { kind: "wing",    twin: true,  fin: "#fde047", dome: "#e0f2fe" },
+    "bp-ship-serpent":    { kind: "serpent", twin: false, fin: "#c084fc", dome: "#67e8f9" },
+    "bp-ship-chrono":     { kind: "ring",    twin: true,  fin: "#38bdf8", dome: "#fef08a" },
+    "bp-ship-titanx":     { kind: "heavy",   twin: true,  fin: "#fb7185", dome: "#bae6fd" },
+    "bp-ship-celestial":  { kind: "crown",   twin: true,  fin: "#fde047", dome: "#ffffff" },
+    "shop-ship-viper":    { kind: "needle",  twin: false, fin: "#22d3ee", dome: "#f0abfc" },
+    "shop-ship-stingray": { kind: "manta",   twin: true,  fin: "#38bdf8", dome: "#e0f2fe" },
+    "shop-ship-vortex":   { kind: "ring",    twin: false, fin: "#f472b6", dome: "#67e8f9" },
+    "shop-ship-corvette": { kind: "cruiser", twin: true,  fin: "#fbbf24", dome: "#bae6fd" },
+    "shop-ship-striker":  { kind: "forward", twin: true,  fin: "#f43f5e", dome: "#fde047" },
+    "shop-ship-falcon":   { kind: "wing",    twin: false, fin: "#fb923c", dome: "#e0f2fe" },
+    "shop-ship-trimaran": { kind: "tri",     twin: true,  fin: "#34d399", dome: "#fef08a" },
+    "shop-ship-sub":      { kind: "sub",     twin: false, fin: "#22d3ee", dome: "#a7f3d0" },
+    "shop-ship-bolt":     { kind: "needle",  twin: true,  fin: "#fde047", dome: "#ffffff" },
+    "shop-ship-hammerhead":{ kind: "hammer", twin: true,  fin: "#fb923c", dome: "#bae6fd" },
+    "shop-ship-crystal":  { kind: "gem",     twin: false, fin: "#e879f9", dome: "#ffffff" },
+    "shop-ship-raptor":   { kind: "forward", twin: true,  fin: "#ef4444", dome: "#fde047" },
+    "shop-ship-orion":    { kind: "heavy",   twin: true,  fin: "#38bdf8", dome: "#fef08a" },
+    "shop-ship-cometwing":{ kind: "manta",   twin: true,  fin: "#34d399", dome: "#67e8f9" },
+    "shop-ship-phoenixx": { kind: "wing",    twin: true,  fin: "#f97316", dome: "#fef08a" },
+    "shop-ship-mothership":{ kind: "crown",  twin: true,  fin: "#a855f7", dome: "#67e8f9" }
+  };
+
+  function renderParametricShip(spec, p, s, a, trail) {
+    const engineSvg = spec.twin
+      ? `${renderTrail(trail, 36, 44)}${renderTrail(trail, 36, 76)}`
+      : `${renderTrail(trail, 36, 60)}`;
+    const fc = spec.fin || a;
+    const dc = spec.dome || "#e0f2fe";
+    switch (spec.kind) {
+      case "manta":
+        return `${engineSvg}
+          <path d="M 38 60 C 48 16, 118 22, 174 60 C 118 98, 48 104, 38 60 Z" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <path d="M 64 42 Q 112 46 144 60 Q 112 74 64 78 Z" fill="${s}" opacity="0.85"/>
+          <ellipse cx="132" cy="60" rx="18" ry="8" fill="${dc}" stroke="${fc}" stroke-width="2"/>`;
+      case "ring":
+        return `${engineSvg}
+          <circle cx="102" cy="60" r="42" fill="none" stroke="${fc}" stroke-width="7"/>
+          <ellipse cx="104" cy="60" rx="54" ry="18" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <circle cx="122" cy="60" r="14" fill="${dc}" stroke="${s}" stroke-width="3"/>`;
+      case "forward":
+        return `${engineSvg}
+          <polygon points="94,44 134,12 114,48" fill="${fc}" stroke="#fff" stroke-width="2"/>
+          <polygon points="94,76 134,108 114,72" fill="${fc}" stroke="#fff" stroke-width="2"/>
+          <polygon points="38,44 174,60 38,76 52,60" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <ellipse cx="124" cy="60" rx="16" ry="7" fill="${dc}"/>`;
+      case "needle":
+        return `${engineSvg}
+          <polygon points="44,44 26,18 98,48" fill="${s}" stroke="#fff" stroke-width="2"/>
+          <polygon points="44,76 26,102 98,72" fill="${s}" stroke="#fff" stroke-width="2"/>
+          <polygon points="34,50 180,60 34,70 48,60" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <polygon points="114,54 156,60 114,66" fill="${dc}"/>`;
+      case "hammer":
+        return `${engineSvg}
+          <rect x="44" y="44" width="94" height="32" rx="10" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <rect x="134" y="24" width="28" height="72" rx="10" fill="${s}" stroke="${fc}" stroke-width="2.5"/>
+          <circle cx="148" cy="40" r="6" fill="${dc}"/><circle cx="148" cy="80" r="6" fill="${dc}"/>`;
+      case "sub":
+        return `${engineSvg}
+          <ellipse cx="104" cy="62" rx="60" ry="22" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <path d="M 80 42 Q 104 20 128 42 Z" fill="${dc}" stroke="${fc}" stroke-width="2.2"/>
+          <circle cx="78" cy="62" r="5" fill="${fc}"/><circle cx="104" cy="62" r="5" fill="${fc}"/><circle cx="130" cy="62" r="5" fill="${fc}"/>`;
+      case "gem":
+        return `${engineSvg}
+          <polygon points="44,60 88,24 174,60 88,96" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <polygon points="72,60 98,38 152,60 98,82" fill="${s}" opacity="0.75"/>
+          <polygon points="110,50 144,60 110,70" fill="${dc}"/>`;
+      case "tri":
+        return `${engineSvg}
+          <rect x="40" y="22" width="102" height="14" rx="7" fill="${s}" stroke="${fc}" stroke-width="2"/>
+          <rect x="40" y="84" width="102" height="14" rx="7" fill="${s}" stroke="${fc}" stroke-width="2"/>
+          <path d="M 38 44 L 172 60 L 38 76 Z" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <ellipse cx="122" cy="60" rx="14" ry="8" fill="${dc}"/>`;
+      case "serpent":
+        return `${engineSvg}
+          <path d="M 36 52 Q 70 30 104 56 Q 138 78 174 58 Q 140 94 102 72 Q 66 50 36 68 Z" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <circle cx="154" cy="56" r="5" fill="${dc}"/>`;
+      case "heavy":
+        return `${engineSvg}
+          <rect x="40" y="34" width="104" height="52" rx="14" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <polygon points="138,34 178,60 138,86" fill="${s}" stroke="#fff" stroke-width="2.4"/>
+          <rect x="108" y="49" width="24" height="22" rx="6" fill="${dc}" stroke="${fc}" stroke-width="2"/>`;
+      case "crown":
+        return `${engineSvg}
+          <path d="M 48 36 L 26 14 L 110 38 Z" fill="${fc}" stroke="#fff" stroke-width="2"/>
+          <path d="M 48 84 L 26 106 L 110 82 Z" fill="${fc}" stroke="#fff" stroke-width="2"/>
+          <path d="M 36 40 L 136 34 L 176 60 L 136 86 L 36 80 Z" fill="${p}" stroke="${fc}" stroke-width="2.8"/>
+          <polygon points="116,47 156,60 116,73" fill="${dc}" stroke="${s}" stroke-width="2"/>`;
+      default:
+        // wing / cruiser
+        return `${engineSvg}
+          <path d="M 52 44 C 24 12, 92 14, 120 44 Z" fill="${fc}" stroke="#fff" stroke-width="2"/>
+          <path d="M 52 76 C 24 108, 92 106, 120 76 Z" fill="${fc}" stroke="#fff" stroke-width="2"/>
+          <path d="M 40 42 Q 112 28 172 60 Q 112 92 40 78 Z" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <circle cx="122" cy="60" r="12" fill="${dc}" stroke="${s}" stroke-width="2.5"/>`;
+    }
   }
 
   function renderShip(config) {
@@ -99,7 +256,8 @@ window.SVGRenderer = (function () {
     const decal = findById(rewards.shipDecals, config && config.shipDecalId);
     const weaponId = (config && config.shipWeaponId) || "weapon-none";
 
-    const p = paint.primary;
+    const shipDefs = [];
+    const p = resolveGradientFill(paint, paint.primary, shipDefs, "shipPaintGrad");
     const s = paint.secondary;
     const a = paint.accent;
 
@@ -335,6 +493,11 @@ window.SVGRenderer = (function () {
         break;
 
       default:
+        if (EXTRA_SHIP_SPECS[shipId]) {
+          body = renderParametricShip(EXTRA_SHIP_SPECS[shipId], p, s, a, trail);
+          decalPos = { x: 84, y: 66 };
+          break;
+        }
         // comet-cruiser
         body = `
           ${renderTrail(trail, 42, 60)}
@@ -348,8 +511,10 @@ window.SVGRenderer = (function () {
         decalPos = { x: 82, y: 66 };
     }
 
+    const defsBlock = shipDefs.length > 0 ? `<defs>${shipDefs.join("")}</defs>` : "";
     return `
       <svg viewBox="0 0 192 120" class="ship-svg" aria-hidden="true">
+        ${defsBlock}
         ${body}
         ${renderShipWeapon(weaponId)}
         <text x="${decalPos.x}" y="${decalPos.y}" text-anchor="middle" font-size="18" fill="${a}">${decal.symbol}</text>
@@ -394,6 +559,97 @@ window.SVGRenderer = (function () {
           <path d="M 42 30 L 44 13 L 53 22 L 60 10 L 67 22 L 76 13 L 78 30 Z" fill="#fbbf24" stroke="#fff" stroke-width="1.8"/>
           <circle cx="60" cy="23" r="2.5" fill="#f43f5e"/>
         `;
+      case "hat-bandana":
+        return `
+          <path d="M 38 34 Q 60 22 82 34 L 80 41 Q 60 33 40 41 Z" fill="#e11d48" stroke="#fff" stroke-width="1.5"/>
+          <polygon points="80,35 92,31 87,42" fill="#e11d48" stroke="#fff" stroke-width="1.2"/>
+        `;
+      case "hat-halo":
+        return `<ellipse cx="60" cy="15" rx="18" ry="5" fill="none" stroke="#fde047" stroke-width="3.2"/>`;
+      case "hat-viking":
+        return `
+          <path d="M 40 31 Q 26 20 33 10 Q 42 18 47 28 Z" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+          <path d="M 80 31 Q 94 20 87 10 Q 78 18 73 28 Z" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+          <path d="M 41 31 Q 60 22 79 31 Z" fill="#64748b" stroke="#fff" stroke-width="1.5"/>
+        `;
+      case "hat-cowboy":
+        return `
+          <path d="M 44 27 L 48 13 L 60 17 L 72 13 L 76 27 Z" fill="#92400e" stroke="#fde68a" stroke-width="1.6"/>
+          <ellipse cx="60" cy="27" rx="28" ry="5" fill="#78350f" stroke="#fde68a" stroke-width="1.6"/>
+        `;
+      case "hat-party":
+        return `
+          <polygon points="46,29 74,29 60,4" fill="#ec4899" stroke="#fde047" stroke-width="1.8"/>
+          <circle cx="60" cy="5" r="4" fill="#fde047"/>
+        `;
+      case "hat-dino-spikes":
+        return `
+          <polygon points="44,30 48,16 54,28" fill="#34d399" stroke="#fff" stroke-width="1.4"/>
+          <polygon points="54,28 60,12 66,28" fill="#38bdf8" stroke="#fff" stroke-width="1.4"/>
+          <polygon points="66,28 72,16 76,30" fill="#a855f7" stroke="#fff" stroke-width="1.4"/>
+        `;
+      case "hat-headphones":
+        return `
+          <path d="M 35 48 C 35 16, 85 16, 85 48" fill="none" stroke="#22d3ee" stroke-width="3.5"/>
+          <rect x="31" y="42" width="8" height="16" rx="4" fill="#ec4899" stroke="#fff" stroke-width="1.5"/>
+          <rect x="81" y="42" width="8" height="16" rx="4" fill="#ec4899" stroke="#fff" stroke-width="1.5"/>
+        `;
+      case "hat-chef":
+        return `
+          <rect x="44" y="23" width="32" height="9" rx="3" fill="#f8fafc" stroke="#cbd5e1" stroke-width="1.5"/>
+          <circle cx="48" cy="18" r="9" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+          <circle cx="60" cy="14" r="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+          <circle cx="72" cy="18" r="9" fill="#ffffff" stroke="#cbd5e1" stroke-width="1.5"/>
+        `;
+      case "hat-tophat":
+        return `
+          <rect x="46" y="7" width="28" height="21" rx="3" fill="#1e293b" stroke="#fde047" stroke-width="1.6"/>
+          <rect x="46" y="22" width="28" height="4" fill="#a855f7"/>
+          <ellipse cx="60" cy="29" rx="25" ry="4.5" fill="#0f172a" stroke="#fde047" stroke-width="1.6"/>
+        `;
+      case "hat-propeller":
+        return `
+          <path d="M 40 29 Q 60 12 80 29 Z" fill="#38bdf8" stroke="#fff" stroke-width="1.8"/>
+          <line x1="60" y1="18" x2="60" y2="11" stroke="#fbbf24" stroke-width="2.5"/>
+          <ellipse cx="60" cy="11" rx="16" ry="3" fill="#f43f5e" stroke="#fde047" stroke-width="1.4"/>
+        `;
+      case "hat-ninja":
+        return `
+          <rect x="38" y="29" width="44" height="8" rx="3" fill="#0f172a" stroke="#f43f5e" stroke-width="1.5"/>
+          <rect x="52" y="30" width="16" height="6" rx="2" fill="#cbd5e1"/>
+        `;
+      case "hat-mohawk":
+        return `
+          <polygon points="45,30 50,12 56,28" fill="#f43f5e"/>
+          <polygon points="53,29 60,7 67,29" fill="#fde047"/>
+          <polygon points="64,28 70,12 75,30" fill="#22d3ee"/>
+        `;
+      case "hat-tiara":
+        return `
+          <path d="M 42 30 L 48 18 L 60 12 L 72 18 L 78 30 Z" fill="#e0f2fe" stroke="#67e8f9" stroke-width="1.8"/>
+          <polygon points="60,15 64,22 60,26 56,22" fill="#f472b6"/>
+        `;
+      case "hat-bunny-ears":
+        return `
+          <rect x="44" y="5" width="9" height="23" rx="4.5" fill="#334155" stroke="#22d3ee" stroke-width="1.8"/>
+          <rect x="67" y="5" width="9" height="23" rx="4.5" fill="#334155" stroke="#f472b6" stroke-width="1.8"/>
+        `;
+      case "hat-bolt-crown":
+        return `
+          <path d="M 40 30 L 44 10 L 54 20 L 60 6 L 66 20 L 76 10 L 80 30 Z" fill="#fde047" stroke="#38bdf8" stroke-width="1.8"/>
+        `;
+      case "hat-bp-galaxy":
+        return `
+          <path d="M 34 40 C 34 10, 86 10, 86 40 Q 60 28 34 40 Z" fill="#4c1d95" stroke="#f472b6" stroke-width="2"/>
+          <circle cx="60" cy="20" r="3.5" fill="#fde047"/>
+        `;
+      case "hat-bp-overlord":
+        return `
+          <path d="M 38 31 L 42 8 L 52 20 L 60 4 L 68 20 L 78 8 L 82 31 Z" fill="#fbbf24" stroke="#ffffff" stroke-width="2"/>
+          <circle cx="60" cy="18" r="4" fill="#38bdf8"/>
+          <circle cx="48" cy="23" r="2.5" fill="#f43f5e"/>
+          <circle cx="72" cy="23" r="2.5" fill="#f43f5e"/>
+        `;
       default:
         return "";
     }
@@ -401,9 +657,61 @@ window.SVGRenderer = (function () {
 
   function renderPetAura(aura) {
     if (!aura || aura.id === "aura-none") return "";
+    const c1 = aura.color || "#38bdf8";
+    const c2 = aura.color2 || c1;
+    const c3 = aura.color3 || c2;
+
+    if (aura.style === "multiRing") {
+      return `
+        <g class="aura-spin">
+          <circle cx="60" cy="60" r="49" fill="none" stroke="${c1}" stroke-width="2.6" stroke-dasharray="10 6" opacity="0.85"/>
+          <circle cx="60" cy="60" r="42" fill="none" stroke="${c2}" stroke-width="2" stroke-dasharray="6 8" opacity="0.8"/>
+          <circle cx="60" cy="60" r="36" fill="${c3}" opacity="0.14"/>
+        </g>
+      `;
+    }
+    if (aura.style === "swirl") {
+      return `
+        <g class="aura-spin">
+          <circle cx="60" cy="60" r="47" fill="none" stroke="${c1}" stroke-width="3" stroke-dasharray="16 10" opacity="0.85"/>
+          <circle cx="20" cy="36" r="3.5" fill="${c2}"/><circle cx="98" cy="84" r="3.5" fill="${c2}"/>
+        </g>
+      `;
+    }
+    if (aura.style === "electric") {
+      return `
+        <g class="aura-twinkle">
+          <polyline points="16,42 24,52 14,62 24,72" fill="none" stroke="${c1}" stroke-width="2.5" stroke-linecap="round"/>
+          <polyline points="104,42 96,52 106,62 96,72" fill="none" stroke="${c2}" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="60" cy="60" r="46" fill="none" stroke="${c1}" stroke-width="1.6" stroke-dasharray="4 6" opacity="0.7"/>
+        </g>
+      `;
+    }
+    if (aura.style === "flakes" || aura.style === "gems") {
+      const sym = aura.style === "flakes" ? "❄" : "◆";
+      return `
+        <g class="aura-twinkle" fill="${c1}">
+          <text x="14" y="34" font-size="13">${sym}</text>
+          <text x="94" y="30" font-size="12" fill="${c2}">${sym}</text>
+          <text x="96" y="88" font-size="13">${sym}</text>
+          <text x="14" y="90" font-size="12" fill="${c2}">${sym}</text>
+        </g>
+      `;
+    }
+    if (aura.style === "hearts") {
+      return `
+        <g class="aura-twinkle" fill="${c1}">
+          <text x="14" y="36" font-size="13">♥</text>
+          <text x="94" y="34" font-size="12" fill="${c2}">♥</text>
+          <text x="95" y="88" font-size="13">♥</text>
+          <text x="15" y="90" font-size="12" fill="${c2}">♥</text>
+        </g>
+      `;
+    }
+
     if (aura.id === "aura-sparkles") {
       return `
-        <g class="aura-twinkle" fill="${aura.color}">
+        <g class="aura-twinkle" fill="${c1}">
           <text x="16" y="34" font-size="14">✦</text>
           <text x="94" y="30" font-size="12">✦</text>
           <text x="98" y="88" font-size="14">★</text>
@@ -412,9 +720,9 @@ window.SVGRenderer = (function () {
       `;
     }
     if (aura.id === "aura-shield") {
-      return `<circle class="aura-spin" cx="60" cy="60" r="48" fill="none" stroke="${aura.color}" stroke-width="2.5" stroke-dasharray="7 5" opacity="0.8"/>`;
+      return `<circle class="aura-spin" cx="60" cy="60" r="48" fill="none" stroke="${c1}" stroke-width="2.5" stroke-dasharray="7 5" opacity="0.8"/>`;
     }
-    return `<circle class="aura-pulse" cx="60" cy="62" r="45" fill="${aura.color}" opacity="0.22"/>`;
+    return `<circle class="aura-pulse" cx="60" cy="62" r="45" fill="${c1}" opacity="0.22"/>`;
   }
 
   let eggGradientUid = 0;
@@ -435,7 +743,12 @@ window.SVGRenderer = (function () {
       "galaxy-axolotl":    { top: "#f472b6", shell: "#8b5cf6", deep: "#1e1b4b", spots: "#fbcfe8", glow: "#e879f9", sparkle: "#67e8f9" },
       "quantum-koala":     { top: "#c4b5fd", shell: "#6d28d9", deep: "#1e1b4b", spots: "#ede9fe", glow: "#a78bfa", sparkle: "#f472b6" },
       "solar-lion":        { top: "#fef08a", shell: "#eab308", deep: "#9a3412", spots: "#fef9c3", glow: "#facc15", sparkle: "#ffffff" },
-      "starlight-unicorn": { top: "#67e8f9", shell: "#c084fc", deep: "#be185d", spots: "#fdf4ff", glow: "#f472b6", sparkle: "#fef08a" }
+      "starlight-unicorn": { top: "#67e8f9", shell: "#c084fc", deep: "#be185d", spots: "#fdf4ff", glow: "#f472b6", sparkle: "#fef08a" },
+      "bp-pet-griffin":    { top: "#fde047", shell: "#f97316", deep: "#1e1b4b", spots: "#fef3c7", glow: "#fbbf24", sparkle: "#ffffff" },
+      "bp-pet-kitsune":    { top: "#6ee7b7", shell: "#06b6d4", deep: "#312e81", spots: "#e0f2fe", glow: "#34d399", sparkle: "#f472b6" },
+      "bp-pet-pegasus":    { top: "#f9a8d4", shell: "#818cf8", deep: "#1e1b4b", spots: "#ffffff", glow: "#a78bfa", sparkle: "#fde047" },
+      "bp-pet-hydra":      { top: "#67e8f9", shell: "#ec4899", deep: "#4c0519", spots: "#fef08a", glow: "#f472b6", sparkle: "#38bdf8" },
+      "bp-pet-emperor":    { top: "#fef08a", shell: "#a855f7", deep: "#0f172a", spots: "#67e8f9", glow: "#fde047", sparkle: "#ffffff" }
     };
     const pal = palettes[petId] || palettes["cosmo-cat"];
     const uid = ++eggGradientUid;
@@ -481,6 +794,71 @@ window.SVGRenderer = (function () {
     `;
   }
 
+  const EXTRA_PET_SPECS = {
+    "bp-pet-griffin":    { head: "#f59e0b", muzzle: "#fef3c7", ear: "wings",  accent: "#38bdf8" },
+    "bp-pet-kitsune":    { head: "#22d3ee", muzzle: "#ecfeff", ear: "fox",    accent: "#a855f7" },
+    "bp-pet-pegasus":    { head: "#f8fafc", muzzle: "#fce7f3", ear: "unicorn",accent: "#38bdf8" },
+    "bp-pet-hydra":      { head: "#ec4899", muzzle: "#fbcfe8", ear: "dragon", accent: "#fde047" },
+    "bp-pet-emperor":    { head: "#a855f7", muzzle: "#fde047", ear: "crown",  accent: "#38bdf8" },
+    "shop-pet-hedgehog": { head: "#a16207", muzzle: "#fde68a", ear: "spikes", accent: "#fb923c" },
+    "shop-pet-hamster":  { head: "#fb923c", muzzle: "#fff7ed", ear: "round",  accent: "#fda4af" },
+    "shop-pet-narwhal":  { head: "#38bdf8", muzzle: "#e0f2fe", ear: "horn",   accent: "#fde047" },
+    "shop-pet-tiger":    { head: "#f97316", muzzle: "#fef3c7", ear: "cat",    accent: "#1e293b" },
+    "shop-pet-gecko":    { head: "#4ade80", muzzle: "#d9f99d", ear: "round",  accent: "#a855f7" },
+    "shop-pet-octopus":  { head: "#ec4899", muzzle: "#fbcfe8", ear: "tent",   accent: "#22d3ee" },
+    "shop-pet-wolf":     { head: "#94a3b8", muzzle: "#f1f5f9", ear: "fox",    accent: "#38bdf8" },
+    "shop-pet-sloth":    { head: "#a8a29e", muzzle: "#fef3c7", ear: "round",  accent: "#57534e" },
+    "shop-pet-toucan":   { head: "#1e293b", muzzle: "#fb923c", ear: "beak",   accent: "#fde047" },
+    "shop-pet-bee":      { head: "#facc15", muzzle: "#fef9c3", ear: "ant",    accent: "#1e293b" },
+    "shop-pet-dolphin":  { head: "#67e8f9", muzzle: "#ecfeff", ear: "fin",    accent: "#3b82f6" },
+    "shop-pet-husky":    { head: "#64748b", muzzle: "#f8fafc", ear: "fox",    accent: "#38bdf8" },
+    "shop-pet-bat":      { head: "#4c1d95", muzzle: "#c4b5fd", ear: "wings",  accent: "#f472b6" },
+    "shop-pet-bunnybot": { head: "#cbd5e1", muzzle: "#e0f2fe", ear: "bunny",  accent: "#22d3ee" },
+    "shop-pet-shiba":    { head: "#f59e0b", muzzle: "#fffbeb", ear: "fox",    accent: "#ef4444" },
+    "shop-pet-starwhale":{ head: "#6366f1", muzzle: "#e0e7ff", ear: "fin",    accent: "#fde047" }
+  };
+
+  function renderParametricPet(spec, suitTorso) {
+    const hc = spec.head;
+    const mc = spec.muzzle;
+    const ac = spec.accent;
+    let ears = `<circle cx="42" cy="34" r="7.5" fill="${hc}"/><circle cx="78" cy="34" r="7.5" fill="${hc}"/>`;
+    if (spec.ear === "fox") {
+      ears = `<polygon points="36,40 42,18 55,34" fill="${hc}"/><polygon points="84,40 78,18 65,34" fill="${hc}"/>
+              <polygon points="40,36 43,24 51,34" fill="${ac}"/><polygon points="80,36 77,24 69,34" fill="${ac}"/>`;
+    } else if (spec.ear === "bunny") {
+      ears = `<rect x="42" y="10" width="9" height="24" rx="4.5" fill="${hc}" stroke="${ac}" stroke-width="1.8"/>
+              <rect x="69" y="10" width="9" height="24" rx="4.5" fill="${hc}" stroke="${ac}" stroke-width="1.8"/>`;
+    } else if (spec.ear === "horn" || spec.ear === "unicorn") {
+      ears = `<polygon points="56,30 60,8 64,30" fill="${ac}" stroke="#fff" stroke-width="1.5"/>
+              <circle cx="42" cy="36" r="7" fill="${hc}"/><circle cx="78" cy="36" r="7" fill="${hc}"/>`;
+    } else if (spec.ear === "wings") {
+      ears = `<polygon points="38,44 20,24 44,32" fill="${ac}" stroke="#fff" stroke-width="1.5"/>
+              <polygon points="82,44 100,24 76,32" fill="${ac}" stroke="#fff" stroke-width="1.5"/>`;
+    } else if (spec.ear === "spikes" || spec.ear === "dragon" || spec.ear === "crown") {
+      ears = `<polygon points="38,38 30,20 48,28" fill="${ac}"/><polygon points="54,28 60,12 66,28" fill="${ac}"/><polygon points="82,38 90,20 72,28" fill="${ac}"/>`;
+    } else if (spec.ear === "ant") {
+      ears = `<line x1="48" y1="30" x2="42" y2="14" stroke="${ac}" stroke-width="3"/><circle cx="42" cy="14" r="4" fill="#fde047"/>
+              <line x1="72" y1="30" x2="78" y2="14" stroke="${ac}" stroke-width="3"/><circle cx="78" cy="14" r="4" fill="#fde047"/>`;
+    } else if (spec.ear === "fin") {
+      ears = `<path d="M 52 32 Q 60 12 72 30 Z" fill="${ac}" stroke="#fff" stroke-width="1.5"/>`;
+    }
+    const snout =
+      spec.ear === "beak"
+        ? `<polygon points="54,52 66,52 60,62" fill="${mc}"/>`
+        : `<ellipse cx="60" cy="56" rx="12" ry="8" fill="${mc}"/><circle cx="60" cy="53" r="2.8" fill="#1e293b"/>`;
+    return `
+      ${ears}
+      ${suitTorso}
+      <circle cx="60" cy="50" r="21" fill="${hc}" stroke="#ffffff" stroke-width="1.5"/>
+      ${snout}
+      <g class="pet-eyes">
+        <circle cx="51" cy="46" r="3.4" fill="#0f172a"/><circle cx="69" cy="46" r="3.4" fill="#0f172a"/>
+        <circle cx="52" cy="45" r="1.2" fill="#fff"/><circle cx="70" cy="45" r="1.2" fill="#fff"/>
+      </g>
+    `;
+  }
+
   function renderPet(config) {
     const rewards = window.GAME_REWARDS;
     const petId = (config && config.petId) || "astro-pup";
@@ -489,7 +867,8 @@ window.SVGRenderer = (function () {
     const aura = findById(rewards.petAuras, config && config.petAuraId);
     const animClass = (config && config.petAnimId) || "anim-dance";
 
-    const sc = suit.color;
+    const petDefs = [];
+    const sc = resolveGradientFill(suit, suit.color, petDefs, "petSuitGrad");
     const st = suit.trim;
 
     const suitTorso = `
@@ -785,6 +1164,10 @@ window.SVGRenderer = (function () {
         break;
 
       default:
+        if (EXTRA_PET_SPECS[petId]) {
+          creature = renderParametricPet(EXTRA_PET_SPECS[petId], suitTorso);
+          break;
+        }
         // astro-pup
         creature = `
           <ellipse cx="38" cy="48" rx="9" ry="15" transform="rotate(-15 38 48)" fill="#92400e"/>
@@ -806,8 +1189,10 @@ window.SVGRenderer = (function () {
         ? `<circle cx="60" cy="50" r="27" fill="#bae6fd" fill-opacity="0.22" stroke="#e0f2fe" stroke-width="2.2"/>`
         : "";
 
+    const petDefsBlock = petDefs.length > 0 ? `<defs>${petDefs.join("")}</defs>` : "";
     return `
       <svg viewBox="0 0 120 112" class="pet-svg ${animClass}" aria-hidden="true">
+        ${petDefsBlock}
         ${renderPetAura(aura)}
         <g class="pet-body">
           ${creature}
@@ -885,8 +1270,13 @@ window.SVGRenderer = (function () {
       "trident-jet":    { top: "#6ee7b7", body: "#059669", deep: "#064e3b", trim: "#fef08a", glow: "#34d399", spark: "#a7f3d0" },
       "nebula-whale":   { top: "#c4b5fd", body: "#6d28d9", deep: "#1e1b4b", trim: "#f472b6", glow: "#a78bfa", spark: "#fbcfe8" },
       "omega-shuttle":  { top: "#e2e8f0", body: "#334155", deep: "#090d1e", trim: "#38bdf8", glow: "#60a5fa", spark: "#bae6fd" },
-      "galaxy-dragon":  { top: "#f472b6", body: "#be123c", deep: "#1e1b4b", trim: "#fbbf24", glow: "#ec4899", spark: "#fde047" },
-      "cosmic-crown":   { top: "#fef08a", body: "#9333ea", deep: "#1e1b4b", trim: "#67e8f9", glow: "#fbbf24", spark: "#ffffff" }
+      "galaxy-dragon":     { top: "#f472b6", body: "#be123c", deep: "#1e1b4b", trim: "#fbbf24", glow: "#ec4899", spark: "#fde047" },
+      "cosmic-crown":      { top: "#fef08a", body: "#9333ea", deep: "#1e1b4b", trim: "#67e8f9", glow: "#fbbf24", spark: "#ffffff" },
+      "bp-ship-pegasus":   { top: "#fde047", body: "#0284c7", deep: "#1e1b4b", trim: "#ffffff", glow: "#38bdf8", spark: "#fef08a" },
+      "bp-ship-serpent":   { top: "#e879f9", body: "#5b21b6", deep: "#090d1e", trim: "#22d3ee", glow: "#c084fc", spark: "#67e8f9" },
+      "bp-ship-chrono":    { top: "#7dd3fc", body: "#2563eb", deep: "#1e1b4b", trim: "#fde047", glow: "#38bdf8", spark: "#f472b6" },
+      "bp-ship-titanx":    { top: "#fb7185", body: "#9f1239", deep: "#0f172a", trim: "#fde047", glow: "#f43f5e", spark: "#bae6fd" },
+      "bp-ship-celestial": { top: "#ffffff", body: "#7c3aed", deep: "#1e1b4b", trim: "#fde047", glow: "#f472b6", spark: "#67e8f9" }
     };
     const pal = palettes[shipId] || palettes["nova-rocket"];
     const uid = ++crateGradientUid;

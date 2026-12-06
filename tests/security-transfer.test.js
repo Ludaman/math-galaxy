@@ -171,11 +171,11 @@ test("sw.js carries forward unchanged versioned assets and serves cache-first of
   vm.createContext(sandbox);
   vm.runInContext(swCode, sandbox, { filename: "sw.js" });
 
-  // Run install -> unchanged assets copied locally, only shell + bumped v1.3.1 files fetched
+  // Run install -> unchanged assets copied locally, only shell + bumped v1.4.0 files fetched
   let installPromise;
   listeners.install({ waitUntil: (p) => { installPromise = p; } });
   await installPromise;
-  assert.equal(fetchedUrls.length, 4, `Expected only 4 changed/shell fetches, got ${fetchedUrls.length}`);
+  assert.equal(fetchedUrls.length, 6, `Expected only 6 changed/shell fetches, got ${fetchedUrls.length}`);
 
   // Run activate -> old v1.3.0 cache deleted
   let activatePromise;

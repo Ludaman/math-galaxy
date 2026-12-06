@@ -346,6 +346,12 @@ test("Asteroid Attack renders distinct weapon animations and Hangar preview swap
 
   const missilesFx = exp.renderWeaponAttackMarkup("weapon-missiles", 180, 320, 90, 120, "#f43f5e");
   assert(missilesFx.svgContent.includes("ast-fx-projectile"));
+  const bombFx = exp.renderWeaponAttackMarkup("weapon-nova-bomb", 180, 320, 90, 120, "#a855f7");
+  assert(bombFx.svgContent.includes("ast-fx-shockwave"));
+  const comboFx = exp.renderWeaponAttackMarkup("weapon-rocket-bomb", 180, 320, 90, 120, "#f43f5e");
+  assert(comboFx.svgContent.includes("ast-fx-projectile") && comboFx.svgContent.includes("ast-fx-shockwave"));
+  const laserBombFx = exp.renderWeaponAttackMarkup("weapon-laser-bomb", 180, 320, 90, 120, "#22d3ee");
+  assert(laserBombFx.svgContent.includes("<line") && laserBombFx.svgContent.includes("ast-fx-shockwave"));
   const ionFx = exp.renderWeaponAttackMarkup("weapon-ion", 180, 320, 90, 120, "#fde047");
   assert(ionFx.svgContent.includes("ast-fx-lightning") && ionFx.svgContent.includes("<polyline"));
 

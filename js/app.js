@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.3.1";
+  const APP_VERSION = "v1.4.0";
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
 
@@ -798,6 +798,13 @@
   }
 
   function renderWeaponAttackMarkup(weaponId, startX, startY, endX, endY, color) {
+    const rewards = window.GAME_REWARDS;
+    const wObj = (rewards && rewards.shipWeapons && rewards.shipWeapons.find((w) => w.id === weaponId)) || null;
+    const style = (wObj && wObj.fxStyle) || "kinetic";
+    const count = (wObj && wObj.count) || 2;
+    const c1 = (wObj && wObj.color) || color || "#38bdf8";
+    const c2 = (wObj && wObj.color2) || "#fde047";
+
     const dx = endX - startX;
     const dy = endY - startY;
     const dist = Math.max(12, Math.hypot(dx, dy));
@@ -806,153 +813,191 @@
     const nx = -uy;
     const ny = ux;
     const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
-    const c = color || "#38bdf8";
 
-    if (weaponId === "weapon-laser") {
-      const off = 10;
-      const x1a = (startX + nx * off).toFixed(1);
-      const y1a = (startY + ny * off).toFixed(1);
-      const x2a = (endX + nx * 4).toFixed(1);
-      const y2a = (endY + ny * 4).toFixed(1);
-      const x1b = (startX - nx * off).toFixed(1);
-      const y1b = (startY - ny * off).toFixed(1);
-      const x2b = (endX - nx * 4).toFixed(1);
-      const y2b = (endY - ny * 4).toFixed(1);
-      return {
-        impactEmoji: "⚡",
-        durationMs: 390,
-        svgContent: `
-          <g class="ast-fx-beam">
-            <line x1="${x1a}" y1="${y1a}" x2="${x2a}" y2="${y2a}" stroke="${c}" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
-            <line x1="${x1a}" y1="${y1a}" x2="${x2a}" y2="${y2a}" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
-            <line x1="${x1b}" y1="${y1b}" x2="${x2b}" y2="${y2b}" stroke="${c}" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
-            <line x1="${x1b}" y1="${y1b}" x2="${x2b}" y2="${y2b}" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
-          </g>
-        `
-      };
-    }
+    const makeLasers = (num, colA, colB) => {
+      const offsets = num >= 4 ? [-16, -6, 6, 16] : num === 3 ? [-12, 0, 12] : [-10, 10];
+      return offsets
+        .map((off, idx) => {
+          const strokeCol = idx % 2 === 0 ? colA : colB;
+          const x1 = (startX + nx * off).toFixed(1);
+          const y1 = (startY + ny * off).toFixed(1);
+          const x2 = (endX + nx * (off * 0.35)).toFixed(1);
+          const y2 = (endY + ny * (off * 0.35)).toFixed(1);
+          return `
+            <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${strokeCol}" stroke-width="5.5" stroke-linecap="round" opacity="0.9"/>
+            <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
+          `;
+        })
+        .join("");
+    };
 
-    if (weaponId === "weapon-starburst") {
-      const sOff = 14;
-      const midX = (startX + dx * 0.5).toFixed(1);
-      const midY = (startY + dy * 0.5).toFixed(1);
-      const qX = (startX + dx * 0.25).toFixed(1);
-      const qY = (startY + dy * 0.25).toFixed(1);
-      return {
-        impactEmoji: "🌟",
-        durationMs: 410,
-        svgContent: `
-          <g class="ast-fx-beam">
-            <line x1="${(startX + nx * sOff).toFixed(1)}" y1="${(startY + ny * sOff).toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#f472b6" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>
-            <line x1="${(startX - nx * sOff).toFixed(1)}" y1="${(startY - ny * sOff).toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>
-            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#fef08a" stroke-width="5.5" stroke-linecap="round"/>
-            <polygon points="${qX},${Number(qY) - 7} ${Number(qX) + 5},${qY} ${qX},${Number(qY) + 7} ${Number(qX) - 5},${qY}" fill="#ffffff"/>
-            <polygon points="${midX},${Number(midY) - 9} ${Number(midX) + 6},${midY} ${midX},${Number(midY) + 9} ${Number(midX) - 6},${midY}" fill="#fde047"/>
-          </g>
-        `
-      };
-    }
-
-    if (weaponId === "weapon-plasma") {
-      return {
-        impactEmoji: "🟣",
-        durationMs: 420,
-        svgContent: `
-          <g class="ast-fx-beam">
-            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#c084fc" stroke-width="10" stroke-linecap="round" opacity="0.32"/>
-            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#e879f9" stroke-width="3" stroke-dasharray="10 8" stroke-linecap="round"/>
-          </g>
-          <g class="ast-fx-projectile" style="--tx:${dx.toFixed(1)}px; --ty:${dy.toFixed(1)}px;">
-            <circle cx="${startX.toFixed(1)}" cy="${startY.toFixed(1)}" r="12" fill="#a855f7" opacity="0.55"/>
-            <circle cx="${startX.toFixed(1)}" cy="${startY.toFixed(1)}" r="7.5" fill="#f0abfc" stroke="#ffffff" stroke-width="2"/>
-          </g>
-        `
-      };
-    }
-
-    if (weaponId === "weapon-missiles") {
-      const mOff = 13;
-      const rockets = [1, -1]
-        .map((sign) => {
-          const sx = startX + nx * mOff * sign;
-          const sy = startY + ny * mOff * sign;
+    const makeMissiles = (num, colA, colB) => {
+      const offsets = num >= 4 ? [-20, -8, 8, 20] : num === 3 ? [-14, 0, 14] : [-13, 13];
+      return offsets
+        .map((off, idx) => {
+          const hullCol = idx % 2 === 0 ? colA : colB;
+          const sx = startX + nx * off;
+          const sy = startY + ny * off;
           const tx = endX - sx;
           const ty = endY - sy;
           return `
-            <line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#fb923c" stroke-width="2.5" stroke-dasharray="6 7" opacity="0.55" class="ast-fx-beam"/>
+            <line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="${hullCol}" stroke-width="2.4" stroke-dasharray="6 7" opacity="0.52" class="ast-fx-beam"/>
             <g class="ast-fx-projectile" style="--tx:${tx.toFixed(1)}px; --ty:${ty.toFixed(1)}px;">
               <g transform="translate(${sx.toFixed(1)}, ${sy.toFixed(1)}) rotate(${angleDeg.toFixed(1)})">
                 <polygon points="-14,-4 -22,0 -14,4" fill="#fde047"/>
-                <rect x="-14" y="-3.5" width="16" height="7" rx="2.5" fill="#f8fafc" stroke="#f43f5e" stroke-width="1.4"/>
-                <polygon points="2,-3.5 11,0 2,3.5" fill="#f43f5e"/>
+                <rect x="-14" y="-3.5" width="16" height="7" rx="2.5" fill="#f8fafc" stroke="${hullCol}" stroke-width="1.5"/>
+                <polygon points="2,-3.5 11,0 2,3.5" fill="${hullCol}"/>
               </g>
             </g>
           `;
         })
         .join("");
+    };
+
+    const makeBombs = (num, colA, colB) => {
+      const offsets = num >= 3 ? [-14, 0, 14] : num === 2 ? [-10, 10] : [0];
+      const orbs = offsets
+        .map((off, idx) => {
+          const col = idx % 2 === 0 ? colA : colB;
+          const sx = startX + nx * off;
+          const sy = startY + ny * off;
+          const tx = endX - sx;
+          const ty = endY - sy;
+          return `
+            <g class="ast-fx-projectile" style="--tx:${tx.toFixed(1)}px; --ty:${ty.toFixed(1)}px;">
+              <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="12" fill="${col}" opacity="0.5"/>
+              <circle cx="${sx.toFixed(1)}" cy="${sy.toFixed(1)}" r="7.5" fill="${colB}" stroke="#ffffff" stroke-width="2"/>
+            </g>
+          `;
+        })
+        .join("");
+      const shockwave = `
+        <circle class="ast-fx-shockwave" cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="22" fill="none" stroke="${colA}" stroke-width="4"/>
+        <circle class="ast-fx-shockwave" cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="12" fill="none" stroke="${colB}" stroke-width="2.5"/>
+      `;
+      return `${orbs}${shockwave}`;
+    };
+
+    const makeLightning = (arcs, colA, colB) => {
+      const bolts = [];
+      for (let a = 0; a < arcs; a++) {
+        const shift = (a - (arcs - 1) / 2) * 14;
+        const pts = [`${startX.toFixed(1)},${startY.toFixed(1)}`];
+        const forkPts = [];
+        for (let i = 1; i < 6; i++) {
+          const t = i / 6;
+          const dir = (i + a) % 2 === 0 ? 1 : -1;
+          const jitter = dir * (11 + (i % 3) * 4) + shift * (1 - Math.abs(t - 0.5));
+          const px = startX + dx * t + nx * jitter;
+          const py = startY + dy * t + ny * jitter;
+          pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+          if (i === 3) {
+            forkPts.push(`${px.toFixed(1)},${py.toFixed(1)} ${(px + nx * 20 * dir + ux * 15).toFixed(1)},${(py + ny * 20 * dir + uy * 15).toFixed(1)}`);
+          }
+        }
+        pts.push(`${endX.toFixed(1)},${endY.toFixed(1)}`);
+        const boltCol = a % 2 === 0 ? colA : colB;
+        bolts.push(`<polyline points="${pts.join(" ")}" fill="none" stroke="${boltCol}" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/>`);
+        bolts.push(`<polyline points="${pts.join(" ")}" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>`);
+        forkPts.forEach((fp) => bolts.push(`<polyline points="${fp}" fill="none" stroke="${colB}" stroke-width="2.4" stroke-linecap="round"/>`));
+      }
+      return `<g class="ast-fx-lightning">${bolts.join("")}</g>`;
+    };
+
+    if (style === "laser") {
+      return {
+        impactEmoji: "⚡",
+        durationMs: 390,
+        svgContent: `<g data-weapon="${weaponId}" class="ast-fx-beam">${makeLasers(count, c1, c2)}</g>`
+      };
+    }
+
+    if (style === "missile") {
       return {
         impactEmoji: "💥",
         durationMs: 420,
-        svgContent: rockets
+        svgContent: `<g data-weapon="${weaponId}">${makeMissiles(count, c1, c2)}</g>`
       };
     }
 
-    if (weaponId === "weapon-ion") {
-      const steps = 6;
-      const pts = [`${startX.toFixed(1)},${startY.toFixed(1)}`];
-      const forkPts = [];
-      for (let i = 1; i < steps; i++) {
-        const t = i / steps;
-        const jitter = ((i % 2 === 0 ? 1 : -1) * (10 + (i % 3) * 4));
-        const px = startX + dx * t + nx * jitter;
-        const py = startY + dy * t + ny * jitter;
-        pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
-        if (i === 3) {
-          forkPts.push(
-            `${px.toFixed(1)},${py.toFixed(1)} ${(px + nx * 22 + ux * 16).toFixed(1)},${(py + ny * 22 + uy * 16).toFixed(1)}`
-          );
-        }
-      }
-      pts.push(`${endX.toFixed(1)},${endY.toFixed(1)}`);
+    if (style === "bomb") {
+      return {
+        impactEmoji: "💣",
+        durationMs: 440,
+        svgContent: `<g data-weapon="${weaponId}">${makeBombs(count, c1, c2)}</g>`
+      };
+    }
+
+    if (style === "missileBomb") {
+      return {
+        impactEmoji: "💥",
+        durationMs: 440,
+        svgContent: `<g data-weapon="${weaponId}">${makeMissiles(count, c1, c2)}${makeBombs(Math.max(1, Math.floor(count / 2)), c2, c1)}</g>`
+      };
+    }
+
+    if (style === "laserBomb") {
+      return {
+        impactEmoji: "💥",
+        durationMs: 440,
+        svgContent: `<g data-weapon="${weaponId}"><g class="ast-fx-beam">${makeLasers(count, c1, c2)}</g>${makeBombs(Math.max(1, Math.min(2, Math.floor(count / 2))), c2, c1)}</g>`
+      };
+    }
+
+    if (style === "electric") {
       return {
         impactEmoji: "⚡",
-        durationMs: 400,
-        svgContent: `
-          <g class="ast-fx-lightning">
-            <polyline points="${pts.join(" ")}" fill="none" stroke="#fde047" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
-            <polyline points="${pts.join(" ")}" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            ${forkPts.map((fp) => `<polyline points="${fp}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>`).join("")}
-          </g>
-        `
+        durationMs: 410,
+        svgContent: `<g data-weapon="${weaponId}">${makeLightning(count, c1, c2)}</g>`
       };
     }
 
-    if (weaponId === "weapon-nova") {
-      const spread = 16;
+    if (style === "plasma") {
       return {
-        impactEmoji: "✨",
-        durationMs: 430,
+        impactEmoji: "🟣",
+        durationMs: 420,
         svgContent: `
-          <g class="ast-fx-beam">
-            <line x1="${(startX + nx * spread).toFixed(1)}" y1="${(startY + ny * spread).toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#34d399" stroke-width="5" stroke-linecap="round"/>
-            <line x1="${(startX - nx * spread).toFixed(1)}" y1="${(startY - ny * spread).toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#f472b6" stroke-width="5" stroke-linecap="round"/>
-            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" opacity="0.85"/>
-            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#fef08a" stroke-width="3" stroke-linecap="round"/>
+          <g data-weapon="${weaponId}">
+            <g class="ast-fx-beam">
+              <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="${c1}" stroke-width="10" stroke-linecap="round" opacity="0.34"/>
+              <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#e879f9" stroke-width="3" stroke-dasharray="10 8" stroke-linecap="round"/>
+            </g>
+            ${makeBombs(1, c1, c2)}
           </g>
         `
       };
     }
 
-    // weapon-none / default Scout Bumper kinetic pulse
+    if (style === "tribeam") {
+      const spread = 15;
+      const midX = (startX + dx * 0.5).toFixed(1);
+      const midY = (startY + dy * 0.5).toFixed(1);
+      return {
+        impactEmoji: "🌟",
+        durationMs: 420,
+        svgContent: `
+          <g data-weapon="${weaponId}" class="ast-fx-beam">
+            <line x1="${(startX + nx * spread).toFixed(1)}" y1="${(startY + ny * spread).toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="${c1}" stroke-width="4.5" stroke-linecap="round"/>
+            <line x1="${(startX - nx * spread).toFixed(1)}" y1="${(startY - ny * spread).toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#38bdf8" stroke-width="4.5" stroke-linecap="round"/>
+            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="${c2}" stroke-width="6.5" stroke-linecap="round"/>
+            <polygon points="${midX},${Number(midY) - 9} ${Number(midX) + 6},${midY} ${midX},${Number(midY) + 9} ${Number(midX) - 6},${midY}" fill="#ffffff"/>
+          </g>
+        `
+      };
+    }
+
+    // kinetic / weapon-none
     return {
       impactEmoji: "💫",
       durationMs: 360,
       svgContent: `
-        <g class="ast-fx-beam">
-          <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="${c}" stroke-width="3" stroke-dasharray="12 10" stroke-linecap="round" opacity="0.65"/>
-        </g>
-        <g class="ast-fx-projectile" style="--tx:${dx.toFixed(1)}px; --ty:${dy.toFixed(1)}px;">
-          <circle cx="${startX.toFixed(1)}" cy="${startY.toFixed(1)}" r="5.5" fill="#e2e8f0" stroke="#ffffff" stroke-width="1.5"/>
+        <g data-weapon="${weaponId}">
+          <g class="ast-fx-beam">
+            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="${c1}" stroke-width="3" stroke-dasharray="12 10" stroke-linecap="round" opacity="0.65"/>
+          </g>
+          <g class="ast-fx-projectile" style="--tx:${dx.toFixed(1)}px; --ty:${dy.toFixed(1)}px;">
+            <circle cx="${startX.toFixed(1)}" cy="${startY.toFixed(1)}" r="5.5" fill="#e2e8f0" stroke="#ffffff" stroke-width="1.5"/>
+          </g>
         </g>
       `
     };
@@ -2634,6 +2679,7 @@
       return;
     }
 
+    const bpTierMap = new Map(rewards.battlePass.map((t) => [t.id, t]));
     const renderGroupGrid = (sectionTitle, grp) => {
       const h = document.createElement("h4");
       h.className = "custom-group-title";
@@ -2655,16 +2701,19 @@
           visualHeader = `<div class="item-shop-preview">${grp.renderSvgFn(item.id)}</div>`;
         } else {
           let prefix = "";
-          if (grp.swatchKey) {
+          if (Array.isArray(item.gradient) && item.gradient.length >= 2) {
+            prefix = `<span class="swatch" style="background:linear-gradient(135deg,${item.gradient.join(",")})"></span>`;
+          } else if (grp.swatchKey) {
             prefix = `<span class="swatch" style="background:${item[grp.swatchKey]}"></span>`;
           } else if (grp.trailSwatch) {
-            prefix = `<span class="swatch" style="background:linear-gradient(135deg,${item.colors[0]},${item.colors[1]})"></span>`;
+            prefix = `<span class="swatch" style="background:linear-gradient(135deg,${item.colors.join(",")})"></span>`;
           } else if (grp.symbolKey) {
             prefix = `<span>${item[grp.symbolKey]} </span>`;
           }
           visualHeader = `<div>${prefix}<strong>${escapeHtml(item.name)}</strong></div>`;
         }
 
+        const matchedTierNum = bpTierMap.get(item.id)?.tier || item.battlePassTier;
         const nameLine = grp.renderSvgFn ? `<div><strong>${escapeHtml(item.name)}</strong></div>` : "";
         const statusLabel = isEquipped
           ? "Equipped ✓"
@@ -2673,7 +2722,7 @@
             ? "BP Unlocked — Tap Equip"
             : "Owned — Tap Equip"
           : item.bpExclusive
-          ? `🔒 Battle Pass Tier ${item.battlePassTier}`
+          ? `🔒 Battle Pass Tier ${matchedTierNum}`
           : item.unlockAt > 0
           ? `🔒 Unlocks at ${item.unlockAt} ⭐`
           : typeof item.cost === "number" && item.cost > 0
@@ -2735,7 +2784,6 @@
       content.appendChild(grid);
     };
 
-    const bpTierMap = new Map(rewards.battlePass.map((t) => [t.id, t]));
     const isCatalogItemUnlocked = (item) => {
       if (state.unlockedItems.includes(item.id)) return true;
       const tier = bpTierMap.get(item.id);

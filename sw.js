@@ -1,20 +1,20 @@
-const CACHE_VERSION = "1.3.1";
+const CACHE_VERSION = "1.4.0";
 const CACHE_NAME = `math-galaxy-v${CACHE_VERSION}`;
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json?v=1.2.3",
-  "./styles.css?v=1.3.1",
+  "./styles.css?v=1.4.0",
   "./data/addition.js?v=1.2.0",
   "./data/subtraction.js?v=1.2.0",
   "./data/multiplication.js?v=1.2.0",
   "./data/division.js?v=1.2.0",
-  "./data/rewards.js?v=1.2.6",
+  "./data/rewards.js?v=1.4.0",
   "./js/sound.js?v=1.2.0",
-  "./js/svg-renderer.js?v=1.2.6",
+  "./js/svg-renderer.js?v=1.4.0",
   "./js/storage.js?v=1.2.0",
-  "./js/app.js?v=1.3.1"
+  "./js/app.js?v=1.4.0"
 ];
 
 self.addEventListener("install", (event) => {

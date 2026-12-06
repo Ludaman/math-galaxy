@@ -422,24 +422,30 @@ body.in-arcade .container {
   max-width: 1040px;
   margin: 4px auto 12px;
   padding: 0 16px;
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
-  overflow-x: auto;
 }
 
 .nav-btn {
-  flex: 1;
-  min-width: 120px;
-  padding: 10px 14px;
+  min-width: 0;
+  width: 100%;
+  padding: 10px 10px;
   border-radius: 12px;
   border: 1px solid var(--border);
   background: var(--bg-card);
   color: var(--muted);
   font-weight: 700;
   font-size: 0.95rem;
+  line-height: 1.2;
   cursor: pointer;
   transition: all 0.15s ease;
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  overflow: hidden;
 }
 
 .nav-btn.active {
@@ -2371,6 +2377,24 @@ button:active {
 }
 
 @media (max-width: 600px) {
+  .main-nav {
+    padding: 0 8px;
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .nav-btn {
+    padding: 8px 4px;
+    font-size: clamp(0.72rem, 3vw, 0.88rem);
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav-ico {
+    font-size: 1.05rem;
+    line-height: 1;
+  }
+
   .mini-avatar {
     width: 48px;
     height: 40px;

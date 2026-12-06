@@ -732,5 +732,98 @@ window.SVGRenderer = (function () {
     return `<svg viewBox="0 0 120 108" aria-hidden="true">${bosses[idx]}</svg>`;
   }
 
-  return { renderShip, renderPet, renderEgg, renderBoss };
+  let crateGradientUid = 0;
+
+  function renderShipCrate(shipId, opened) {
+    const palettes = {
+      "comet-cruiser":  { top: "#7dd3fc", body: "#0284c7", deep: "#0f172a", trim: "#fde047", glow: "#38bdf8", spark: "#bae6fd" },
+      "nova-rocket":    { top: "#fb7185", body: "#e11d48", deep: "#1e1b4b", trim: "#fde047", glow: "#f43f5e", spark: "#fef08a" },
+      "star-dart":      { top: "#67e8f9", body: "#2563eb", deep: "#0f172a", trim: "#38bdf8", glow: "#22d3ee", spark: "#ffffff" },
+      "saucer-zing":    { top: "#e879f9", body: "#7e22ce", deep: "#1e1b4b", trim: "#67e8f9", glow: "#c084fc", spark: "#f5d0fe" },
+      "astro-blimp":    { top: "#5eead4", body: "#0d9488", deep: "#0f172a", trim: "#fef08a", glow: "#2dd4bf", spark: "#ccfbf1" },
+      "twin-pod":       { top: "#fdba74", body: "#ea580c", deep: "#1e1b4b", trim: "#fde047", glow: "#fb923c", spark: "#ffedd5" },
+      "hyper-wing":     { top: "#93c5fd", body: "#4f46e5", deep: "#0f172a", trim: "#22d3ee", glow: "#818cf8", spark: "#67e8f9" },
+      "solar-sailer":   { top: "#fde047", body: "#d97706", deep: "#271406", trim: "#ffffff", glow: "#fbbf24", spark: "#fef9c3" },
+      "meteor-tank":    { top: "#cbd5e1", body: "#475569", deep: "#0f172a", trim: "#fb923c", glow: "#94a3b8", spark: "#fde047" },
+      "quantum-orb":    { top: "#67e8f9", body: "#0891b2", deep: "#1e1b4b", trim: "#e879f9", glow: "#22d3ee", spark: "#f472b6" },
+      "trident-jet":    { top: "#6ee7b7", body: "#059669", deep: "#064e3b", trim: "#fef08a", glow: "#34d399", spark: "#a7f3d0" },
+      "nebula-whale":   { top: "#c4b5fd", body: "#6d28d9", deep: "#1e1b4b", trim: "#f472b6", glow: "#a78bfa", spark: "#fbcfe8" },
+      "omega-shuttle":  { top: "#e2e8f0", body: "#334155", deep: "#090d1e", trim: "#38bdf8", glow: "#60a5fa", spark: "#bae6fd" },
+      "galaxy-dragon":  { top: "#f472b6", body: "#be123c", deep: "#1e1b4b", trim: "#fbbf24", glow: "#ec4899", spark: "#fde047" },
+      "cosmic-crown":   { top: "#fef08a", body: "#9333ea", deep: "#1e1b4b", trim: "#67e8f9", glow: "#fbbf24", spark: "#ffffff" }
+    };
+    const pal = palettes[shipId] || palettes["nova-rocket"];
+    const uid = ++crateGradientUid;
+    const bodyGradId = `crateBodyGrad_${uid}`;
+    const lidGradId = `crateLidGrad_${uid}`;
+    const auraId = `crateAuraGrad_${uid}`;
+
+    const lidOffset = opened ? -8 : 0;
+    const beamOverlay = opened
+      ? `
+        <polygon points="30,44 90,44 106,12 14,12" fill="${pal.trim}" opacity="0.34"/>
+        <line x1="25" y1="45" x2="95" y2="45" stroke="#ffffff" stroke-width="3.5" stroke-linecap="round"/>
+      `
+      : "";
+
+    const lockCore = opened
+      ? `<circle cx="60" cy="65" r="10" fill="#fef08a" stroke="#ffffff" stroke-width="2"/>
+         <path d="M 55 65 L 59 69 L 66 61" fill="none" stroke="#0f172a" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>`
+      : `<polygon points="60,51 74,65 60,79 46,65" fill="#0f172a" stroke="${pal.trim}" stroke-width="2.4"/>
+         <text x="60" y="70" text-anchor="middle" font-size="14" font-weight="900" fill="#ffffff">?</text>`;
+
+    return `
+      <svg viewBox="0 0 120 112" class="crate-svg" aria-hidden="true">
+        <defs>
+          <linearGradient id="${bodyGradId}" x1="12%" y1="15%" x2="88%" y2="92%">
+            <stop offset="0%" stop-color="${pal.top}"/>
+            <stop offset="48%" stop-color="${pal.body}"/>
+            <stop offset="100%" stop-color="${pal.deep}"/>
+          </linearGradient>
+          <linearGradient id="${lidGradId}" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="${pal.top}"/>
+            <stop offset="100%" stop-color="${pal.body}"/>
+          </linearGradient>
+          <radialGradient id="${auraId}" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="${pal.glow}" stop-opacity="0.62"/>
+            <stop offset="100%" stop-color="${pal.glow}" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <circle class="crate-aura-glow" cx="60" cy="58" r="48" fill="url(#${auraId})"/>
+        <ellipse cx="60" cy="96" rx="34" ry="6" fill="${pal.glow}" opacity="0.36"/>
+        ${beamOverlay}
+        <!-- Crate Lower Hull -->
+        <rect x="22" y="42" width="76" height="49" rx="10" fill="url(#${bodyGradId})" stroke="#ffffff" stroke-width="2.4"/>
+        <!-- Corner Steel Brackets & Rivets -->
+        <rect x="25" y="46" width="12" height="41" rx="4" fill="#0f172a" opacity="0.4"/>
+        <rect x="83" y="46" width="12" height="41" rx="4" fill="#0f172a" opacity="0.4"/>
+        <circle cx="31" cy="52" r="2.2" fill="${pal.trim}"/>
+        <circle cx="89" cy="52" r="2.2" fill="${pal.trim}"/>
+        <circle cx="31" cy="81" r="2.2" fill="${pal.trim}"/>
+        <circle cx="89" cy="81" r="2.2" fill="${pal.trim}"/>
+        <!-- Neon Hardware Seam -->
+        <rect x="26" y="43" width="68" height="4" rx="2" fill="${pal.glow}" opacity="0.9"/>
+        <!-- Top Armored Lid -->
+        <g transform="translate(0, ${lidOffset})">
+          <path d="M 24 27 L 96 27 L 101 42 L 19 42 Z" fill="url(#${lidGradId})" stroke="#ffffff" stroke-width="2.4" stroke-linejoin="round"/>
+          <rect x="44" y="24" width="32" height="6" rx="3" fill="${pal.trim}" stroke="#0f172a" stroke-width="1.5"/>
+          <line x1="34" y1="35" x2="48" y2="35" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
+          <line x1="72" y1="35" x2="86" y2="35" stroke="#ffffff" stroke-width="2" stroke-linecap="round" opacity="0.6"/>
+        </g>
+        <!-- Center Lock Core -->
+        ${lockCore}
+        <!-- Orbiting Hardware Sparkles -->
+        <g class="crate-sparkles-layer">
+          <path class="egg-sparkle s1" d="M 16 30 L 17.8 34.2 L 22 36 L 17.8 37.8 L 16 42 L 14.2 37.8 L 10 36 L 14.2 34.2 Z" fill="${pal.spark}"/>
+          <path class="egg-sparkle s2" d="M 103 26 L 104.6 29.9 L 108.5 31.5 L 104.6 33.1 L 103 37 L 101.4 33.1 L 97.5 31.5 L 101.4 29.9 Z" fill="#fef08a"/>
+          <path class="egg-sparkle s3" d="M 104 72 L 105.4 75.6 L 109 77 L 105.4 78.4 L 104 82 L 102.6 78.4 L 99 77 L 102.6 75.6 Z" fill="${pal.spark}"/>
+          <path class="egg-sparkle s4" d="M 15 73 L 16.3 76.2 L 19.5 77.5 L 16.3 78.8 L 15 82 L 13.7 78.8 L 10.5 77.5 L 13.7 76.2 Z" fill="#67e8f9"/>
+          <circle class="egg-sparkle s2" cx="29" cy="18" r="2" fill="#ffffff"/>
+          <circle class="egg-sparkle s3" cx="91" cy="17" r="1.9" fill="${pal.trim}"/>
+        </g>
+      </svg>
+    `;
+  }
+
+  return { renderShip, renderPet, renderEgg, renderShipCrate, renderBoss };
 })();

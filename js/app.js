@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.2.4";
+  const APP_VERSION = "v1.2.5";
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
 
@@ -347,7 +347,12 @@
       $("next-unlock-sub").textContent = "All Battle Pass rewards unlocked!";
     } else {
       const remaining = nextTier.unlockAt - state.totalCorrect;
-      const displayNextName = nextTier.kind === "pet" ? "Mystery Egg" : nextTier.name;
+      const displayNextName =
+        nextTier.kind === "pet"
+          ? "Mystery Egg"
+          : nextTier.kind === "ship"
+          ? "Mystery Ship"
+          : nextTier.name;
       $("next-unlock-title").textContent = `Next: ${displayNextName}`;
       $("next-unlock-ratio").textContent = `${state.totalCorrect}/${nextTier.unlockAt} ⭐`;
       $("next-unlock-sub").textContent = `${remaining} more ⭐ • Tier ${claimedCount + 1}/${tiers.length}`;
@@ -374,7 +379,13 @@
       let displaySubtitle = tier.subtitle;
 
       if (tier.kind === "ship") {
-        previewHtml = window.SVGRenderer.renderShip({ ...state.equipped, shipId: tier.id });
+        if (isClaimed) {
+          previewHtml = window.SVGRenderer.renderShip({ ...state.equipped, shipId: tier.id });
+        } else {
+          previewHtml = window.SVGRenderer.renderShipCrate(tier.id, false);
+          displayTitle = "Mystery Ship";
+          displaySubtitle = "Open crate to reveal!";
+        }
       } else if (tier.kind === "pet") {
         if (isClaimed) {
           previewHtml = window.SVGRenderer.renderPet({ ...state.equipped, petId: tier.id });
@@ -1901,18 +1912,23 @@
       unlockCallout.classList.add("hidden");
     }
 
-    // Trigger Mystery Egg hatching animation first, then Daily Launch Bonus (or Daily Bonus immediately)
-    const newlyHatchedPetTier = newlyUnlocked.find((u) => u.kind === "pet");
-    if (newlyHatchedPetTier) {
-      const petObj = window.GAME_REWARDS.pets.find((p) => p.id === newlyHatchedPetTier.id);
-      if (petObj) {
-        pendingDailyBonus = dailyReward || null;
-        triggerEggHatchReveal(petObj);
-      } else if (dailyReward) {
-        showDailyBonusModal(dailyReward);
+    // Queue Mystery Egg, Mystery Ship Crate, and Daily Launch Bonus reveals sequentially
+    revealQueue = [];
+    newlyUnlocked.forEach((tier) => {
+      if (tier.kind === "pet") {
+        const petObj = window.GAME_REWARDS.pets.find((p) => p.id === tier.id);
+        if (petObj) revealQueue.push({ kind: "pet", obj: petObj });
+      } else if (tier.kind === "ship") {
+        const shipObj = window.GAME_REWARDS.ships.find((s) => s.id === tier.id);
+        if (shipObj) revealQueue.push({ kind: "ship", obj: shipObj });
       }
-    } else if (dailyReward) {
-      showDailyBonusModal(dailyReward);
+    });
+    if (dailyReward) {
+      revealQueue.push({ kind: "daily", reward: dailyReward });
+    }
+    const hasModalReveal = revealQueue.length > 0;
+    if (hasModalReveal) {
+      playNextReveal();
     }
 
     const reviewList = $("summary-review-list");
@@ -1926,7 +1942,7 @@
       )
       .join("");
 
-    renderSummaryVarietyNudge(mission, total, !!newlyHatchedPetTier || !!dailyReward);
+    renderSummaryVarietyNudge(mission, total, hasModalReveal);
   }
 
   function getOpMasterySummary(opKey) {
@@ -2034,7 +2050,19 @@
   }
 
   let hatchReadyToClose = false;
-  let pendingDailyBonus = null;
+  let revealQueue = [];
+
+  function playNextReveal() {
+    if (!revealQueue || revealQueue.length === 0) return;
+    const nextItem = revealQueue.shift();
+    if (nextItem.kind === "pet") {
+      triggerMysteryReveal("pet", nextItem.obj);
+    } else if (nextItem.kind === "ship") {
+      triggerMysteryReveal("ship", nextItem.obj);
+    } else if (nextItem.kind === "daily") {
+      showDailyBonusModal(nextItem.reward);
+    }
+  }
 
   function showDailyBonusModal(reward) {
     const modal = $("daily-bonus-modal");
@@ -2054,38 +2082,49 @@
     const modal = $("daily-bonus-modal");
     if (!modal || modal.classList.contains("hidden")) return;
     modal.classList.add("hidden");
+    playNextReveal();
   }
 
-  function triggerEggHatchReveal(petObj) {
+  function triggerMysteryReveal(kind, rewardObj) {
     const modal = $("egg-hatch-modal");
     const stage = $("hatch-stage");
     const title = $("hatch-title");
     const sub = $("hatch-subtitle");
     const closeBtn = $("hatch-close-btn");
     const tapHint = $("hatch-tap-hint");
+    const isShip = kind === "ship";
 
     hatchReadyToClose = false;
     modal.classList.remove("hidden", "hatch-ready");
     closeBtn.classList.add("hidden");
     if (tapHint) tapHint.classList.add("hidden");
-    stage.className = "hatch-stage egg-shaking";
-    stage.innerHTML = window.SVGRenderer.renderEgg(petObj.id, false);
-    title.textContent = "A Mystery Egg Is Hatching! 🥚";
-    sub.textContent = "Keep watching...";
+    stage.className = isShip ? "hatch-stage crate-shaking" : "hatch-stage egg-shaking";
+    stage.innerHTML = isShip
+      ? window.SVGRenderer.renderShipCrate(rewardObj.id, false)
+      : window.SVGRenderer.renderEgg(rewardObj.id, false);
+    title.textContent = isShip ? "Hey, Mystery Ship! 📦" : "A Mystery Egg Is Hatching! 🥚";
+    sub.textContent = isShip ? "Unlocking hardware crate..." : "Keep watching...";
 
     setTimeout(() => {
       if (modal.classList.contains("hidden")) return;
-      stage.innerHTML = window.SVGRenderer.renderEgg(petObj.id, true);
-      title.textContent = "It's Cracking Open! ✨";
+      stage.innerHTML = isShip
+        ? window.SVGRenderer.renderShipCrate(rewardObj.id, true)
+        : window.SVGRenderer.renderEgg(rewardObj.id, true);
+      title.textContent = isShip ? "Crate Powering Open! ⚡" : "It's Cracking Open! ✨";
       window.SoundFX.click();
     }, 850);
 
     setTimeout(() => {
       if (modal.classList.contains("hidden")) return;
-      stage.className = "hatch-stage pet-popped";
-      stage.innerHTML = window.SVGRenderer.renderPet({ ...state.equipped, petId: petObj.id });
-      title.textContent = `🎉 Meet ${petObj.name}!`;
-      sub.textContent = `${petObj.tagline} — Hatched and ready to fly with ${state.pilotName}!`;
+      stage.className = isShip ? "hatch-stage ship-popped" : "hatch-stage pet-popped";
+      stage.innerHTML = isShip
+        ? window.SVGRenderer.renderShip({ ...state.equipped, shipId: rewardObj.id })
+        : window.SVGRenderer.renderPet({ ...state.equipped, petId: rewardObj.id });
+      title.textContent = isShip ? `🚀 Meet ${rewardObj.name}!` : `🎉 Meet ${rewardObj.name}!`;
+      sub.textContent = isShip
+        ? `${rewardObj.tagline} — Unlocked and ready to fly with ${state.pilotName}!`
+        : `${rewardObj.tagline} — Hatched and ready to fly with ${state.pilotName}!`;
+      closeBtn.textContent = isShip ? "Awesome! Take It Flying 🚀" : "Awesome! Take Them Flying 🚀";
       closeBtn.classList.remove("hidden");
       if (tapHint) tapHint.classList.remove("hidden");
       modal.classList.add("hatch-ready");
@@ -2100,11 +2139,7 @@
     hatchReadyToClose = false;
     modal.classList.add("hidden");
     modal.classList.remove("hatch-ready");
-    if (pendingDailyBonus) {
-      const reward = pendingDailyBonus;
-      pendingDailyBonus = null;
-      showDailyBonusModal(reward);
-    }
+    playNextReveal();
   }
 
   function exitMissionToMenu(options) {
@@ -2196,7 +2231,12 @@
       let displayName = item.name;
 
       if (item.kind === "ship") {
-        previewSvg = window.SVGRenderer.renderShip({ ...state.equipped, shipId: item.id });
+        if (unlocked) {
+          previewSvg = window.SVGRenderer.renderShip({ ...state.equipped, shipId: item.id });
+        } else {
+          previewSvg = window.SVGRenderer.renderShipCrate(item.id, false);
+          displayName = "Mystery Ship";
+        }
       } else if (unlocked) {
         previewSvg = window.SVGRenderer.renderPet({ ...state.equipped, petId: item.id });
       } else {
@@ -2207,14 +2247,14 @@
       node.innerHTML = `
         ${previewSvg}
         <div><strong>${displayName}</strong></div>
-        <div class="muted" style="font-size:0.75rem;">${item.kind === "ship" ? "Spaceship" : unlocked ? "Space Pet" : "Pet Egg"}</div>
+        <div class="muted" style="font-size:0.75rem;">${item.kind === "ship" ? (unlocked ? "Spaceship" : "Ship Crate") : unlocked ? "Space Pet" : "Pet Egg"}</div>
         <div style="margin-top:6px;">
           ${
             unlocked
               ? `<button class="pill-tab-btn ${equipped ? "active" : ""}" style="width:100%">${
                   equipped ? "Equipped ✓" : "Equip"
                 }</button>`
-              : `<span class="badge">${item.kind === "pet" ? `Hatch at ${item.unlockAt} ⭐` : `Solve ${item.unlockAt} ⭐`}</span>`
+              : `<span class="badge">${item.kind === "pet" ? `Hatch at ${item.unlockAt} ⭐` : `Open at ${item.unlockAt} ⭐`}</span>`
           }
         </div>
       `;

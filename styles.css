@@ -1924,25 +1924,31 @@ button:active {
   animation: flameFlicker 0.24s ease-in-out infinite alternate;
 }
 
-.egg-svg {
+.egg-svg,
+.crate-svg {
   animation: eggIdleWiggle 2.8s ease-in-out infinite;
 }
 
-.egg-svg .egg-aura-glow {
+.egg-svg .egg-aura-glow,
+.crate-svg .crate-aura-glow {
   transform-box: fill-box;
   transform-origin: center;
   animation: eggAuraPulse 2.4s ease-in-out infinite;
 }
 
-.egg-svg .egg-sparkle {
+.egg-svg .egg-sparkle,
+.crate-svg .egg-sparkle {
   transform-box: fill-box;
   transform-origin: center;
   animation: eggSparkleTwinkle 1.8s ease-in-out infinite;
 }
 
-.egg-svg .egg-sparkle.s2 { animation-delay: 0.45s; }
-.egg-svg .egg-sparkle.s3 { animation-delay: 0.95s; }
-.egg-svg .egg-sparkle.s4 { animation-delay: 1.35s; }
+.egg-svg .egg-sparkle.s2,
+.crate-svg .egg-sparkle.s2 { animation-delay: 0.45s; }
+.egg-svg .egg-sparkle.s3,
+.crate-svg .egg-sparkle.s3 { animation-delay: 0.95s; }
+.egg-svg .egg-sparkle.s4,
+.crate-svg .egg-sparkle.s4 { animation-delay: 1.35s; }
 
 @keyframes eggAuraPulse {
   0%, 100% { transform: scale(0.92); opacity: 0.72; }
@@ -2083,11 +2089,13 @@ button:active {
   width: 145px;
 }
 
-.hatch-stage.egg-shaking .egg-svg {
+.hatch-stage.egg-shaking .egg-svg,
+.hatch-stage.crate-shaking .crate-svg {
   animation: hatchShake 0.45s ease-in-out infinite;
 }
 
-.hatch-stage.pet-popped .pet-svg {
+.hatch-stage.pet-popped .pet-svg,
+.hatch-stage.ship-popped .ship-svg {
   animation: hatchPop 0.65s cubic-bezier(0.22, 1.35, 0.36, 1);
 }
 
@@ -3448,8 +3456,11 @@ button:active {
   .bp-sparkle,
   .bp-bar-fill,
   .egg-svg,
+  .crate-svg,
   .egg-svg .egg-aura-glow,
+  .crate-svg .crate-aura-glow,
   .egg-svg .egg-sparkle,
+  .crate-svg .egg-sparkle,
   .daily-bonus-pill.ready,
   .splash-star,
   .rotate-phone-icon {

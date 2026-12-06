@@ -33,7 +33,7 @@ function loadAppTestExports(options = {}) {
   assert(bootIdx !== -1, "Boot marker not found in js/app.js");
   appCode =
     appCode.slice(0, bootIdx) +
-    "\n  window.__testExports = { isAnswerMatch, generateDistractors, buildMysteryPrompt, buildScannerStatement, getPilotRank, syncEarnedBadges, checkAndAwardDailyBonus, renderSummaryVarietyNudge, playNextReveal, isSubLessonLocked, toggleSubLessonLock, syncDefaultLockedSubLessons, getOpMasterySummary, renderWeaponAttackMarkup, getShowcaseEquipped, setHangarPreview: (p) => { hangarPreview = p; }, getRevealQueue: () => revealQueue, pushRevealQueue: (items) => { revealQueue = items.slice(); }, root, state, setMissionsSinceNudge: (n) => { missionsSinceVarietyNudge = n; }, getSuggestedVarietyOp: () => suggestedVarietyOp };\n})();\n";
+    "\n  window.__testExports = { isAnswerMatch, generateDistractors, buildMysteryPrompt, buildScannerStatement, getPilotRank, syncEarnedBadges, checkAndAwardDailyBonus, renderSummaryVarietyNudge, playNextReveal, isSubLessonLocked, toggleSubLessonLock, syncDefaultLockedSubLessons, getOpMasterySummary, renderWeaponAttackMarkup, getWeaponImpactPlan, getShowcaseEquipped, setHangarPreview: (p) => { hangarPreview = p; }, getRevealQueue: () => revealQueue, pushRevealQueue: (items) => { revealQueue = items.slice(); }, root, state, setMissionsSinceNudge: (n) => { missionsSinceVarietyNudge = n; }, getSuggestedVarietyOp: () => suggestedVarietyOp };\n})();\n";
   vm.runInContext(appCode, sandbox, { filename: "js/app.js" });
 
   return {
@@ -354,6 +354,31 @@ test("Asteroid Attack renders distinct weapon animations and Hangar preview swap
   assert(laserBombFx.svgContent.includes("<line") && laserBombFx.svgContent.includes("ast-fx-shockwave"));
   const ionFx = exp.renderWeaponAttackMarkup("weapon-ion", 180, 320, 90, 120, "#fde047");
   assert(ionFx.svgContent.includes("ast-fx-lightning") && ionFx.svgContent.includes("<polyline"));
+
+  // Every weapon defines distinct impact behavior plan for correct hits and misses
+  const hitBehaviors = new Set();
+  for (const w of R.shipWeapons) {
+    const hitPlan = exp.getWeaponImpactPlan(w, true);
+    assert(hitPlan && hitPlan.targetClass && hitPlan.impactEmoji, `Missing hit plan for ${w.id}`);
+    hitBehaviors.add(hitPlan.behavior);
+  }
+  for (const expectedBehavior of ["kinetic", "vaporize", "blastAway", "wormhole", "melt", "magnet", "multiExplode"]) {
+    assert(hitBehaviors.has(expectedBehavior), `Missing impactBehavior: ${expectedBehavior}`);
+  }
+
+  // Missile blastAway backfires on wrong rock tap; magnet pulls target & repels decoys; multiExplode staggers decoys
+  const missileObj = R.shipWeapons.find((w) => w.id === "weapon-missiles");
+  const missileMiss = exp.getWeaponImpactPlan(missileObj, false);
+  assert.equal(missileMiss.targetClass, "ast-impact-backfire");
+  assert.equal(missileMiss.boomOnShip, true);
+
+  const magnetHit = exp.getWeaponImpactPlan(R.shipWeapons.find((w) => w.id === "weapon-ion"), true);
+  assert.equal(magnetHit.targetClass, "ast-impact-magnet-pull");
+  assert.equal(magnetHit.decoyClass, "ast-impact-repel");
+
+  const chainHit = exp.getWeaponImpactPlan(R.shipWeapons.find((w) => w.id === "weapon-rocket-bomb"), true);
+  assert.equal(chainHit.decoyClass, "ast-impact-chain");
+  assert(chainHit.staggerMs > 0);
 
   const baseEquipped = exp.getShowcaseEquipped();
   assert.equal(baseEquipped.shipWeaponId, exp.state.equipped.shipWeaponId);

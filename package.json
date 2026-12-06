@@ -1,6 +1,6 @@
 {
   "name": "math-galaxy",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "private": true,
   "description": "Math Galaxy Quest — offline-first static PWA math trainer with unit, lint, and GUI test docs",
   "scripts": {

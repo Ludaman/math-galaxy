@@ -137,43 +137,43 @@ window.GAME_REWARDS = {
     { id: "decal-bp-galaxy",  name: "BP Galaxy Spiral",symbol: "🌀", cost: 0, bpExclusive: true, battlePassTier: 46 }
   ],
 
-  // Ship Weapons (1 Starter + 21 Shop + 3 BP Exclusive = 25 total! Missiles, Bombs, Combos, Lasers, Electricity!)
+  // Ship Weapons (1 Starter + 23 Shop + 3 BP Exclusive = 27 total! Distinct visuals + asteroid impact behaviors!)
   shipWeapons: [
-    { id: "weapon-none",          name: "Scout Bumper",        desc: "Kinetic explorer pulse dart",          color: "#94a3b8", fxStyle: "kinetic",     cost: 0 },
-    // Lasers
-    { id: "weapon-laser",         name: "Twin Laser Blasters", desc: "Dual cyan wing lasers",                color: "#22d3ee", fxStyle: "laser",       count: 2, cost: 15 },
-    { id: "weapon-ruby-lasers",   name: "Crimson Twin Lasers", desc: "High-energy ruby twin beams",          color: "#f43f5e", fxStyle: "laser",       count: 2, cost: 24 },
-    { id: "weapon-quad-laser",    name: "Prism Quad Lasers",   desc: "Four-beam rainbow laser array",        color: "#a855f7", color2: "#38bdf8", fxStyle: "laser", count: 4, cost: 46 },
-    // Missiles
-    { id: "weapon-missiles",      name: "Star Missile Pods",   desc: "Twin homing wing rockets",             color: "#f43f5e", fxStyle: "missile",     count: 2, cost: 28 },
-    { id: "weapon-swarm-rockets", name: "Cyber Swarm Missiles",desc: "Three fast cyan micro-rockets",        color: "#38bdf8", fxStyle: "missile",     count: 3, cost: 38 },
-    { id: "weapon-quad-missiles", name: "Meteor Quad Salvo",   desc: "Four heavy wing missiles",             color: "#f97316", fxStyle: "missile",     count: 4, cost: 52 },
-    { id: "weapon-galaxy-torpedo",name: "Galaxy Torpedoes",    desc: "Violet-gold twin warp torpedoes",      color: "#c084fc", color2: "#fde047", fxStyle: "missile", count: 2, cost: 48 },
-    // Bombs
-    { id: "weapon-nova-bomb",     name: "Plasma Nova Bomb",    desc: "Glowing sphere bomb + shockwave",      color: "#a855f7", fxStyle: "bomb",        count: 1, cost: 32 },
-    { id: "weapon-cluster-bombs", name: "Candy Cluster Bombs", desc: "Twin neon spheres bursting on hit",    color: "#f472b6", color2: "#22d3ee", fxStyle: "bomb", count: 2, cost: 44 },
-    { id: "weapon-solar-bomb",    name: "Solar Gravity Bomb",  desc: "Golden sun-core detonation",           color: "#fbbf24", color2: "#f97316", fxStyle: "bomb", count: 1, cost: 50 },
-    { id: "weapon-antimatter",    name: "Antimatter Charge",   desc: "Triple cosmic void bombs",             color: "#6366f1", color2: "#34d399", fxStyle: "bomb", count: 3, cost: 62 },
-    // Missiles + Bombs Combos
-    { id: "weapon-rocket-bomb",   name: "Missile-Bomb Barrage",desc: "Twin rockets + heavy center bomb!",    color: "#f43f5e", color2: "#fbbf24", fxStyle: "missileBomb", count: 2, cost: 56 },
-    { id: "weapon-hydra-payload", name: "Meteor Hydra Combo",  desc: "3 homing missiles + 2 cluster bombs",  color: "#fb923c", color2: "#a855f7", fxStyle: "missileBomb", count: 3, cost: 68 },
-    { id: "weapon-inferno-siege", name: "Inferno Siege Volley",desc: "4 crimson rockets + solar warhead",    color: "#ef4444", color2: "#fde047", fxStyle: "missileBomb", count: 4, cost: 74 },
-    { id: "weapon-galaxy-barrage",name: "Galaxy Warhead Mix",  desc: "Neon rockets + violet shockwave bomb", color: "#ec4899", color2: "#38bdf8", fxStyle: "missileBomb", count: 2, cost: 64 },
+    { id: "weapon-none",          name: "Scout Bumper",        desc: "Kinetic dart (Standard Knock)",              color: "#94a3b8", fxStyle: "kinetic",     impactBehavior: "kinetic",      cost: 0 },
+    // Lasers (Precision Vaporize)
+    { id: "weapon-laser",         name: "Twin Laser Blasters", desc: "Dual cyan beams (Laser Vaporize)",          color: "#22d3ee", fxStyle: "laser",       impactBehavior: "vaporize",     count: 2, cost: 15 },
+    { id: "weapon-ruby-lasers",   name: "Crimson Twin Lasers", desc: "Ruby twin beams (Laser Vaporize)",          color: "#f43f5e", fxStyle: "laser",       impactBehavior: "vaporize",     count: 2, cost: 24 },
+    { id: "weapon-quad-laser",    name: "Prism Quad Lasers",   desc: "Four-beam rainbow array (Laser Vaporize)",  color: "#a855f7", color2: "#38bdf8", fxStyle: "laser", impactBehavior: "vaporize", count: 4, cost: 46 },
+    // Missiles (Blast Away + Backfire on Miss!)
+    { id: "weapon-missiles",      name: "Star Missile Pods",   desc: "Twin rockets (Blast Away / Miss Backfires!)",color: "#f43f5e", fxStyle: "missile",    impactBehavior: "blastAway",    count: 2, cost: 28 },
+    { id: "weapon-swarm-rockets", name: "Cyber Swarm Missiles",desc: "3 cyan rockets (Blast Away / Miss Backfires!)",color: "#38bdf8", fxStyle: "missile",   impactBehavior: "blastAway",    count: 3, cost: 38 },
+    { id: "weapon-quad-missiles", name: "Meteor Quad Salvo",   desc: "4 heavy missiles (Blast Away / Backfire!)", color: "#f97316", fxStyle: "missile",     impactBehavior: "blastAway",    count: 4, cost: 52 },
+    { id: "weapon-galaxy-torpedo",name: "Galaxy Torpedoes",    desc: "Warp torpedoes (🌀 Wormhole Banish)",       color: "#c084fc", color2: "#fde047", fxStyle: "missile", impactBehavior: "wormhole", count: 2, cost: 48 },
+    // Bombs (Melt & Antimatter Wormhole)
+    { id: "weapon-nova-bomb",     name: "Plasma Nova Bomb",    desc: "Sphere bomb (🫠 Melts Asteroid)",           color: "#a855f7", fxStyle: "bomb",        impactBehavior: "melt",         count: 1, cost: 32 },
+    { id: "weapon-cluster-bombs", name: "Candy Cluster Bombs", desc: "Neon spheres (🧲 Magnet Pull + Repel)",     color: "#f472b6", color2: "#22d3ee", fxStyle: "bomb", impactBehavior: "magnet", count: 2, cost: 44 },
+    { id: "weapon-solar-bomb",    name: "Solar Gravity Bomb",  desc: "Sun-core bomb (🫠 Melts Asteroid)",         color: "#fbbf24", color2: "#f97316", fxStyle: "bomb", impactBehavior: "melt", count: 1, cost: 50 },
+    { id: "weapon-antimatter",    name: "Antimatter Charge",   desc: "Triple void bombs (🌀 Wormhole Pull)",      color: "#6366f1", color2: "#34d399", fxStyle: "bomb", impactBehavior: "wormhole", count: 3, cost: 62 },
+    // Missiles + Bombs Combos (Multi-Asteroid Chain Detonation)
+    { id: "weapon-rocket-bomb",   name: "Missile-Bomb Barrage",desc: "Rockets + bomb (💥 Chain Explodes All!)",  color: "#f43f5e", color2: "#fbbf24", fxStyle: "missileBomb", impactBehavior: "multiExplode", count: 2, cost: 56 },
+    { id: "weapon-hydra-payload", name: "Meteor Hydra Combo",  desc: "3 rockets + 2 bombs (💥 Chain Explode!)",   color: "#fb923c", color2: "#a855f7", fxStyle: "missileBomb", impactBehavior: "multiExplode", count: 3, cost: 68 },
+    { id: "weapon-inferno-siege", name: "Inferno Siege Volley",desc: "4 rockets + warhead (💥 Chain Explode!)",   color: "#ef4444", color2: "#fde047", fxStyle: "missileBomb", impactBehavior: "multiExplode", count: 4, cost: 74 },
+    { id: "weapon-galaxy-barrage",name: "Galaxy Warhead Mix",  desc: "Neon rockets + bomb (🌀 Wormhole Vortex)",  color: "#ec4899", color2: "#38bdf8", fxStyle: "missileBomb", impactBehavior: "wormhole", count: 2, cost: 64 },
     // Lasers + Bombs Combos
-    { id: "weapon-laser-bomb",    name: "Laser-Bomb Striker",  desc: "Twin lasers guide an energy bomb!",    color: "#22d3ee", color2: "#f472b6", fxStyle: "laserBomb",   count: 2, cost: 54 },
-    { id: "weapon-prism-demolish",name: "Orbital Laser Bomb",  desc: "Quad neon beams + mega plasma bomb",   color: "#34d399", color2: "#fde047", fxStyle: "laserBomb",   count: 4, cost: 72 },
-    { id: "weapon-starfall-beam", name: "Starfall Bomb Beam",  desc: "Twin emerald beams + dual orb bombs",  color: "#10b981", color2: "#c084fc", fxStyle: "laserBomb",   count: 2, cost: 60 },
-    // Electricity Weapons
-    { id: "weapon-ion",           name: "Ion Lightning Coil",  desc: "Jagged electric zapper arc",           color: "#fde047", fxStyle: "electric",    count: 1, cost: 35 },
-    { id: "weapon-tesla-twin",    name: "Dual Tesla Arcs",     desc: "Twin criss-crossing voltage bolts",    color: "#38bdf8", color2: "#fde047", fxStyle: "electric", count: 2, cost: 49 },
-    { id: "weapon-rainbow-storm", name: "Rainbow Storm Coil",  desc: "Triple prismatic lightning arcs",      color: "#f472b6", color2: "#22d3ee", fxStyle: "electric", count: 3, cost: 66 },
+    { id: "weapon-laser-bomb",    name: "Laser-Bomb Striker",  desc: "Twin lasers + bomb (💥 Chain Explodes All!)",color: "#22d3ee", color2: "#f472b6", fxStyle: "laserBomb", impactBehavior: "multiExplode", count: 2, cost: 54 },
+    { id: "weapon-prism-demolish",name: "Orbital Laser Bomb",  desc: "Quad beams + bomb (💥 Chain Explodes All!)",color: "#34d399", color2: "#fde047", fxStyle: "laserBomb", impactBehavior: "multiExplode", count: 4, cost: 72 },
+    { id: "weapon-starfall-beam", name: "Starfall Bomb Beam",  desc: "Emerald beams + orbs (🫠 Super Meltdown)",  color: "#10b981", color2: "#c084fc", fxStyle: "laserBomb", impactBehavior: "melt", count: 2, cost: 60 },
+    // Electricity Weapons (Polarity Magnet Pull + Repel!)
+    { id: "weapon-ion",           name: "Ion Lightning Coil",  desc: "Lightning arc (🧲 Pulls Target / Repels Rest)",color: "#fde047", fxStyle: "electric",  impactBehavior: "magnet",       count: 1, cost: 35 },
+    { id: "weapon-tesla-twin",    name: "Dual Tesla Arcs",     desc: "Twin voltage bolts (🧲 Magnet Pull + Repel)",color: "#38bdf8", color2: "#fde047", fxStyle: "electric", impactBehavior: "magnet", count: 2, cost: 49 },
+    { id: "weapon-rainbow-storm", name: "Rainbow Storm Coil",  desc: "Triple storm arcs (🧲 Magnet Pull + Repel)",color: "#f472b6", color2: "#22d3ee", fxStyle: "electric", impactBehavior: "magnet", count: 3, cost: 66 },
     // Plasma & Tri-Beam
-    { id: "weapon-plasma",        name: "Plasma Nose Cannon",  desc: "Glowing violet energy sphere",         color: "#c084fc", fxStyle: "plasma",      count: 1, cost: 22 },
-    { id: "weapon-nova",          name: "Nova Tri-Beam",       desc: "Rainbow star-power wave array",        color: "#34d399", fxStyle: "tribeam",     count: 3, cost: 45 },
+    { id: "weapon-plasma",        name: "Plasma Nose Cannon",  desc: "Purple plasma orb (🫠 Plasma Meltdown)",    color: "#c084fc", fxStyle: "plasma",      impactBehavior: "melt",         count: 1, cost: 22 },
+    { id: "weapon-nova",          name: "Nova Tri-Beam",       desc: "Rainbow prism wave (🌀 Wormhole Banish)",   color: "#34d399", fxStyle: "tribeam",     impactBehavior: "wormhole",     count: 3, cost: 45 },
     // BP Exclusives
-    { id: "weapon-starburst",     name: "Starburst Blasters",  desc: "Battle Pass triple star-beam",         color: "#f472b6", fxStyle: "tribeam",     count: 3, cost: 0, bpExclusive: true, battlePassTier: 6 },
-    { id: "weapon-bp-thunder",    name: "BP Thunder Bombs",    desc: "BP electric arcs + twin shock bombs",  color: "#fde047", color2: "#a855f7", fxStyle: "laserBomb", count: 2, cost: 0, bpExclusive: true, battlePassTier: 25 },
-    { id: "weapon-bp-omega",      name: "BP Omega Arsenal",    desc: "Ultimate rockets, lasers & prism bomb",color: "#38bdf8", color2: "#f43f5e", fxStyle: "missileBomb", count: 4, cost: 0, bpExclusive: true, battlePassTier: 43 }
+    { id: "weapon-starburst",     name: "Starburst Blasters",  desc: "BP triple beam (🌀 Wormhole Banish)",       color: "#f472b6", fxStyle: "tribeam",     impactBehavior: "wormhole",     count: 3, cost: 0, bpExclusive: true, battlePassTier: 7 },
+    { id: "weapon-bp-thunder",    name: "BP Thunder Bombs",    desc: "BP electric bombs (🧲 Magnet + Repel)",     color: "#fde047", color2: "#a855f7", fxStyle: "laserBomb", impactBehavior: "magnet", count: 2, cost: 0, bpExclusive: true, battlePassTier: 24 },
+    { id: "weapon-bp-omega",      name: "BP Omega Arsenal",    desc: "BP rockets+lasers+bomb (💥 Chain All!)",   color: "#38bdf8", color2: "#f43f5e", fxStyle: "missileBomb", impactBehavior: "multiExplode", count: 4, cost: 0, bpExclusive: true, battlePassTier: 54 }
   ],
 
   // Pet Suits (1 Starter + 20 Shop + 4 BP Exclusive = 25 total; includes gradients!)

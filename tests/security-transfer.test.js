@@ -123,7 +123,7 @@ test("sw.js carries forward unchanged versioned assets and serves cache-first of
     }
   });
 
-  // Seed older v1.3.0 cache with unchanged data/js/manifest assets
+  // Seed older v1.3.0 cache with unchanged data/js/manifest assets (rewards.js/svg-renderer.js now bumped to v1.4.0/v1.5.0)
   const origin = "https://ludaman.github.io/math-galaxy/";
   const oldMap = new Map();
   const makeResp = (body) => ({ ok: true, status: 200, body, clone() { return makeResp(body); } });
@@ -135,7 +135,7 @@ test("sw.js carries forward unchanged versioned assets and serves cache-first of
     "data/division.js?v=1.2.0",
     "data/rewards.js?v=1.2.6",
     "js/sound.js?v=1.2.0",
-    "js/svg-renderer.js?v=1.2.6",
+    "js/svg-renderer.js?v=1.4.0",
     "js/storage.js?v=1.2.0"
   ];
   for (const p of carriedPaths) {
@@ -171,11 +171,11 @@ test("sw.js carries forward unchanged versioned assets and serves cache-first of
   vm.createContext(sandbox);
   vm.runInContext(swCode, sandbox, { filename: "sw.js" });
 
-  // Run install -> unchanged assets copied locally, only shell + bumped v1.4.0 files fetched
+  // Run install -> unchanged assets copied locally, only shell + bumped v1.5.0 files fetched
   let installPromise;
   listeners.install({ waitUntil: (p) => { installPromise = p; } });
   await installPromise;
-  assert.equal(fetchedUrls.length, 6, `Expected only 6 changed/shell fetches, got ${fetchedUrls.length}`);
+  assert.equal(fetchedUrls.length, 5, `Expected only 5 changed/shell fetches, got ${fetchedUrls.length}`);
 
   // Run activate -> old v1.3.0 cache deleted
   let activatePromise;

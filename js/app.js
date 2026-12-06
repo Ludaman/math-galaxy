@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.4.0";
+  const APP_VERSION = "v1.5.0";
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
 
@@ -1003,16 +1003,101 @@
     };
   }
 
-  function fireShipLaserAt(targetEl) {
+  function getWeaponImpactPlan(weapon, isCorrect) {
+    const behavior = (weapon && weapon.impactBehavior) || "kinetic";
+    if (!isCorrect) {
+      if (behavior === "blastAway") {
+        return {
+          behavior,
+          targetClass: "ast-impact-backfire",
+          decoyClass: null,
+          shakeSky: true,
+          boomOnShip: true,
+          impactEmoji: "💥",
+          feedbackLabel: "💥 Backfire! Wrong rock slammed your shields!"
+        };
+      }
+      if (behavior === "melt") return { behavior, targetClass: "ast-impact-melt", decoyClass: null, impactEmoji: "🫠" };
+      if (behavior === "wormhole") return { behavior, targetClass: "ast-impact-wormhole", decoyClass: null, impactEmoji: "🌀" };
+      if (behavior === "vaporize") return { behavior, targetClass: "ast-impact-vaporize", decoyClass: null, impactEmoji: "⚡" };
+      return { behavior, targetClass: "decoy-pop", decoyClass: null, impactEmoji: "💨" };
+    }
+
+    switch (behavior) {
+      case "multiExplode":
+        return {
+          behavior,
+          targetClass: "ast-impact-chain",
+          decoyClass: "ast-impact-chain",
+          staggerMs: 75,
+          impactEmoji: "💥",
+          hitLabel: "💥 CHAIN BLAST ALL ROCKS"
+        };
+      case "melt":
+        return {
+          behavior,
+          targetClass: "ast-impact-melt",
+          decoyClass: "decoy-pop",
+          impactEmoji: "🫠",
+          hitLabel: "🫠 PLASMA MELTDOWN"
+        };
+      case "wormhole":
+        return {
+          behavior,
+          targetClass: "ast-impact-wormhole",
+          decoyClass: "ast-impact-wormhole",
+          spawnWormhole: true,
+          impactEmoji: "🌀",
+          hitLabel: "🌀 WORMHOLE BANISHED"
+        };
+      case "magnet":
+        return {
+          behavior,
+          targetClass: "ast-impact-magnet-pull",
+          decoyClass: "ast-impact-repel",
+          impactEmoji: "🧲",
+          hitLabel: "🧲 MAGNET LOCK"
+        };
+      case "blastAway":
+        return {
+          behavior,
+          targetClass: "ast-impact-blastaway",
+          decoyClass: "ast-impact-repel",
+          impactEmoji: "🚀",
+          hitLabel: "🚀 BLASTED OFFSCREEN"
+        };
+      case "vaporize":
+        return {
+          behavior,
+          targetClass: "ast-impact-vaporize",
+          decoyClass: "decoy-pop",
+          impactEmoji: "⚡",
+          hitLabel: "⚡ LASER VAPORIZED"
+        };
+      default:
+        return {
+          behavior,
+          targetClass: "decoy-pop",
+          decoyClass: null,
+          impactEmoji: "💥",
+          hitLabel: "💥 Direct Hit"
+        };
+    }
+  }
+
+  function fireShipLaserAt(targetEl, options) {
+    const opts = options || {};
+    const isCorrect = opts.isCorrect !== false;
     const sky = $("ast-sky");
     const fxSvg = $("ast-weapon-svg");
     const boom = $("ast-explosion");
     const dock = $("ast-ship-dock");
-    if (!sky || !fxSvg || !boom || !dock || !targetEl) return;
+    if (!sky || !fxSvg || !boom || !dock || !targetEl) return null;
 
     const weapon =
       window.GAME_REWARDS.shipWeapons.find((w) => w.id === state.equipped.shipWeaponId) ||
       window.GAME_REWARDS.shipWeapons[0];
+    const plan = getWeaponImpactPlan(weapon, isCorrect);
 
     const skyRect = sky.getBoundingClientRect();
     const dockRect = dock.getBoundingClientRect();
@@ -1034,23 +1119,74 @@
     dock.classList.add("ship-firing");
 
     const fx = renderWeaponAttackMarkup(weapon.id, startX, startY, endX, endY, weapon.color);
+    let extraFxSvg = "";
+    if (plan.spawnWormhole) {
+      extraFxSvg += `
+        <g class="ast-wormhole-ring" style="transform-origin:${endX.toFixed(1)}px ${endY.toFixed(1)}px;">
+          <circle cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="34" fill="#1e1b4b" fill-opacity="0.8" stroke="#c084fc" stroke-width="4" stroke-dasharray="14 8"/>
+          <circle cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="22" fill="none" stroke="#38bdf8" stroke-width="3" stroke-dasharray="10 6"/>
+          <circle cx="${endX.toFixed(1)}" cy="${endY.toFixed(1)}" r="10" fill="#050816"/>
+        </g>
+      `;
+    }
+
+    // Apply target asteroid reaction (including magnet pull or backfire into ship dock)
+    targetEl.style.setProperty("--pull-x", `${(startX - endX).toFixed(1)}px`);
+    targetEl.style.setProperty("--pull-y", `${(startY - endY + 12).toFixed(1)}px`);
+    targetEl.classList.add(plan.targetClass);
+
+    // Apply sibling decoy asteroid reactions (magnet repel, chain explosions, wormhole swirl)
+    if (isCorrect && plan.decoyClass) {
+      const layer = $("ast-targets-layer");
+      const allTargets = layer ? Array.from(layer.querySelectorAll(".ast-target")) : [];
+      let delayIdx = 0;
+      allTargets.forEach((otherEl) => {
+        if (otherEl === targetEl || otherEl.dataset.dead === "1") return;
+        otherEl.dataset.dead = "1";
+        const oRect = otherEl.getBoundingClientRect();
+        const ox = oRect.left + oRect.width / 2 - skyRect.left;
+        const oy = oRect.top + oRect.height / 2 - skyRect.top;
+        const rx = ox < skyRect.width / 2 ? -180 : 180;
+        const ry = oy < skyRect.height / 2 ? -120 : 90;
+        otherEl.style.setProperty("--repel-x", `${rx}px`);
+        otherEl.style.setProperty("--repel-y", `${ry}px`);
+
+        if (plan.staggerMs) {
+          delayIdx += 1;
+          extraFxSvg += `<circle class="ast-fx-shockwave" cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" r="26" fill="none" stroke="${weapon.color2 || "#fbbf24"}" stroke-width="3.5"/>`;
+          setTimeout(() => {
+            otherEl.classList.add(plan.decoyClass);
+          }, delayIdx * plan.staggerMs);
+        } else {
+          otherEl.classList.add(plan.decoyClass);
+        }
+      });
+    }
+
     fxSvg.setAttribute("viewBox", `0 0 ${Math.max(1, Math.round(skyRect.width))} ${Math.max(1, Math.round(skyRect.height))}`);
-    fxSvg.innerHTML = fx.svgContent;
+    fxSvg.innerHTML = `${fx.svgContent}${extraFxSvg}`;
     fxSvg.classList.remove("hidden");
 
-    targetEl.classList.add("decoy-pop");
-    boom.textContent = fx.impactEmoji;
-    boom.style.left = `${endX}px`;
-    boom.style.top = `${endY}px`;
+    boom.textContent = plan.impactEmoji || fx.impactEmoji;
+    boom.style.left = `${plan.boomOnShip ? startX : endX}px`;
+    boom.style.top = `${plan.boomOnShip ? startY : endY}px`;
     boom.classList.remove("hidden");
     void boom.offsetWidth;
 
+    if (plan.shakeSky) {
+      sky.classList.remove("shake");
+      void sky.offsetWidth;
+      sky.classList.add("shake");
+    }
+
+    const hideMs = Math.max(fx.durationMs, plan.staggerMs ? 520 : 450);
     setTimeout(() => {
       fxSvg.classList.add("hidden");
       fxSvg.innerHTML = "";
       boom.classList.add("hidden");
       dock.style.transform = "translateX(-50%) rotate(0deg)";
-    }, fx.durationMs);
+    }, hideMs);
+    return plan;
   }
 
   function handleAsteroidTap(chosenVal, btnEl) {
@@ -1099,13 +1235,14 @@
       $("ast-coins").textContent = mission.coinsEarned;
 
       window.SoundFX.correct(mission.streak);
-      fireShipLaserAt(btnEl);
+      const hitPlan = fireShipLaserAt(btnEl, { isCorrect: true });
       triggerPetReaction(mission.streak >= 3 ? "pet-flip" : "pet-jump", $("ast-pet-svg"));
 
+      const hitTag = (hitPlan && hitPlan.hitLabel) || "💥 Direct Hit";
       fb.textContent =
         mission.streak >= 3
-          ? `💥 MEGA BLAST (${qTimeSec}s)! 🔥 +${gained} Mastery • +${bonus} 🪙`
-          : `💥 Direct Hit (${qTimeSec}s)! +${gained} Mastery (${prevStat.masteryPoints}/50) • +${bonus} 🪙`;
+          ? `${hitTag} 🔥 (${qTimeSec}s)! +${gained} Mastery • +${bonus} 🪙`
+          : `${hitTag} (${qTimeSec}s)! +${gained} Mastery (${prevStat.masteryPoints}/50) • +${bonus} 🪙`;
       fb.className = "ast-feedback ok";
 
       setTimeout(() => {
@@ -1116,10 +1253,9 @@
         } else {
           showCurrentQuestion();
         }
-      }, 520);
+      }, 580);
     } else {
       btnEl.dataset.dead = "1";
-      btnEl.classList.add("decoy-pop");
       mission.streak = 0;
       prevStat.wrong += 1;
       prevStat.lastWrong = true;
@@ -1128,8 +1264,11 @@
 
       $("ast-streak").textContent = "0";
       window.SoundFX.wrong();
+      const missPlan = fireShipLaserAt(btnEl, { isCorrect: false });
       triggerPetReaction("pet-encourage", $("ast-pet-svg"));
-      fb.textContent = `Wrong rock (${chosenVal})! Tap the right asteroid! (-${MASTERY_WRONG_PENALTY} Mastery)`;
+      fb.textContent =
+        (missPlan && missPlan.feedbackLabel) ||
+        `Wrong rock (${chosenVal})! Tap the right asteroid! (-${MASTERY_WRONG_PENALTY} Mastery)`;
       fb.className = "ast-feedback bad";
       saveState();
       renderTopBar();

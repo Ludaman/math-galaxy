@@ -267,6 +267,74 @@ body.in-arcade #tab-play {
   pointer-events: none;
 }
 
+.ast-target.ast-impact-melt {
+  opacity: 0;
+  transform: translate(-50%, -8%) scale(1.42, 0.2);
+  filter: hue-rotate(-35deg) brightness(1.9) saturate(2.2) blur(1px);
+  transition: transform 0.44s ease-in, opacity 0.44s ease-in, filter 0.35s ease;
+  pointer-events: none;
+}
+
+.ast-target.ast-impact-wormhole {
+  opacity: 0;
+  transform: translate(-50%, -50%) rotate(540deg) scale(0.04);
+  filter: hue-rotate(90deg) brightness(1.6);
+  transition: transform 0.46s cubic-bezier(0.55, 0.05, 0.65, 0.2), opacity 0.46s ease-in;
+  pointer-events: none;
+}
+
+.ast-target.ast-impact-magnet-pull {
+  opacity: 0;
+  transform: translate(calc(-50% + var(--pull-x, 0px)), calc(-50% + var(--pull-y, 140px))) scale(0.32);
+  filter: drop-shadow(0 0 14px #38bdf8) brightness(1.5);
+  transition: transform 0.44s cubic-bezier(0.3, 0.85, 0.4, 1), opacity 0.44s ease-in;
+  pointer-events: none;
+}
+
+.ast-target.ast-impact-repel {
+  opacity: 0;
+  transform: translate(calc(-50% + var(--repel-x, 120px)), calc(-50% + var(--repel-y, -80px))) rotate(-210deg) scale(0.65);
+  transition: transform 0.42s ease-out, opacity 0.42s ease-out;
+  pointer-events: none;
+}
+
+.ast-target.ast-impact-blastaway {
+  opacity: 0;
+  transform: translate(calc(-50% + var(--repel-x, 0px)), -260px) rotate(420deg) scale(1.15);
+  transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.45s ease-out;
+  pointer-events: none;
+}
+
+.ast-target.ast-impact-backfire {
+  opacity: 0;
+  transform: translate(calc(-50% + var(--pull-x, 0px)), calc(-50% + var(--pull-y, 160px))) scale(1.4);
+  filter: drop-shadow(0 0 18px #f43f5e) brightness(1.8);
+  transition: transform 0.34s cubic-bezier(0.6, 0.1, 0.9, 0.3), opacity 0.36s ease-in;
+  pointer-events: none;
+}
+
+.ast-target.ast-impact-vaporize {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(1.65, 0.12);
+  filter: brightness(2.3) drop-shadow(0 0 16px #22d3ee);
+  transition: transform 0.3s ease-out, opacity 0.32s ease-out, filter 0.25s ease;
+  pointer-events: none;
+}
+
+.ast-target.ast-impact-chain {
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(1.65);
+  filter: brightness(2) drop-shadow(0 0 18px #fbbf24);
+  transition: transform 0.28s ease-out, opacity 0.3s ease-out;
+  pointer-events: none;
+}
+
+.ast-wormhole-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: spinSlow 0.65s linear infinite;
+}
+
 .ast-shield-line {
   position: absolute;
   left: 0;

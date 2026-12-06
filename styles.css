@@ -2852,6 +2852,69 @@ button:active {
   }
 }
 
+/* On extra-short PC windows (<= 540px tall), stop shrinking controls and allow scrolling cleanly */
+@media (max-height: 540px) {
+  html.in-mission-lock {
+    overflow-y: auto;
+    height: auto;
+  }
+
+  body.in-mission,
+  body.in-arcade {
+    position: static;
+    height: auto;
+    min-height: 100dvh;
+    overflow-y: auto;
+  }
+
+  body.in-mission .container,
+  body.in-arcade .container,
+  body.in-mission #tab-play,
+  body.in-arcade #tab-play,
+  body.in-mission #mission-play-view,
+  body.in-mission .question-card {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+    flex: none;
+  }
+
+  body.in-mission .numpad {
+    flex: none;
+    max-height: none;
+    grid-template-rows: repeat(4, minmax(42px, auto)) minmax(44px, auto);
+  }
+
+  body.in-mission .numpad:has(#pad-special-row:not(.hidden)) {
+    grid-template-rows: minmax(38px, auto) repeat(4, minmax(42px, auto)) minmax(44px, auto);
+  }
+
+  body.in-mission .pad-btn {
+    min-height: 42px;
+    font-size: 1.15rem;
+    padding: 6px 8px;
+  }
+
+  body.in-mission .pad-submit {
+    min-height: 44px;
+    font-size: 0.98rem;
+  }
+
+  body.in-mission .scanner-pad {
+    flex: none;
+    min-height: 88px;
+  }
+
+  body.in-arcade .asteroid-arcade {
+    height: auto;
+    min-height: 460px;
+  }
+
+  body.in-arcade .ast-sky {
+    min-height: 250px;
+  }
+}
+
 /* Parent Help, Privacy & Save Transfer Modal */
 .help-modal-card {
   width: 100%;

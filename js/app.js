@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.1.5";
+  const APP_VERSION = "v1.1.6";
 
   let root = window.GameStorage.loadRoot();
   let state = root.kids[root.activeKidId];

@@ -500,8 +500,38 @@ body.in-arcade .container {
 
 /* Battle Pass Banner (compact for mobile & desktop) */
 .battlepass-card {
-  background: linear-gradient(135deg, rgba(24, 34, 74, 0.96), rgba(49, 46, 129, 0.92));
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, rgba(22, 27, 74, 0.96), rgba(67, 29, 122, 0.92) 55%, rgba(18, 56, 102, 0.95));
+  border-color: rgba(167, 139, 250, 0.35);
+  box-shadow: 0 10px 26px rgba(76, 29, 149, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.14);
   padding: 10px 12px;
+}
+
+.battlepass-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(2px 2px at 14% 22%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(2px 2px at 42% 16%, rgba(103, 232, 249, 0.65), transparent),
+    radial-gradient(2px 2px at 78% 24%, rgba(244, 114, 182, 0.65), transparent),
+    linear-gradient(110deg, transparent 35%, rgba(192, 132, 252, 0.09) 50%, transparent 65%);
+  background-size: 100% 100%, 100% 100%, 100% 100%, 240% 100%;
+  animation: bpHeaderNebula 7s linear infinite;
+}
+
+.battlepass-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+.battlepass-card #next-unlock-ratio {
+  background: linear-gradient(135deg, #0ea5e9, #9333ea 55%, #ec4899);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 12px rgba(168, 85, 247, 0.45);
 }
 
 .battlepass-top {
@@ -579,10 +609,11 @@ body.in-arcade .container {
 
 .bp-tier {
   position: relative;
+  overflow: hidden;
   width: 112px;
   flex-shrink: 0;
-  background: rgba(15, 23, 42, 0.7);
-  border: 2px solid var(--border);
+  background: linear-gradient(160deg, rgba(24, 33, 76, 0.88), rgba(54, 28, 92, 0.72));
+  border: 2px solid rgba(129, 140, 248, 0.35);
   border-radius: 12px;
   padding: 6px 6px 8px;
   display: flex;
@@ -590,17 +621,86 @@ body.in-arcade .container {
   align-items: center;
   text-align: center;
   gap: 3px;
+  transition: transform 0.18s ease, box-shadow 0.2s ease;
+}
+
+.bp-tier.bp-kind-pet:not(.claimed) {
+  background: linear-gradient(160deg, rgba(39, 28, 92, 0.92), rgba(102, 26, 98, 0.72));
+  border-color: rgba(192, 132, 252, 0.45);
+}
+
+.bp-tier.bp-kind-ship:not(.claimed) {
+  background: linear-gradient(160deg, rgba(16, 46, 86, 0.92), rgba(55, 48, 128, 0.78));
+  border-color: rgba(56, 189, 248, 0.45);
 }
 
 .bp-tier.claimed {
   border-color: rgba(52, 211, 153, 0.65);
-  background: rgba(16, 185, 129, 0.12);
+  background: linear-gradient(160deg, rgba(16, 185, 129, 0.16), rgba(6, 95, 70, 0.2));
 }
 
 .bp-tier.next-up {
-  border-color: var(--gold);
-  background: rgba(251, 191, 36, 0.12);
-  box-shadow: 0 0 12px rgba(251, 191, 36, 0.2);
+  border-color: #fbbf24;
+  background: linear-gradient(155deg, rgba(56, 26, 98, 0.95), rgba(30, 58, 122, 0.94) 55%, rgba(120, 32, 108, 0.86));
+  animation: bpNextAura 2.8s ease-in-out infinite;
+}
+
+.bp-tier.next-up::after {
+  content: "";
+  position: absolute;
+  top: -30%;
+  left: -85%;
+  width: 65%;
+  height: 160%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.26),
+    rgba(103, 232, 249, 0.22),
+    transparent
+  );
+  transform: skewX(-22deg);
+  pointer-events: none;
+  animation: bpHolosheen 3.2s ease-in-out infinite;
+}
+
+.bp-sparkle {
+  position: absolute;
+  pointer-events: none;
+  font-size: 0.65rem;
+  line-height: 1;
+  color: #fde047;
+  text-shadow: 0 0 6px rgba(253, 224, 71, 0.85);
+  animation: bpSparkleTwinkle 2.1s ease-in-out infinite;
+  z-index: 2;
+}
+
+.bp-sparkle.sp-1 {
+  top: 20px;
+  left: 7px;
+  color: #67e8f9;
+  text-shadow: 0 0 6px rgba(103, 232, 249, 0.9);
+}
+
+.bp-sparkle.sp-2 {
+  top: 24px;
+  right: 7px;
+  color: #f472b6;
+  text-shadow: 0 0 6px rgba(244, 114, 182, 0.9);
+  animation-delay: 0.75s;
+}
+
+.bp-sparkle.sp-3 {
+  top: 46px;
+  right: 11px;
+  font-size: 0.72rem;
+  color: #fef08a;
+  animation-delay: 1.35s;
+}
+
+.bp-tier.next-up .bp-sparkle {
+  font-size: 0.78rem;
+  animation-duration: 1.5s;
 }
 
 .bp-tier-header {
@@ -648,30 +748,52 @@ body.in-arcade .container {
 
 .bp-bar-wrap {
   width: 100%;
-  height: 6px;
-  background: rgba(255, 255, 255, 0.1);
+  height: 7px;
+  background: rgba(15, 23, 42, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.22);
   border-radius: 999px;
   overflow: hidden;
   margin-top: auto;
 }
 
 .bp-bar-fill {
+  position: relative;
   height: 100%;
-  background: linear-gradient(90deg, #38bdf8, #fbbf24);
+  background: linear-gradient(90deg, #22d3ee, #818cf8, #c084fc, #f472b6, #fbbf24, #22d3ee);
+  background-size: 240% 100%;
   border-radius: 999px;
+  animation: bpGalaxyFlow 3.4s linear infinite;
+}
+
+.bp-bar-fill.has-progress {
+  box-shadow: 0 0 10px rgba(192, 132, 252, 0.75);
+}
+
+.bp-bar-fill.has-progress::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 7px;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 0 8px #fef08a, 0 0 12px #38bdf8;
 }
 
 .bp-tier.claimed .bp-bar-fill {
-  background: var(--green);
+  background: linear-gradient(90deg, #10b981, #34d399, #6ee7b7);
+  background-size: 100% 100%;
+  animation: none;
 }
 
 .bp-status-pill {
   font-size: 0.66rem;
   font-weight: 800;
-  padding: 2px 6px;
+  padding: 2px 7px;
   border-radius: 999px;
-  background: rgba(148, 163, 184, 0.15);
-  color: #cbd5e1;
+  background: rgba(148, 163, 184, 0.16);
+  color: #e2e8f0;
 }
 
 .bp-tier.claimed .bp-status-pill {
@@ -680,8 +802,41 @@ body.in-arcade .container {
 }
 
 .bp-tier.next-up .bp-status-pill {
-  background: rgba(251, 191, 36, 0.22);
-  color: #fde68a;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.35), rgba(244, 114, 182, 0.35));
+  border: 1px solid rgba(253, 224, 71, 0.5);
+  color: #fef08a;
+}
+
+@keyframes bpHeaderNebula {
+  0% { background-position: 0 0, 0 0, 0 0, 200% 0; }
+  100% { background-position: 0 0, 0 0, 0 0, -40% 0; }
+}
+
+@keyframes bpNextAura {
+  0%, 100% {
+    border-color: #fbbf24;
+    box-shadow: 0 0 12px rgba(251, 191, 36, 0.35), 0 0 22px rgba(168, 85, 247, 0.22);
+  }
+  50% {
+    border-color: #f472b6;
+    box-shadow: 0 0 16px rgba(244, 114, 182, 0.5), 0 0 26px rgba(56, 189, 248, 0.35);
+  }
+}
+
+@keyframes bpHolosheen {
+  0%, 35% { left: -90%; opacity: 0; }
+  50% { opacity: 1; }
+  85%, 100% { left: 145%; opacity: 0; }
+}
+
+@keyframes bpSparkleTwinkle {
+  0%, 100% { transform: scale(0.7) rotate(0deg); opacity: 0.45; }
+  50% { transform: scale(1.25) rotate(22deg); opacity: 1; }
+}
+
+@keyframes bpGalaxyFlow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 240% 50%; }
 }
 
 /* Minimal Operation & Length Toolbar */
@@ -1734,6 +1889,32 @@ button:active {
   animation: eggIdleWiggle 2.8s ease-in-out infinite;
 }
 
+.egg-svg .egg-aura-glow {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: eggAuraPulse 2.4s ease-in-out infinite;
+}
+
+.egg-svg .egg-sparkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: eggSparkleTwinkle 1.8s ease-in-out infinite;
+}
+
+.egg-svg .egg-sparkle.s2 { animation-delay: 0.45s; }
+.egg-svg .egg-sparkle.s3 { animation-delay: 0.95s; }
+.egg-svg .egg-sparkle.s4 { animation-delay: 1.35s; }
+
+@keyframes eggAuraPulse {
+  0%, 100% { transform: scale(0.92); opacity: 0.72; }
+  50% { transform: scale(1.08); opacity: 1; }
+}
+
+@keyframes eggSparkleTwinkle {
+  0%, 100% { transform: scale(0.55) rotate(0deg); opacity: 0.35; }
+  50% { transform: scale(1.25) rotate(28deg); opacity: 1; }
+}
+
 @keyframes petDance {
   0%, 100% { transform: translateY(0px) rotate(0deg); }
   25% { transform: translateY(-3px) rotate(-3deg); }
@@ -2064,7 +2245,9 @@ button:active {
 }
 
 .track-node.locked {
-  opacity: 0.72;
+  opacity: 0.94;
+  border-color: rgba(167, 139, 250, 0.42);
+  background: linear-gradient(160deg, rgba(28, 35, 82, 0.88), rgba(62, 28, 102, 0.74));
 }
 
 .track-node svg {
@@ -2678,4 +2861,17 @@ button:active {
 
 .egg-hatch-backdrop.hatch-ready {
   cursor: pointer;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .battlepass-card::before,
+  .bp-tier.next-up,
+  .bp-tier.next-up::after,
+  .bp-sparkle,
+  .bp-bar-fill,
+  .egg-svg,
+  .egg-svg .egg-aura-glow,
+  .egg-svg .egg-sparkle {
+    animation: none;
+  }
 }

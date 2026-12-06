@@ -346,40 +346,66 @@ window.SVGRenderer = (function () {
     return `<circle class="aura-pulse" cx="60" cy="62" r="45" fill="${aura.color}" opacity="0.22"/>`;
   }
 
+  let eggGradientUid = 0;
+
   function renderEgg(petId, cracked) {
     const palettes = {
-      "astro-pup":         { shell: "#fbbf24", spots: "#fef08a", glow: "#f59e0b" },
-      "cosmo-cat":         { shell: "#a855f7", spots: "#e9d5ff", glow: "#c084fc" },
-      "byte-bunny":        { shell: "#f472b6", spots: "#fce7f3", glow: "#fb7185" },
-      "star-fox":          { shell: "#f97316", spots: "#fed7aa", glow: "#fb923c" },
-      "luna-panda":        { shell: "#64748b", spots: "#f8fafc", glow: "#94a3b8" },
-      "nebula-dino":       { shell: "#22c55e", spots: "#bbf7d0", glow: "#4ade80" },
-      "turbo-turtle":      { shell: "#14b8a6", spots: "#99f6e4", glow: "#2dd4bf" },
-      "plasma-penguin":    { shell: "#0ea5e9", spots: "#e0f2fe", glow: "#38bdf8" },
-      "comet-frog":        { shell: "#84cc16", spots: "#ecfccb", glow: "#a3e635" },
-      "robo-owl":          { shell: "#38bdf8", spots: "#e0f2fe", glow: "#22d3ee" },
-      "glitch-dragon":     { shell: "#dc2626", spots: "#fde047", glow: "#ef4444" },
-      "galaxy-axolotl":    { shell: "#ec4899", spots: "#fbcfe8", glow: "#f472b6" },
-      "quantum-koala":     { shell: "#8b5cf6", spots: "#ddd6fe", glow: "#a78bfa" },
-      "solar-lion":        { shell: "#eab308", spots: "#fef9c3", glow: "#facc15" },
-      "starlight-unicorn": { shell: "#c084fc", spots: "#67e8f9", glow: "#f472b6" }
+      "astro-pup":         { top: "#fde047", shell: "#f59e0b", deep: "#b45309", spots: "#fef9c3", glow: "#fbbf24", sparkle: "#fffbeb" },
+      "cosmo-cat":         { top: "#e879f9", shell: "#9333ea", deep: "#3b0764", spots: "#f5d0fe", glow: "#c084fc", sparkle: "#67e8f9" },
+      "byte-bunny":        { top: "#f9a8d4", shell: "#ec4899", deep: "#831843", spots: "#fce7f3", glow: "#fb7185", sparkle: "#fde047" },
+      "star-fox":          { top: "#fdba74", shell: "#f97316", deep: "#9a3412", spots: "#ffedd5", glow: "#fb923c", sparkle: "#fef08a" },
+      "luna-panda":        { top: "#cbd5e1", shell: "#6366f1", deep: "#1e1b4b", spots: "#f8fafc", glow: "#818cf8", sparkle: "#bae6fd" },
+      "nebula-dino":       { top: "#6ee7b7", shell: "#10b981", deep: "#064e3b", spots: "#a7f3d0", glow: "#34d399", sparkle: "#67e8f9" },
+      "turbo-turtle":      { top: "#5eead4", shell: "#0d9488", deep: "#134e4a", spots: "#ccfbf1", glow: "#2dd4bf", sparkle: "#fde047" },
+      "plasma-penguin":    { top: "#7dd3fc", shell: "#0284c7", deep: "#1e1b4b", spots: "#e0f2fe", glow: "#38bdf8", sparkle: "#f472b6" },
+      "comet-frog":        { top: "#bef264", shell: "#65a30d", deep: "#14532d", spots: "#ecfccb", glow: "#a3e635", sparkle: "#67e8f9" },
+      "robo-owl":          { top: "#67e8f9", shell: "#2563eb", deep: "#1e1b4b", spots: "#cffafe", glow: "#22d3ee", sparkle: "#fde047" },
+      "glitch-dragon":     { top: "#fb7185", shell: "#dc2626", deep: "#4c0519", spots: "#fde047", glow: "#f43f5e", sparkle: "#67e8f9" },
+      "galaxy-axolotl":    { top: "#f472b6", shell: "#8b5cf6", deep: "#1e1b4b", spots: "#fbcfe8", glow: "#e879f9", sparkle: "#67e8f9" },
+      "quantum-koala":     { top: "#c4b5fd", shell: "#6d28d9", deep: "#1e1b4b", spots: "#ede9fe", glow: "#a78bfa", sparkle: "#f472b6" },
+      "solar-lion":        { top: "#fef08a", shell: "#eab308", deep: "#9a3412", spots: "#fef9c3", glow: "#facc15", sparkle: "#ffffff" },
+      "starlight-unicorn": { top: "#67e8f9", shell: "#c084fc", deep: "#be185d", spots: "#fdf4ff", glow: "#f472b6", sparkle: "#fef08a" }
     };
     const pal = palettes[petId] || palettes["cosmo-cat"];
+    const uid = ++eggGradientUid;
+    const gradId = `eggShellGrad_${uid}`;
+    const auraId = `eggAuraGrad_${uid}`;
+
     const cracks = cracked
       ? `<path d="M 54 34 L 62 46 L 53 56 L 64 68 L 57 78" fill="none" stroke="#fef08a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
          <path d="M 62 46 L 74 52" fill="none" stroke="#fef08a" stroke-width="2.5" stroke-linecap="round"/>`
-      : `<text x="60" y="64" text-anchor="middle" font-size="22" font-weight="900" fill="#ffffff" opacity="0.9">?</text>`;
+      : `<text x="60" y="65" text-anchor="middle" font-size="22" font-weight="900" fill="#ffffff" opacity="0.95">?</text>`;
 
     return `
       <svg viewBox="0 0 120 112" class="egg-svg" aria-hidden="true">
-        <ellipse cx="60" cy="96" rx="28" ry="6" fill="${pal.glow}" opacity="0.28"/>
+        <defs>
+          <linearGradient id="${gradId}" x1="15%" y1="10%" x2="88%" y2="95%">
+            <stop offset="0%" stop-color="${pal.top}"/>
+            <stop offset="52%" stop-color="${pal.shell}"/>
+            <stop offset="100%" stop-color="${pal.deep}"/>
+          </linearGradient>
+          <radialGradient id="${auraId}" cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stop-color="${pal.glow}" stop-opacity="0.58"/>
+            <stop offset="100%" stop-color="${pal.glow}" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+        <circle class="egg-aura-glow" cx="60" cy="58" r="46" fill="url(#${auraId})"/>
+        <ellipse cx="60" cy="96" rx="28" ry="6" fill="${pal.glow}" opacity="0.34"/>
         <path d="M 60 16 C 84 16, 94 52, 90 74 C 86 92, 74 96, 60 96 C 46 96, 34 92, 30 74 C 26 52, 36 16, 60 16 Z"
-          fill="${pal.shell}" stroke="#ffffff" stroke-width="2.5"/>
-        <circle cx="44" cy="44" r="6" fill="${pal.spots}" opacity="0.55"/>
-        <circle cx="74" cy="38" r="4.5" fill="${pal.spots}" opacity="0.55"/>
-        <circle cx="76" cy="74" r="7" fill="${pal.spots}" opacity="0.5"/>
-        <ellipse cx="47" cy="34" rx="4" ry="8" transform="rotate(-20 47 34)" fill="#ffffff" opacity="0.3"/>
+          fill="url(#${gradId})" stroke="#ffffff" stroke-width="2.5"/>
+        <circle cx="44" cy="44" r="6" fill="${pal.spots}" opacity="0.62"/>
+        <circle cx="74" cy="38" r="4.5" fill="${pal.spots}" opacity="0.62"/>
+        <circle cx="76" cy="74" r="7" fill="${pal.spots}" opacity="0.55"/>
+        <ellipse cx="47" cy="33" rx="4" ry="8.5" transform="rotate(-20 47 33)" fill="#ffffff" opacity="0.4"/>
         ${cracks}
+        <g class="egg-sparkles-layer">
+          <path class="egg-sparkle s1" d="M 24 24 L 25.8 28.2 L 30 30 L 25.8 31.8 L 24 36 L 22.2 31.8 L 18 30 L 22.2 28.2 Z" fill="${pal.sparkle}"/>
+          <path class="egg-sparkle s2" d="M 96 22 L 97.6 25.9 L 101.5 27.5 L 97.6 29.1 L 96 33 L 94.4 29.1 L 90.5 27.5 L 94.4 25.9 Z" fill="#fef08a"/>
+          <path class="egg-sparkle s3" d="M 98 71 L 99.4 74.6 L 103 76 L 99.4 77.4 L 98 81 L 96.6 77.4 L 93 76 L 96.6 74.6 Z" fill="${pal.sparkle}"/>
+          <path class="egg-sparkle s4" d="M 21 68 L 22.3 71.2 L 25.5 72.5 L 22.3 73.8 L 21 77 L 19.7 73.8 L 16.5 72.5 L 19.7 71.2 Z" fill="#67e8f9"/>
+          <circle class="egg-sparkle s2" cx="35" cy="18" r="2" fill="#ffffff"/>
+          <circle class="egg-sparkle s3" cx="85" cy="16" r="1.8" fill="#f472b6"/>
+        </g>
       </svg>
     `;
   }

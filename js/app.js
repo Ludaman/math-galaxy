@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.1.3";
+  const APP_VERSION = "v1.1.4";
 
   let root = window.GameStorage.loadRoot();
   let state = root.kids[root.activeKidId];
@@ -311,8 +311,16 @@
       }
 
       const card = document.createElement("div");
-      card.className = `bp-tier ${isClaimed ? "claimed" : ""} ${isNextUp ? "next-up" : ""}`;
+      card.className = `bp-tier bp-kind-${tier.kind} ${isClaimed ? "claimed" : ""} ${isNextUp ? "next-up" : ""}`;
+      const sparkleLayer = !isClaimed
+        ? `<span class="bp-sparkle sp-1" aria-hidden="true">✦</span>
+           <span class="bp-sparkle sp-2" aria-hidden="true">✦</span>${
+             isNextUp ? '<span class="bp-sparkle sp-3" aria-hidden="true">✦</span>' : ""
+           }`
+        : "";
+      const hasPartialFill = !isClaimed && pct > 0 && pct < 100;
       card.innerHTML = `
+        ${sparkleLayer}
         <div class="bp-tier-header">
           <span>TIER ${tier.tier}</span>
           <span>${tier.unlockAt} ⭐</span>
@@ -320,9 +328,9 @@
         <div class="bp-preview">${previewHtml}</div>
         <div class="bp-name">${displayTitle}</div>
         <div class="bp-sub">${displaySubtitle}</div>
-        <div class="bp-status-pill">${isClaimed ? (tier.kind === "pet" ? "Hatched ✓" : "Unlocked ✓") : isNextUp ? "NEXT UP" : `${tier.unlockAt - state.totalCorrect} to go`}</div>
+        <div class="bp-status-pill">${isClaimed ? (tier.kind === "pet" ? "Hatched ✓" : "Unlocked ✓") : isNextUp ? "✨ NEXT UP" : `${tier.unlockAt - state.totalCorrect} to go`}</div>
         <div class="bp-bar-wrap">
-          <div class="bp-bar-fill" style="width:${pct}%"></div>
+          <div class="bp-bar-fill ${hasPartialFill ? "has-progress" : ""}" style="width:${pct}%"></div>
         </div>
       `;
 

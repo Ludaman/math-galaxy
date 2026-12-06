@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.2.7";
+  const APP_VERSION = "v1.3.0";
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
 
@@ -68,6 +68,10 @@
   let selectedTableOp = "addition";
   let selectedTableSubId = window.MATH_LESSONS.addition.subLessons[0].id;
   let activeCustomTab = "ship";
+  let activeShipCategory = "shipId";
+  let activePetCategory = "petId";
+  let activeShopCategory = "all";
+  let hangarPreview = null;
 
   // Active mission state
   let mission = null;
@@ -330,6 +334,7 @@
 
     if (tabName === "play") renderPlayHome();
     if (tabName === "hangar") renderHangar();
+    else hangarPreview = null;
     if (tabName === "tables") renderLessonTables();
     if (tabName === "leaderboard") renderLeaderboard();
   }
@@ -792,12 +797,173 @@
     el.textContent = `🛡️ ${hearts}`;
   }
 
+  function renderWeaponAttackMarkup(weaponId, startX, startY, endX, endY, color) {
+    const dx = endX - startX;
+    const dy = endY - startY;
+    const dist = Math.max(12, Math.hypot(dx, dy));
+    const ux = dx / dist;
+    const uy = dy / dist;
+    const nx = -uy;
+    const ny = ux;
+    const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+    const c = color || "#38bdf8";
+
+    if (weaponId === "weapon-laser") {
+      const off = 10;
+      const x1a = (startX + nx * off).toFixed(1);
+      const y1a = (startY + ny * off).toFixed(1);
+      const x2a = (endX + nx * 4).toFixed(1);
+      const y2a = (endY + ny * 4).toFixed(1);
+      const x1b = (startX - nx * off).toFixed(1);
+      const y1b = (startY - ny * off).toFixed(1);
+      const x2b = (endX - nx * 4).toFixed(1);
+      const y2b = (endY - ny * 4).toFixed(1);
+      return {
+        impactEmoji: "⚡",
+        durationMs: 390,
+        svgContent: `
+          <g class="ast-fx-beam">
+            <line x1="${x1a}" y1="${y1a}" x2="${x2a}" y2="${y2a}" stroke="${c}" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+            <line x1="${x1a}" y1="${y1a}" x2="${x2a}" y2="${y2a}" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+            <line x1="${x1b}" y1="${y1b}" x2="${x2b}" y2="${y2b}" stroke="${c}" stroke-width="6" stroke-linecap="round" opacity="0.9"/>
+            <line x1="${x1b}" y1="${y1b}" x2="${x2b}" y2="${y2b}" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round"/>
+          </g>
+        `
+      };
+    }
+
+    if (weaponId === "weapon-starburst") {
+      const sOff = 14;
+      const midX = (startX + dx * 0.5).toFixed(1);
+      const midY = (startY + dy * 0.5).toFixed(1);
+      const qX = (startX + dx * 0.25).toFixed(1);
+      const qY = (startY + dy * 0.25).toFixed(1);
+      return {
+        impactEmoji: "🌟",
+        durationMs: 410,
+        svgContent: `
+          <g class="ast-fx-beam">
+            <line x1="${(startX + nx * sOff).toFixed(1)}" y1="${(startY + ny * sOff).toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#f472b6" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>
+            <line x1="${(startX - nx * sOff).toFixed(1)}" y1="${(startY - ny * sOff).toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#38bdf8" stroke-width="3.5" stroke-linecap="round" opacity="0.85"/>
+            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#fef08a" stroke-width="5.5" stroke-linecap="round"/>
+            <polygon points="${qX},${Number(qY) - 7} ${Number(qX) + 5},${qY} ${qX},${Number(qY) + 7} ${Number(qX) - 5},${qY}" fill="#ffffff"/>
+            <polygon points="${midX},${Number(midY) - 9} ${Number(midX) + 6},${midY} ${midX},${Number(midY) + 9} ${Number(midX) - 6},${midY}" fill="#fde047"/>
+          </g>
+        `
+      };
+    }
+
+    if (weaponId === "weapon-plasma") {
+      return {
+        impactEmoji: "🟣",
+        durationMs: 420,
+        svgContent: `
+          <g class="ast-fx-beam">
+            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#c084fc" stroke-width="10" stroke-linecap="round" opacity="0.32"/>
+            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#e879f9" stroke-width="3" stroke-dasharray="10 8" stroke-linecap="round"/>
+          </g>
+          <g class="ast-fx-projectile" style="--tx:${dx.toFixed(1)}px; --ty:${dy.toFixed(1)}px;">
+            <circle cx="${startX.toFixed(1)}" cy="${startY.toFixed(1)}" r="12" fill="#a855f7" opacity="0.55"/>
+            <circle cx="${startX.toFixed(1)}" cy="${startY.toFixed(1)}" r="7.5" fill="#f0abfc" stroke="#ffffff" stroke-width="2"/>
+          </g>
+        `
+      };
+    }
+
+    if (weaponId === "weapon-missiles") {
+      const mOff = 13;
+      const rockets = [1, -1]
+        .map((sign) => {
+          const sx = startX + nx * mOff * sign;
+          const sy = startY + ny * mOff * sign;
+          const tx = endX - sx;
+          const ty = endY - sy;
+          return `
+            <line x1="${sx.toFixed(1)}" y1="${sy.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#fb923c" stroke-width="2.5" stroke-dasharray="6 7" opacity="0.55" class="ast-fx-beam"/>
+            <g class="ast-fx-projectile" style="--tx:${tx.toFixed(1)}px; --ty:${ty.toFixed(1)}px;">
+              <g transform="translate(${sx.toFixed(1)}, ${sy.toFixed(1)}) rotate(${angleDeg.toFixed(1)})">
+                <polygon points="-14,-4 -22,0 -14,4" fill="#fde047"/>
+                <rect x="-14" y="-3.5" width="16" height="7" rx="2.5" fill="#f8fafc" stroke="#f43f5e" stroke-width="1.4"/>
+                <polygon points="2,-3.5 11,0 2,3.5" fill="#f43f5e"/>
+              </g>
+            </g>
+          `;
+        })
+        .join("");
+      return {
+        impactEmoji: "💥",
+        durationMs: 420,
+        svgContent: rockets
+      };
+    }
+
+    if (weaponId === "weapon-ion") {
+      const steps = 6;
+      const pts = [`${startX.toFixed(1)},${startY.toFixed(1)}`];
+      const forkPts = [];
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const jitter = ((i % 2 === 0 ? 1 : -1) * (10 + (i % 3) * 4));
+        const px = startX + dx * t + nx * jitter;
+        const py = startY + dy * t + ny * jitter;
+        pts.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+        if (i === 3) {
+          forkPts.push(
+            `${px.toFixed(1)},${py.toFixed(1)} ${(px + nx * 22 + ux * 16).toFixed(1)},${(py + ny * 22 + uy * 16).toFixed(1)}`
+          );
+        }
+      }
+      pts.push(`${endX.toFixed(1)},${endY.toFixed(1)}`);
+      return {
+        impactEmoji: "⚡",
+        durationMs: 400,
+        svgContent: `
+          <g class="ast-fx-lightning">
+            <polyline points="${pts.join(" ")}" fill="none" stroke="#fde047" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"/>
+            <polyline points="${pts.join(" ")}" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            ${forkPts.map((fp) => `<polyline points="${fp}" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round"/>`).join("")}
+          </g>
+        `
+      };
+    }
+
+    if (weaponId === "weapon-nova") {
+      const spread = 16;
+      return {
+        impactEmoji: "✨",
+        durationMs: 430,
+        svgContent: `
+          <g class="ast-fx-beam">
+            <line x1="${(startX + nx * spread).toFixed(1)}" y1="${(startY + ny * spread).toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#34d399" stroke-width="5" stroke-linecap="round"/>
+            <line x1="${(startX - nx * spread).toFixed(1)}" y1="${(startY - ny * spread).toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#f472b6" stroke-width="5" stroke-linecap="round"/>
+            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#38bdf8" stroke-width="8" stroke-linecap="round" opacity="0.85"/>
+            <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="#fef08a" stroke-width="3" stroke-linecap="round"/>
+          </g>
+        `
+      };
+    }
+
+    // weapon-none / default Scout Bumper kinetic pulse
+    return {
+      impactEmoji: "💫",
+      durationMs: 360,
+      svgContent: `
+        <g class="ast-fx-beam">
+          <line x1="${startX.toFixed(1)}" y1="${startY.toFixed(1)}" x2="${endX.toFixed(1)}" y2="${endY.toFixed(1)}" stroke="${c}" stroke-width="3" stroke-dasharray="12 10" stroke-linecap="round" opacity="0.65"/>
+        </g>
+        <g class="ast-fx-projectile" style="--tx:${dx.toFixed(1)}px; --ty:${dy.toFixed(1)}px;">
+          <circle cx="${startX.toFixed(1)}" cy="${startY.toFixed(1)}" r="5.5" fill="#e2e8f0" stroke="#ffffff" stroke-width="1.5"/>
+        </g>
+      `
+    };
+  }
+
   function fireShipLaserAt(targetEl) {
     const sky = $("ast-sky");
-    const beam = $("ast-laser-beam");
+    const fxSvg = $("ast-weapon-svg");
     const boom = $("ast-explosion");
     const dock = $("ast-ship-dock");
-    if (!sky || !beam || !boom || !dock || !targetEl) return;
+    if (!sky || !fxSvg || !boom || !dock || !targetEl) return;
 
     const weapon =
       window.GAME_REWARDS.shipWeapons.find((w) => w.id === state.equipped.shipWeaponId) ||
@@ -814,7 +980,6 @@
 
     const dx = endX - startX;
     const dy = endY - startY;
-    const dist = Math.hypot(dx, dy);
     const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
     const tiltDeg = Math.max(-35, Math.min(35, angleDeg + 90));
 
@@ -823,25 +988,24 @@
     void dock.offsetWidth;
     dock.classList.add("ship-firing");
 
-    beam.style.left = `${startX}px`;
-    beam.style.top = `${startY}px`;
-    beam.style.width = `${dist}px`;
-    beam.style.transform = `translateY(-50%) rotate(${angleDeg}deg)`;
-    beam.style.background = `linear-gradient(90deg, ${weapon.color}, #fde047, #ffffff)`;
-    beam.classList.remove("hidden");
-    void beam.offsetWidth;
+    const fx = renderWeaponAttackMarkup(weapon.id, startX, startY, endX, endY, weapon.color);
+    fxSvg.setAttribute("viewBox", `0 0 ${Math.max(1, Math.round(skyRect.width))} ${Math.max(1, Math.round(skyRect.height))}`);
+    fxSvg.innerHTML = fx.svgContent;
+    fxSvg.classList.remove("hidden");
 
     targetEl.classList.add("decoy-pop");
+    boom.textContent = fx.impactEmoji;
     boom.style.left = `${endX}px`;
     boom.style.top = `${endY}px`;
     boom.classList.remove("hidden");
     void boom.offsetWidth;
 
     setTimeout(() => {
-      beam.classList.add("hidden");
+      fxSvg.classList.add("hidden");
+      fxSvg.innerHTML = "";
       boom.classList.add("hidden");
       dock.style.transform = "translateX(-50%) rotate(0deg)";
-    }, 380);
+    }, fx.durationMs);
   }
 
   function handleAsteroidTap(chosenVal, btnEl) {
@@ -2163,16 +2327,70 @@
   }
 
   // ---------- Hangar & Customization ----------
+  function getShowcaseEquipped() {
+    if (!hangarPreview || !hangarPreview.key || !hangarPreview.item) {
+      return { ...state.equipped };
+    }
+    return { ...state.equipped, [hangarPreview.key]: hangarPreview.item.id };
+  }
+
+  function triggerHangarWeaponPreview() {
+    const fxSvg = $("hangar-weapon-fx");
+    if (!fxSvg) return;
+    const showcased = getShowcaseEquipped();
+    const weapon =
+      window.GAME_REWARDS.shipWeapons.find((w) => w.id === showcased.shipWeaponId) ||
+      window.GAME_REWARDS.shipWeapons[0];
+    const fx = renderWeaponAttackMarkup(weapon.id, 186, 60, 256, 60, weapon.color);
+    fxSvg.setAttribute("viewBox", "0 0 260 120");
+    fxSvg.innerHTML = fx.svgContent;
+    fxSvg.classList.remove("hidden");
+    setTimeout(() => {
+      fxSvg.classList.add("hidden");
+      fxSvg.innerHTML = "";
+    }, fx.durationMs);
+  }
+
+  function attemptPurchaseAndEquip(item, equipKey) {
+    if (!item || !item.cost) return false;
+    if (state.coins >= item.cost) {
+      state.coins -= item.cost;
+      if (!state.unlockedItems.includes(item.id)) {
+        state.unlockedItems.push(item.id);
+      }
+      if (equipKey) {
+        state.equipped[equipKey] = item.id;
+      }
+      hangarPreview = null;
+      window.SoundFX.unlock();
+      saveState();
+      renderTopBar();
+      renderPlayHome();
+      renderHangar();
+      return true;
+    }
+    window.SoundFX.wrong();
+    hangarPreview = { key: equipKey, item, shortCoinsMsg: `Need ${item.cost - state.coins} more 🪙 for ${item.name}!` };
+    renderHangar();
+    return false;
+  }
+
   function renderHangar() {
     const rewards = window.GAME_REWARDS;
     const allShips = [...rewards.ships, ...(rewards.shopShips || [])];
     const allPets = [...rewards.pets, ...(rewards.shopPets || [])];
-    const shipObj = allShips.find((s) => s.id === state.equipped.shipId) || rewards.ships[0];
-    const petObj = allPets.find((p) => p.id === state.equipped.petId) || rewards.pets[0];
+    const showcaseEquipped = getShowcaseEquipped();
+    const shipObj = allShips.find((s) => s.id === showcaseEquipped.shipId) || rewards.ships[0];
+    const petObj = allPets.find((p) => p.id === showcaseEquipped.petId) || rewards.pets[0];
+    const paintObj = rewards.shipPaints.find((p) => p.id === showcaseEquipped.shipPaintId) || rewards.shipPaints[0];
+    const weaponObj = rewards.shipWeapons.find((w) => w.id === showcaseEquipped.shipWeaponId) || rewards.shipWeapons[0];
 
-    $("hangar-ship-preview").innerHTML = window.SVGRenderer.renderShip(state.equipped);
-    $("hangar-pet-preview").innerHTML = window.SVGRenderer.renderPet(state.equipped);
+    $("hangar-ship-preview").innerHTML = window.SVGRenderer.renderShip(showcaseEquipped);
+    $("hangar-pet-preview").innerHTML = window.SVGRenderer.renderPet(showcaseEquipped);
     $("hangar-ship-name").textContent = shipObj.name;
+    if ($("hangar-ship-loadout")) {
+      $("hangar-ship-loadout").textContent = `${paintObj.name} • ${weaponObj.name}`;
+    }
     $("hangar-pet-name").textContent = petObj.name;
     $("hangar-total-solved").textContent = state.totalCorrect;
 
@@ -2180,6 +2398,49 @@
     const moodWord = moodVal >= 95 ? "Overjoyed!" : moodVal >= 75 ? "Super Happy!" : moodVal >= 45 ? "Happy" : "Hungry";
     if ($("hangar-pet-mood")) {
       $("hangar-pet-mood").textContent = `💖 Mood: ${moodVal}% (${moodWord})`;
+    }
+
+    // Preview banner + weapon test button inside sticky dock
+    const previewBanner = $("hangar-preview-banner");
+    const previewLabel = $("hangar-preview-label");
+    const previewBuyBtn = $("hangar-preview-buy-btn");
+    const previewResetBtn = $("hangar-preview-reset-btn");
+    const testWeaponBtn = $("hangar-test-weapon-btn");
+    const showTestWeapon =
+      (activeCustomTab === "ship" && activeShipCategory === "shipWeaponId") ||
+      (hangarPreview && hangarPreview.key === "shipWeaponId");
+
+    if (testWeaponBtn) {
+      testWeaponBtn.classList.toggle("hidden", !showTestWeapon);
+    }
+
+    if (previewBanner && previewLabel && previewBuyBtn && previewResetBtn) {
+      if (hangarPreview && hangarPreview.item) {
+        const pv = hangarPreview.item;
+        previewBanner.classList.remove("hidden");
+        previewLabel.textContent = hangarPreview.shortCoinsMsg
+          ? hangarPreview.shortCoinsMsg
+          : pv.bpExclusive
+          ? `👁️ Previewing ${pv.name} — Battle Pass Tier ${pv.battlePassTier}`
+          : pv.unlockAt
+          ? `👁️ Previewing ${pv.name} — Unlocks at ${pv.unlockAt} ⭐`
+          : `👁️ Previewing ${pv.name}`;
+        if (pv.cost > 0 && !state.unlockedItems.includes(pv.id)) {
+          previewBuyBtn.classList.remove("hidden");
+          previewBuyBtn.textContent =
+            state.coins >= pv.cost ? `Buy ${pv.cost} 🪙` : `Need ${pv.cost - state.coins} 🪙`;
+        } else {
+          previewBuyBtn.classList.add("hidden");
+        }
+        previewResetBtn.classList.remove("hidden");
+      } else if (showTestWeapon) {
+        previewBanner.classList.remove("hidden");
+        previewLabel.textContent = `⚡ Active Weapon: ${weaponObj.name}`;
+        previewBuyBtn.classList.add("hidden");
+        previewResetBtn.classList.add("hidden");
+      } else {
+        previewBanner.classList.add("hidden");
+      }
     }
 
     // Pilot Rank & Badges
@@ -2220,7 +2481,7 @@
         .join("");
     }
 
-    // Unlock Track
+    // Unlock Track (inside Ranks tab)
     const trackGrid = $("unlock-track-grid");
     trackGrid.innerHTML = "";
     getAllUnlockMilestones().forEach((item) => {
@@ -2268,6 +2529,7 @@
           window.SoundFX.click();
           if (item.kind === "ship") state.equipped.shipId = item.id;
           else state.equipped.petId = item.id;
+          hangarPreview = null;
           saveState();
           renderHangar();
         });
@@ -2275,11 +2537,23 @@
       trackGrid.appendChild(node);
     });
 
-    // Customization Options
+    const isRanks = activeCustomTab === "ranks";
+    const ranksPanel = $("hangar-ranks-panel");
     const content = $("hangar-custom-content");
+    const catPillsEl = $("hangar-category-pills");
+    if (ranksPanel) ranksPanel.classList.toggle("hidden", !isRanks);
+    if (content) content.classList.toggle("hidden", isRanks);
+
+    if (isRanks) {
+      if (catPillsEl) catPillsEl.classList.add("hidden");
+      return;
+    }
+
     content.innerHTML = "";
 
+    // Care tab: Treats & Toys
     if (activeCustomTab === "treats") {
+      if (catPillsEl) catPillsEl.classList.add("hidden");
       const triggerHangarPetJoy = (reactionText, moodGain) => {
         state.petHappiness = Math.min(100, (state.petHappiness ?? 65) + moodGain);
         state.petTreatsGiven = (state.petTreatsGiven || 0) + 1;
@@ -2360,8 +2634,7 @@
       return;
     }
 
-    const renderExclusiveShopSection = (sectionTitle, equipKey, shopList, renderSvgFn) => {
-      if (!Array.isArray(shopList) || shopList.length === 0) return;
+    const renderGroupGrid = (sectionTitle, grp) => {
       const h = document.createElement("h4");
       h.className = "custom-group-title";
       h.textContent = sectionTitle;
@@ -2370,143 +2643,302 @@
       const grid = document.createElement("div");
       grid.className = "custom-options-grid";
 
-      shopList.forEach((shopItem) => {
-        const isOwned = state.unlockedItems.includes(shopItem.id);
-        const isEquipped = state.equipped[equipKey] === shopItem.id;
-        const btn = document.createElement("button");
-        btn.className = `item-btn ${isEquipped ? "equipped" : ""} ${!isOwned ? "locked-item" : ""}`;
-        btn.innerHTML = `
-          <div class="item-shop-preview">${renderSvgFn(shopItem.id)}</div>
-          <div><strong>${escapeHtml(shopItem.name)}</strong></div>
-          <div class="muted" style="font-size:0.74rem;">${escapeHtml(shopItem.desc)}</div>
-          <div class="muted" style="font-size:0.8rem;">
-            ${isEquipped ? "Equipped ✓" : isOwned ? "Owned — Tap to equip" : `Shop Exclusive: ${shopItem.cost} 🪙`}
-          </div>
-        `;
-        btn.addEventListener("click", () => {
-          if (isOwned) {
-            window.SoundFX.click();
-            state.equipped[equipKey] = shopItem.id;
-            saveState();
-            renderHangar();
-          } else if (state.coins >= shopItem.cost) {
-            state.coins -= shopItem.cost;
-            state.unlockedItems.push(shopItem.id);
-            state.equipped[equipKey] = shopItem.id;
-            window.SoundFX.unlock();
-            saveState();
-            renderTopBar();
-            renderPlayHome();
-            renderHangar();
-          } else {
-            window.SoundFX.wrong();
-            alert(`You need ${shopItem.cost - state.coins} more Star Coins! Play more math missions to earn coins.`);
-          }
-        });
-        grid.appendChild(btn);
-      });
-      content.appendChild(grid);
-    };
-
-    if (activeCustomTab === "ship") {
-      renderExclusiveShopSection(
-        "🛒 Exclusive Coin Shop Spaceships (Not in Battle Pass)",
-        "shipId",
-        rewards.shopShips,
-        (id) => window.SVGRenderer.renderShip({ ...state.equipped, shipId: id })
-      );
-    } else if (activeCustomTab === "pet") {
-      renderExclusiveShopSection(
-        "🛒 Exclusive Coin Shop Pets (Not in Battle Pass)",
-        "petId",
-        rewards.shopPets,
-        (id) => window.SVGRenderer.renderPet({ ...state.equipped, petId: id })
-      );
-    }
-
-    const groups =
-      activeCustomTab === "ship"
-        ? [
-            { title: "Paint Color", key: "shipPaintId", items: rewards.shipPaints, swatchKey: "primary" },
-            { title: "Ship Weapons", key: "shipWeaponId", items: rewards.shipWeapons, swatchKey: "color" },
-            { title: "Engine Trail", key: "shipTrailId", items: rewards.shipTrails, trailSwatch: true },
-            { title: "Ship Decal", key: "shipDecalId", items: rewards.shipDecals, symbolKey: "symbol" }
-          ]
-        : [
-            { title: "Space Suit Color", key: "petSuitId", items: rewards.petSuits, swatchKey: "color" },
-            { title: "Custom Pet Animations", key: "petAnimId", items: rewards.petAnims },
-            { title: "Hat & Visor", key: "petHatId", items: rewards.petHats },
-            { title: "Power Aura", key: "petAuraId", items: rewards.petAuras, swatchKey: "color" }
-          ];
-
-    groups.forEach((grp) => {
-      const h = document.createElement("h4");
-      h.className = "custom-group-title";
-      h.textContent = grp.title;
-      content.appendChild(h);
-
-      const grid = document.createElement("div");
-      grid.className = "custom-options-grid";
-
       grp.items.forEach((item) => {
-        const isOwned = (!item.bpExclusive && item.cost === 0) || state.unlockedItems.includes(item.id);
+        const isOwned = grp.isOwnedFn
+          ? grp.isOwnedFn(item)
+          : (!item.bpExclusive && item.cost === 0) || state.unlockedItems.includes(item.id);
         const isEquipped = state.equipped[grp.key] === item.id;
+        const isPreviewing = hangarPreview && hangarPreview.key === grp.key && hangarPreview.item.id === item.id;
 
-        let prefix = "";
-        if (grp.swatchKey) {
-          prefix = `<span class="swatch" style="background:${item[grp.swatchKey]}"></span>`;
-        } else if (grp.trailSwatch) {
-          prefix = `<span class="swatch" style="background:linear-gradient(135deg,${item.colors[0]},${item.colors[1]})"></span>`;
-        } else if (grp.symbolKey) {
-          prefix = `<span>${item[grp.symbolKey]} </span>`;
+        let visualHeader = "";
+        if (grp.renderSvgFn) {
+          visualHeader = `<div class="item-shop-preview">${grp.renderSvgFn(item.id)}</div>`;
+        } else {
+          let prefix = "";
+          if (grp.swatchKey) {
+            prefix = `<span class="swatch" style="background:${item[grp.swatchKey]}"></span>`;
+          } else if (grp.trailSwatch) {
+            prefix = `<span class="swatch" style="background:linear-gradient(135deg,${item.colors[0]},${item.colors[1]})"></span>`;
+          } else if (grp.symbolKey) {
+            prefix = `<span>${item[grp.symbolKey]} </span>`;
+          }
+          visualHeader = `<div>${prefix}<strong>${escapeHtml(item.name)}</strong></div>`;
         }
 
+        const nameLine = grp.renderSvgFn ? `<div><strong>${escapeHtml(item.name)}</strong></div>` : "";
         const statusLabel = isEquipped
           ? "Equipped ✓"
           : isOwned
           ? item.bpExclusive
-            ? "BP Unlocked — Tap to equip"
-            : "Owned — Tap to equip"
+            ? "BP Unlocked — Tap Equip"
+            : "Owned — Tap Equip"
           : item.bpExclusive
           ? `🔒 Battle Pass Tier ${item.battlePassTier}`
-          : `Unlock: ${item.cost} 🪙`;
+          : item.unlockAt > 0
+          ? `🔒 Unlocks at ${item.unlockAt} ⭐`
+          : typeof item.cost === "number" && item.cost > 0
+          ? `Shop: ${item.cost} 🪙`
+          : "Unlocked ✓";
 
-        const btn = document.createElement("button");
-        btn.className = `item-btn ${isEquipped ? "equipped" : ""} ${!isOwned ? "locked-item" : ""}`;
-        btn.innerHTML = `
-          <div>${prefix}<strong>${escapeHtml(item.name)}</strong></div>
-          ${item.desc ? `<div class="muted" style="font-size:0.75rem;">${escapeHtml(item.desc)}</div>` : ""}
-          <div class="muted" style="font-size:0.8rem;">${statusLabel}</div>
+        const card = document.createElement("div");
+        card.className = `item-btn-card ${isEquipped ? "equipped" : ""} ${isPreviewing ? "previewing" : ""}`;
+        card.innerHTML = `
+          ${visualHeader}
+          ${nameLine}
+          ${item.desc ? `<div class="muted" style="font-size:0.74rem;">${escapeHtml(item.desc)}</div>` : ""}
+          <div class="muted" style="font-size:0.78rem;">${statusLabel}</div>
+          <div class="item-card-actions"></div>
         `;
 
-        btn.addEventListener("click", () => {
-          if (isOwned) {
+        const actionsEl = card.querySelector(".item-card-actions");
+        if (isOwned) {
+          const equipBtn = document.createElement("button");
+          equipBtn.type = "button";
+          equipBtn.className = isEquipped ? "item-try-btn" : "item-buy-btn";
+          equipBtn.textContent = isEquipped ? "Equipped ✓" : "Equip";
+          equipBtn.addEventListener("click", () => {
             window.SoundFX.click();
             state.equipped[grp.key] = item.id;
+            hangarPreview = null;
             saveState();
             renderHangar();
-          } else if (item.bpExclusive) {
-            window.SoundFX.wrong();
-            alert(`Solve more problems to unlock ${item.name} at Battle Pass Tier ${item.battlePassTier}!`);
-          } else if (state.coins >= item.cost) {
-            state.coins -= item.cost;
-            state.unlockedItems.push(item.id);
-            state.equipped[grp.key] = item.id;
-            window.SoundFX.unlock();
-            saveState();
-            renderTopBar();
+            if (grp.key === "shipWeaponId") triggerHangarWeaponPreview();
+          });
+          actionsEl.appendChild(equipBtn);
+        } else {
+          const tryBtn = document.createElement("button");
+          tryBtn.type = "button";
+          tryBtn.className = "item-try-btn";
+          tryBtn.textContent = isPreviewing ? "Previewing 👁️" : "👁️ Try On";
+          tryBtn.addEventListener("click", () => {
+            window.SoundFX.click();
+            hangarPreview = { key: grp.key, item };
             renderHangar();
-          } else {
-            window.SoundFX.wrong();
-            alert(`You need ${item.cost - state.coins} more Star Coins! Play more math missions to earn coins.`);
-          }
-        });
+            if (grp.key === "shipWeaponId") triggerHangarWeaponPreview();
+          });
+          actionsEl.appendChild(tryBtn);
 
-        grid.appendChild(btn);
+          if (item.cost > 0) {
+            const buyBtn = document.createElement("button");
+            buyBtn.type = "button";
+            const canAfford = state.coins >= item.cost;
+            buyBtn.className = `item-buy-btn ${canAfford ? "" : "unaffordable"}`;
+            buyBtn.textContent = `Buy ${item.cost} 🪙`;
+            buyBtn.addEventListener("click", () => attemptPurchaseAndEquip(item, grp.key));
+            actionsEl.appendChild(buyBtn);
+          }
+        }
+
+        grid.appendChild(card);
       });
 
       content.appendChild(grid);
-    });
+    };
+
+    const bpTierMap = new Map(rewards.battlePass.map((t) => [t.id, t]));
+    const isCatalogItemUnlocked = (item) => {
+      if (state.unlockedItems.includes(item.id)) return true;
+      const tier = bpTierMap.get(item.id);
+      if (tier) return isMilestoneUnlocked(tier);
+      return !(item.cost > 0) && !(item.unlockAt > 0);
+    };
+    const isShipUnlockedFn = isCatalogItemUnlocked;
+    const isPetUnlockedFn = isCatalogItemUnlocked;
+
+    const shipCatalog = [
+      ...rewards.ships.map((s) => ({ ...s, unlockAt: bpTierMap.get(s.id)?.unlockAt || 0 })),
+      ...(rewards.shopShips || [])
+    ];
+    const petCatalog = [
+      ...rewards.pets.map((p) => ({ ...p, unlockAt: bpTierMap.get(p.id)?.unlockAt || 0 })),
+      ...(rewards.shopPets || [])
+    ];
+
+    const renderCategoryPills = (pills, activeId, onSelect) => {
+      if (!catPillsEl) return;
+      catPillsEl.classList.remove("hidden");
+      catPillsEl.innerHTML = "";
+      pills.forEach((p) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = `pill-tab-btn ${p.id === activeId ? "active" : ""}`;
+        b.textContent = p.label;
+        b.addEventListener("click", () => {
+          window.SoundFX.click();
+          onSelect(p.id);
+          renderHangar();
+        });
+        catPillsEl.appendChild(b);
+      });
+    };
+
+    if (activeCustomTab === "ship") {
+      renderCategoryPills(
+        [
+          { id: "shipId", label: "🛸 Ships" },
+          { id: "shipWeaponId", label: "⚡ Weapons" },
+          { id: "shipPaintId", label: "🎨 Paint" },
+          { id: "shipTrailId", label: "🔥 Trails" },
+          { id: "shipDecalId", label: "⭐ Decals" }
+        ],
+        activeShipCategory,
+        (nextId) => {
+          activeShipCategory = nextId;
+        }
+      );
+
+      if (activeShipCategory === "shipId") {
+        renderGroupGrid("🛸 Spaceships (Equip, Try On, or Buy Shop Ships)", {
+          key: "shipId",
+          items: shipCatalog,
+          isOwnedFn: isShipUnlockedFn,
+          renderSvgFn: (id) => window.SVGRenderer.renderShip({ ...showcaseEquipped, shipId: id })
+        });
+      } else if (activeShipCategory === "shipWeaponId") {
+        renderGroupGrid("⚡ Ship Weapons (Fires Unique Effects in Asteroid Attack!)", {
+          key: "shipWeaponId",
+          items: rewards.shipWeapons,
+          swatchKey: "color"
+        });
+      } else if (activeShipCategory === "shipPaintId") {
+        renderGroupGrid("🎨 Hull Paint Color", {
+          key: "shipPaintId",
+          items: rewards.shipPaints,
+          swatchKey: "primary"
+        });
+      } else if (activeShipCategory === "shipTrailId") {
+        renderGroupGrid("🔥 Engine Thruster Trail", {
+          key: "shipTrailId",
+          items: rewards.shipTrails,
+          trailSwatch: true
+        });
+      } else {
+        renderGroupGrid("⭐ Ship Decal Badge", {
+          key: "shipDecalId",
+          items: rewards.shipDecals,
+          symbolKey: "symbol"
+        });
+      }
+      return;
+    }
+
+    if (activeCustomTab === "pet") {
+      renderCategoryPills(
+        [
+          { id: "petId", label: "🦊 Pets" },
+          { id: "petSuitId", label: "👕 Suits" },
+          { id: "petHatId", label: "👑 Hats" },
+          { id: "petAnimId", label: "💫 Dances" },
+          { id: "petAuraId", label: "✨ Auras" }
+        ],
+        activePetCategory,
+        (nextId) => {
+          activePetCategory = nextId;
+        }
+      );
+
+      if (activePetCategory === "petId") {
+        renderGroupGrid("🦊 Space Pets (Equip, Try On, or Buy Shop Pets)", {
+          key: "petId",
+          items: petCatalog,
+          isOwnedFn: isPetUnlockedFn,
+          renderSvgFn: (id) => window.SVGRenderer.renderPet({ ...showcaseEquipped, petId: id })
+        });
+      } else if (activePetCategory === "petSuitId") {
+        renderGroupGrid("👕 Space Suit Color", {
+          key: "petSuitId",
+          items: rewards.petSuits,
+          swatchKey: "color"
+        });
+      } else if (activePetCategory === "petHatId") {
+        renderGroupGrid("👑 Hats & Holo-Visors", {
+          key: "petHatId",
+          items: rewards.petHats
+        });
+      } else if (activePetCategory === "petAnimId") {
+        renderGroupGrid("💫 Pet Animations & Dances", {
+          key: "petAnimId",
+          items: rewards.petAnims
+        });
+      } else {
+        renderGroupGrid("✨ Power Auras", {
+          key: "petAuraId",
+          items: rewards.petAuras,
+          swatchKey: "color"
+        });
+      }
+      return;
+    }
+
+    // Shop Tab: Coin-purchasable exclusives & enhancements in one place
+    renderCategoryPills(
+      [
+        { id: "all", label: "All Store" },
+        { id: "craft", label: "🛸 Ships & Pets" },
+        { id: "shipGear", label: "⚡ Ship Gear" },
+        { id: "petGear", label: "🦊 Pet Gear" }
+      ],
+      activeShopCategory,
+      (nextId) => {
+        activeShopCategory = nextId;
+      }
+    );
+
+    const shopOnly = (list) => list.filter((x) => !x.bpExclusive && x.cost > 0);
+    if (activeShopCategory === "all" || activeShopCategory === "craft") {
+      renderGroupGrid("🚀 Coin Shop Spaceships", {
+        key: "shipId",
+        items: rewards.shopShips || [],
+        renderSvgFn: (id) => window.SVGRenderer.renderShip({ ...showcaseEquipped, shipId: id })
+      });
+      renderGroupGrid("🦊 Coin Shop Pets", {
+        key: "petId",
+        items: rewards.shopPets || [],
+        renderSvgFn: (id) => window.SVGRenderer.renderPet({ ...showcaseEquipped, petId: id })
+      });
+    }
+    if (activeShopCategory === "all" || activeShopCategory === "shipGear") {
+      renderGroupGrid("⚡ Ship Weapons Shop", {
+        key: "shipWeaponId",
+        items: shopOnly(rewards.shipWeapons),
+        swatchKey: "color"
+      });
+      renderGroupGrid("🎨 Paints, Trails & Decals Shop", {
+        key: "shipPaintId",
+        items: shopOnly(rewards.shipPaints),
+        swatchKey: "primary"
+      });
+      renderGroupGrid("🔥 Engine Trails Shop", {
+        key: "shipTrailId",
+        items: shopOnly(rewards.shipTrails),
+        trailSwatch: true
+      });
+      renderGroupGrid("⭐ Ship Decals Shop", {
+        key: "shipDecalId",
+        items: shopOnly(rewards.shipDecals),
+        symbolKey: "symbol"
+      });
+    }
+    if (activeShopCategory === "all" || activeShopCategory === "petGear") {
+      renderGroupGrid("👕 Pet Suits Shop", {
+        key: "petSuitId",
+        items: shopOnly(rewards.petSuits),
+        swatchKey: "color"
+      });
+      renderGroupGrid("👑 Hats & Visors Shop", {
+        key: "petHatId",
+        items: shopOnly(rewards.petHats)
+      });
+      renderGroupGrid("💫 Pet Dances & Auras Shop", {
+        key: "petAnimId",
+        items: shopOnly(rewards.petAnims)
+      });
+      renderGroupGrid("✨ Power Auras Shop", {
+        key: "petAuraId",
+        items: shopOnly(rewards.petAuras),
+        swatchKey: "color"
+      });
+    }
   }
 
   // ---------- Parent Kid Manager & Lesson Tables Viewer ----------
@@ -3038,6 +3470,29 @@
         renderHangar();
       });
     });
+
+    if ($("hangar-preview-reset-btn")) {
+      $("hangar-preview-reset-btn").addEventListener("click", () => {
+        window.SoundFX.click();
+        hangarPreview = null;
+        renderHangar();
+      });
+    }
+
+    if ($("hangar-preview-buy-btn")) {
+      $("hangar-preview-buy-btn").addEventListener("click", () => {
+        if (hangarPreview && hangarPreview.item) {
+          attemptPurchaseAndEquip(hangarPreview.item, hangarPreview.key);
+        }
+      });
+    }
+
+    if ($("hangar-test-weapon-btn")) {
+      $("hangar-test-weapon-btn").addEventListener("click", () => {
+        window.SoundFX.click();
+        triggerHangarWeaponPreview();
+      });
+    }
 
     $("bp-scroll-left").addEventListener("click", () => {
       $("battle-pass-scroll").scrollBy({ left: -280, behavior: "smooth" });

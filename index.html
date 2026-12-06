@@ -7,7 +7,7 @@
   <title>Math Galaxy Quest</title>
   <link rel="manifest" href="manifest.json?v=1.2.3" />
   <meta name="theme-color" content="#1e1b4b" />
-  <link rel="stylesheet" href="styles.css?v=1.2.7" />
+  <link rel="stylesheet" href="styles.css?v=1.3.0" />
 </head>
 <body>
   <div class="stars-bg" aria-hidden="true"></div>
@@ -280,7 +280,7 @@
             <div id="ast-timer-fill" class="ast-timer-fill" style="width: 100%"></div>
           </div>
           <div id="ast-targets-layer" class="ast-targets-layer"></div>
-          <div id="ast-laser-beam" class="ast-laser-beam hidden"></div>
+          <svg id="ast-weapon-svg" class="ast-weapon-svg hidden" aria-hidden="true"></svg>
           <div id="ast-explosion" class="ast-explosion hidden">💥</div>
           <div class="ast-shield-line"></div>
           <div id="ast-ship-dock" class="ast-ship-dock">
@@ -353,37 +353,57 @@
 
     <!-- ==================== HANGAR & PETS TAB ==================== -->
     <section id="tab-hangar" class="tab-panel">
-      <div class="hangar-stage card">
-        <div class="hangar-preview-box">
-          <div id="hangar-ship-preview" class="hangar-ship"></div>
-          <div class="hangar-caption" id="hangar-ship-name">Comet Cruiser</div>
+      <div class="hangar-stage-sticky card">
+        <div class="hangar-stage-grid">
+          <div class="hangar-preview-box">
+            <div class="hangar-ship-wrap">
+              <div id="hangar-ship-preview" class="hangar-ship"></div>
+              <svg id="hangar-weapon-fx" class="hangar-weapon-fx hidden" viewBox="0 0 260 120" aria-hidden="true"></svg>
+            </div>
+            <div class="hangar-caption" id="hangar-ship-name">Comet Cruiser</div>
+            <div class="hangar-loadout-sub" id="hangar-ship-loadout">Scout Bumper</div>
+          </div>
+          <div class="hangar-preview-box">
+            <div id="hangar-pet-preview" class="hangar-pet"></div>
+            <div class="hangar-caption" id="hangar-pet-name">Astro Pup</div>
+            <div id="hangar-pet-mood" class="pet-mood-pill">💖 Mood: 65% Happy</div>
+            <div id="hangar-pet-reaction" class="pet-reaction-bubble hidden"></div>
+          </div>
         </div>
-        <div class="hangar-preview-box">
-          <div id="hangar-pet-preview" class="hangar-pet"></div>
-          <div class="hangar-caption" id="hangar-pet-name">Astro Pup</div>
-          <div id="hangar-pet-mood" class="pet-mood-pill">💖 Mood: 65% Happy</div>
-          <div id="hangar-pet-reaction" class="pet-reaction-bubble hidden"></div>
+        <div id="hangar-preview-banner" class="hangar-preview-banner hidden">
+          <span id="hangar-preview-label" class="hangar-preview-label">👁️ Previewing</span>
+          <div class="hangar-preview-actions">
+            <button id="hangar-test-weapon-btn" class="pill-tab-btn hidden" type="button">⚡ Test Fire</button>
+            <button id="hangar-preview-buy-btn" class="primary-btn hidden" type="button">Buy</button>
+            <button id="hangar-preview-reset-btn" class="ghost-btn" type="button">✕ Reset</button>
+          </div>
         </div>
       </div>
 
-      <div class="card pilot-rank-card">
-        <div id="hangar-rank-banner" class="pilot-rank-banner"></div>
-        <div id="hangar-badges-grid" class="badges-grid"></div>
-      </div>
-
-      <div class="card">
-        <h3>🌟 Unlock Progress Track (Earned by Solving Problems)</h3>
-        <p class="muted">You have solved <strong id="hangar-total-solved">0</strong> problems. Keep playing to unlock every spaceship and pet!</p>
-        <div id="unlock-track-grid" class="unlock-track-grid"></div>
-      </div>
-
-      <div class="card">
-        <div class="custom-tabs">
-          <button class="subtab-btn active" data-custom="ship">🚀 Ship</button>
-          <button class="subtab-btn" data-custom="pet">🦊 Pet Gear</button>
-          <button class="subtab-btn" data-custom="treats">🦴 Treats &amp; Toys</button>
+      <div class="hangar-workspace card">
+        <div class="custom-tabs" role="tablist" aria-label="Hangar sections">
+          <button class="subtab-btn active" data-custom="ship"><span class="subtab-ico">🚀</span><span>Ships</span></button>
+          <button class="subtab-btn" data-custom="pet"><span class="subtab-ico">🦊</span><span>Pets</span></button>
+          <button class="subtab-btn" data-custom="shop"><span class="subtab-ico">🛒</span><span>Shop</span></button>
+          <button class="subtab-btn" data-custom="treats"><span class="subtab-ico">🦴</span><span>Care</span></button>
+          <button class="subtab-btn" data-custom="ranks"><span class="subtab-ico">🏆</span><span>Ranks</span></button>
         </div>
+
+        <div id="hangar-category-pills" class="hangar-category-pills hidden"></div>
         <div id="hangar-custom-content"></div>
+
+        <div id="hangar-ranks-panel" class="hidden">
+          <div class="pilot-rank-card">
+            <div id="hangar-rank-banner" class="pilot-rank-banner"></div>
+            <div id="hangar-badges-grid" class="badges-grid"></div>
+          </div>
+
+          <div class="hangar-track-section">
+            <h3>🌟 Unlock Progress Track (Earned by Solving Problems)</h3>
+            <p class="muted">You have solved <strong id="hangar-total-solved">0</strong> problems. Keep playing to unlock every spaceship and pet!</p>
+            <div id="unlock-track-grid" class="unlock-track-grid"></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -598,7 +618,7 @@
           <a href="https://github.com/Ludaman/math-galaxy" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">github.com/Ludaman/math-galaxy</a>
         </div>
       </div>
-      <div class="help-version-footer">App Version <strong id="help-app-version">v1.2.7</strong> • Save Format v1</div>
+      <div class="help-version-footer">App Version <strong id="help-app-version">v1.3.0</strong> • Save Format v1</div>
     </div>
   </div>
 
@@ -619,6 +639,6 @@
   <script src="js/sound.js"></script>
   <script src="js/svg-renderer.js?v=1.2.6"></script>
   <script src="js/storage.js?v=1.2.0"></script>
-  <script src="js/app.js?v=1.2.7"></script>
+  <script src="js/app.js?v=1.3.0"></script>
 </body>
 </html>

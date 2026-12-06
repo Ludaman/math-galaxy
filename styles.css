@@ -3350,6 +3350,43 @@ button:active {
   border: 1px solid rgba(251, 146, 60, 0.55);
 }
 
+/* Mobile Landscape Portrait Guard */
+.rotate-portrait-overlay {
+  display: none;
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 520px) {
+  .rotate-portrait-overlay {
+    display: flex;
+    position: fixed;
+    inset: 0;
+    z-index: 999;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(5, 8, 22, 0.96);
+    backdrop-filter: blur(8px);
+  }
+
+  body:has(#help-modal:not(.hidden)) .rotate-portrait-overlay {
+    display: none;
+  }
+
+  .rotate-portrait-card {
+    max-width: 380px;
+    text-align: center;
+    padding: 22px 18px;
+    border: 2px solid var(--accent);
+    background: radial-gradient(circle at top, #1f2a57, #111630);
+  }
+
+  .rotate-phone-icon {
+    font-size: 2.8rem;
+    margin-bottom: 8px;
+    animation: hatchShake 1.6s ease-in-out infinite;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .battlepass-card::before,
   .bp-tier.next-up,
@@ -3360,7 +3397,8 @@ button:active {
   .egg-svg .egg-aura-glow,
   .egg-svg .egg-sparkle,
   .daily-bonus-pill.ready,
-  .splash-star {
+  .splash-star,
+  .rotate-phone-icon {
     animation: none;
   }
 }

@@ -3,6 +3,7 @@
   "short_name": "Math Galaxy",
   "start_url": "./index.html",
   "display": "standalone",
+  "orientation": "portrait",
   "background_color": "#0b1026",
   "theme_color": "#1e1b4b",
   "description": "Practice addition, subtraction, multiplication, and division to unlock space pets and custom spaceships!"

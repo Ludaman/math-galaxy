@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.2.2";
+  const APP_VERSION = "v1.2.3";
 
   function getLocalDateKey(dateObj) {
     const d = dateObj || new Date();
@@ -2917,6 +2917,9 @@
   }
 
   // ---------- Boot ----------
+  if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === "function") {
+    window.screen.orientation.lock("portrait").catch(() => {});
+  }
   syncDefaultLockedSubLessons();
   claimEligibleBattlePassTiers();
   saveState();

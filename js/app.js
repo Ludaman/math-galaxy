@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.3.0";
+  const APP_VERSION = "v1.3.1";
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
 
@@ -3628,6 +3628,49 @@
     });
   }
 
+  function showSwUpdateNotice() {
+    const toast = $("sw-update-toast");
+    if (!toast) return;
+    toast.classList.remove("hidden");
+  }
+
+  function initServiceWorker() {
+    if ($("sw-refresh-btn")) {
+      $("sw-refresh-btn").addEventListener("click", () => {
+        window.location.reload();
+      });
+    }
+    if ($("sw-dismiss-btn")) {
+      $("sw-dismiss-btn").addEventListener("click", () => {
+        const toast = $("sw-update-toast");
+        if (toast) toast.classList.add("hidden");
+      });
+    }
+    if (
+      typeof navigator !== "undefined" &&
+      "serviceWorker" in navigator &&
+      window.location &&
+      String(window.location.protocol || "").startsWith("http")
+    ) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker
+          .register("./sw.js")
+          .then((reg) => {
+            reg.addEventListener("updatefound", () => {
+              const installing = reg.installing;
+              if (!installing) return;
+              installing.addEventListener("statechange", () => {
+                if (installing.state === "installed" && navigator.serviceWorker.controller) {
+                  showSwUpdateNotice();
+                }
+              });
+            });
+          })
+          .catch(() => {});
+      });
+    }
+  }
+
   // ---------- Boot ----------
   if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === "function") {
     window.screen.orientation.lock("portrait").catch(() => {});
@@ -3637,6 +3680,7 @@
   saveState();
   initHistoryNavigation();
   bindEvents();
+  initServiceWorker();
   renderTopBar();
   renderPlayHome();
 })();

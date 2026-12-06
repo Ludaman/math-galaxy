@@ -66,6 +66,17 @@ test("index.html has unique IDs, valid local asset paths, and matching version c
       assert.equal(query, `v=${appVer}`, `Core entry asset ${cleanRel} cache-buster ?${query} !== ?v=${appVer}`);
     }
   }
+
+  // Verify Service Worker cache version & CORE_ASSETS match index.html references
+  const swPath = path.join(ROOT_DIR, "sw.js");
+  assert(fs.existsSync(swPath), "sw.js Service Worker file must exist at repo root");
+  const swCode = fs.readFileSync(swPath, "utf8");
+  const swVerMatch = swCode.match(/const\s+CACHE_VERSION\s*=\s*"([^"]+)"/);
+  assert(swVerMatch, "CACHE_VERSION constant must exist in sw.js");
+  assert.equal(swVerMatch[1], appVer, `sw.js CACHE_VERSION (${swVerMatch[1]}) !== APP_VERSION (${appVer})`);
+  for (const ref of localRefs) {
+    assert(swCode.includes(`./${ref}`), `sw.js CORE_ASSETS missing ./${ref}`);
+  }
 });
 
 test("CSS has balanced braces and no stray unclosed blocks", () => {

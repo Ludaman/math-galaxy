@@ -2645,15 +2645,6 @@ button:active {
   word-break: break-word;
 }
 
-.app-version-mini {
-  font-size: 0.68rem;
-  font-weight: 600;
-  color: var(--muted);
-  opacity: 0.78;
-  vertical-align: middle;
-  margin-left: 4px;
-}
-
 .help-version-footer {
   margin-top: 10px;
   text-align: center;

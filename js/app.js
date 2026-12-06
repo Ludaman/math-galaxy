@@ -228,7 +228,6 @@
     $("coins-count").textContent = state.coins;
     $("solved-count").textContent = state.totalCorrect;
     $("mute-btn").textContent = root.muted ? "🔇" : "🔊";
-    if ($("topbar-app-version")) $("topbar-app-version").textContent = APP_VERSION;
     if ($("help-app-version")) $("help-app-version").textContent = APP_VERSION;
   }
 

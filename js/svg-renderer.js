@@ -54,6 +54,20 @@ window.SVGRenderer = (function () {
         </g>
       `;
     }
+    if (weaponId === "weapon-starburst") {
+      return `
+        <g class="ship-weapon">
+          <polygon points="140,42 162,50 140,56" fill="#f472b6" stroke="#fff" stroke-width="1.5"/>
+          <polygon points="140,64 162,70 140,78" fill="#f472b6" stroke="#fff" stroke-width="1.5"/>
+          <circle cx="164" cy="60" r="6" fill="#fef08a" stroke="#f472b6" stroke-width="2"/>
+          <g class="weapon-beam">
+            <line x1="166" y1="50" x2="190" y2="43" stroke="#67e8f9" stroke-width="3" stroke-linecap="round"/>
+            <line x1="170" y1="60" x2="192" y2="60" stroke="#fef08a" stroke-width="3.5" stroke-linecap="round"/>
+            <line x1="166" y1="70" x2="190" y2="77" stroke="#f472b6" stroke-width="3" stroke-linecap="round"/>
+          </g>
+        </g>
+      `;
+    }
     if (weaponId === "weapon-ion") {
       return `
         <g class="ship-weapon">
@@ -268,6 +282,58 @@ window.SVGRenderer = (function () {
         decalPos = { x: 82, y: 66 };
         break;
 
+      case "shop-ship-interceptor":
+        body = `
+          ${renderTrail(trail, 34, 60)}
+          <polygon points="62,46 28,12 106,38" fill="${s}" stroke="${a}" stroke-width="2"/>
+          <polygon points="62,74 28,108 106,82" fill="${s}" stroke="${a}" stroke-width="2"/>
+          <polygon points="36,48 176,60 36,72 54,60" fill="#1e293b" stroke="${p}" stroke-width="2.5"/>
+          <polygon points="108,52 152,60 108,68" fill="${a}" opacity="0.9"/>
+        `;
+        decalPos = { x: 82, y: 66 };
+        break;
+
+      case "shop-ship-ufo":
+        body = `
+          ${renderTrail(trail, 30, 66)}
+          <ellipse cx="102" cy="48" rx="28" ry="20" fill="#67e8f9" fill-opacity="0.82" stroke="#fff" stroke-width="2.4"/>
+          <ellipse cx="102" cy="66" rx="64" ry="17" fill="${p}" stroke="${a}" stroke-width="3"/>
+          <ellipse cx="102" cy="70" rx="50" ry="7" fill="${s}"/>
+          <circle cx="56" cy="64" r="4.5" fill="#fde047"/>
+          <circle cx="80" cy="70" r="4.5" fill="#f472b6"/>
+          <circle cx="102" cy="72" r="4.5" fill="#34d399"/>
+          <circle cx="124" cy="70" r="4.5" fill="#f472b6"/>
+          <circle cx="148" cy="64" r="4.5" fill="#fde047"/>
+        `;
+        decalPos = { x: 102, y: 54 };
+        break;
+
+      case "shop-ship-hornet":
+        body = `
+          ${renderTrail(trail, 36, 44)}
+          ${renderTrail(trail, 36, 76)}
+          <path d="M 48 40 L 70 16 L 142 36 L 94 48 Z" fill="${a}" stroke="#fff" stroke-width="2"/>
+          <path d="M 48 80 L 70 104 L 142 84 L 94 72 Z" fill="${a}" stroke="#fff" stroke-width="2"/>
+          <path d="M 40 46 Q 108 38 172 60 Q 108 82 40 74 Z" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <ellipse cx="128" cy="60" rx="18" ry="8" fill="#0f172a" stroke="#67e8f9" stroke-width="2.2"/>
+        `;
+        decalPos = { x: 80, y: 66 };
+        break;
+
+      case "shop-ship-titan":
+        body = `
+          ${renderTrail(trail, 30, 42)}
+          ${renderTrail(trail, 30, 60)}
+          ${renderTrail(trail, 30, 78)}
+          <rect x="38" y="34" width="106" height="52" rx="12" fill="${p}" stroke="#fff" stroke-width="2.5"/>
+          <polygon points="140,36 178,60 140,84" fill="${s}" stroke="#fff" stroke-width="2.4"/>
+          <rect x="52" y="24" width="64" height="14" rx="5" fill="${s}" stroke="${a}" stroke-width="2"/>
+          <rect x="52" y="82" width="64" height="14" rx="5" fill="${s}" stroke="${a}" stroke-width="2"/>
+          <rect x="112" y="49" width="24" height="22" rx="6" fill="#bae6fd" stroke="${a}" stroke-width="2"/>
+        `;
+        decalPos = { x: 78, y: 66 };
+        break;
+
       default:
         // comet-cruiser
         body = `
@@ -298,6 +364,11 @@ window.SVGRenderer = (function () {
           <path d="M 38 30 Q 60 12 82 30 Z" fill="#2563eb" stroke="#fff" stroke-width="2"/>
           <path d="M 72 28 Q 92 26 94 33 L 70 33 Z" fill="#1d4ed8" stroke="#fff" stroke-width="1.5"/>
           <circle cx="60" cy="22" r="4" fill="#fde047"/>
+        `;
+      case "hat-visor":
+        return `
+          <path d="M 38 42 Q 60 36 82 42 L 79 53 Q 60 56 41 53 Z" fill="#22d3ee" fill-opacity="0.72" stroke="#f472b6" stroke-width="2"/>
+          <line x1="44" y1="45" x2="54" y2="45" stroke="#ffffff" stroke-width="2" stroke-linecap="round"/>
         `;
       case "hat-shades":
         return `
@@ -645,6 +716,71 @@ window.SVGRenderer = (function () {
             <circle cx="53" cy="46" r="1.2" fill="#fff"/><circle cx="69" cy="46" r="1.2" fill="#fff"/>
           </g>
           <path d="M 55 58 Q 60 62 65 58" fill="none" stroke="#831843" stroke-width="2" stroke-linecap="round"/>
+        `;
+        break;
+
+      case "shop-pet-otter":
+        creature = `
+          <circle cx="40" cy="38" r="7" fill="#78350f"/>
+          <circle cx="80" cy="38" r="7" fill="#78350f"/>
+          ${suitTorso}
+          <ellipse cx="60" cy="52" rx="22" ry="18" fill="#a16207"/>
+          <ellipse cx="60" cy="56" rx="15" ry="11" fill="#fef3c7"/>
+          <g class="pet-eyes">
+            <circle cx="51" cy="48" r="3.4" fill="#1e293b"/><circle cx="69" cy="48" r="3.4" fill="#1e293b"/>
+            <circle cx="52" cy="47" r="1.1" fill="#fff"/><circle cx="70" cy="47" r="1.1" fill="#fff"/>
+          </g>
+          <ellipse cx="60" cy="54" rx="4.2" ry="2.8" fill="#1e293b"/>
+          <path d="M 55 59 Q 60 63 65 59" fill="none" stroke="#78350f" stroke-width="2" stroke-linecap="round"/>
+        `;
+        break;
+
+      case "shop-pet-redpanda":
+        creature = `
+          <polygon points="36,39 40,21 53,33" fill="#c2410c"/>
+          <polygon points="84,39 80,21 67,33" fill="#c2410c"/>
+          <polygon points="39,37 42,26 49,33" fill="#fff7ed"/>
+          <polygon points="81,37 78,26 71,33" fill="#fff7ed"/>
+          ${suitTorso}
+          <ellipse cx="60" cy="51" rx="22" ry="19" fill="#ea580c"/>
+          <ellipse cx="50" cy="51" rx="6" ry="5" fill="#7c2d12"/>
+          <ellipse cx="70" cy="51" rx="6" ry="5" fill="#7c2d12"/>
+          <ellipse cx="60" cy="58" rx="11" ry="8" fill="#fff7ed"/>
+          <g class="pet-eyes">
+            <circle cx="51" cy="49" r="3.2" fill="#0f172a"/><circle cx="69" cy="49" r="3.2" fill="#0f172a"/>
+            <circle cx="52" cy="48" r="1.1" fill="#fff"/><circle cx="70" cy="48" r="1.1" fill="#fff"/>
+          </g>
+          <ellipse cx="60" cy="55" rx="3.2" ry="2.2" fill="#0f172a"/>
+        `;
+        break;
+
+      case "shop-pet-chameleon":
+        creature = `
+          <path d="M 78 86 Q 102 82 96 64 Q 90 54 82 64" fill="none" stroke="#10b981" stroke-width="5" stroke-linecap="round"/>
+          ${suitTorso}
+          <ellipse cx="60" cy="52" rx="22" ry="18" fill="#34d399" stroke="#22d3ee" stroke-width="2"/>
+          <circle cx="48" cy="46" r="7" fill="#a7f3d0" stroke="#059669" stroke-width="1.8"/>
+          <circle cx="72" cy="46" r="7" fill="#a7f3d0" stroke="#059669" stroke-width="1.8"/>
+          <g class="pet-eyes">
+            <circle cx="48" cy="46" r="3.2" fill="#1e293b"/><circle cx="72" cy="46" r="3.2" fill="#1e293b"/>
+            <circle cx="49" cy="45" r="1" fill="#fff"/><circle cx="73" cy="45" r="1" fill="#fff"/>
+          </g>
+          <path d="M 53 58 Q 60 63 67 58" fill="none" stroke="#065f46" stroke-width="2" stroke-linecap="round"/>
+        `;
+        break;
+
+      case "shop-pet-phoenix":
+        creature = `
+          <polygon points="50,32 60,12 70,32" fill="#fbbf24"/>
+          <polygon points="40,42 26,32 36,54" fill="#f43f5e"/>
+          <polygon points="80,42 94,32 84,54" fill="#f43f5e"/>
+          ${suitTorso}
+          <circle cx="60" cy="51" r="20" fill="#fb923c" stroke="#fde047" stroke-width="2"/>
+          <g class="pet-eyes">
+            <circle cx="51" cy="47" r="3.4" fill="#1e293b"/><circle cx="69" cy="47" r="3.4" fill="#1e293b"/>
+            <circle cx="52" cy="46" r="1.2" fill="#fff"/><circle cx="70" cy="46" r="1.2" fill="#fff"/>
+          </g>
+          <polygon points="56,52 64,52 60,59" fill="#fef08a"/>
         `;
         break;
 

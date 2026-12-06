@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.2.5";
+  const APP_VERSION = "v1.2.6";
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
 
@@ -153,21 +153,23 @@
   function claimEligibleBattlePassTiers() {
     const newlyClaimed = [];
     window.GAME_REWARDS.battlePass.forEach((tier) => {
-      if (state.totalCorrect >= tier.unlockAt && !state.claimedPassTiers.includes(tier.tier)) {
-        state.claimedPassTiers.push(tier.tier);
-        if (tier.coins) {
-          state.coins += tier.coins;
-        }
+      if (state.totalCorrect >= tier.unlockAt) {
         if (tier.kind === "item" && !state.unlockedItems.includes(tier.id)) {
           state.unlockedItems.push(tier.id);
         }
-        if (tier.kind === "ship") {
-          state.equipped.shipId = tier.id;
+        if (!state.claimedPassTiers.includes(tier.tier)) {
+          state.claimedPassTiers.push(tier.tier);
+          if (tier.coins) {
+            state.coins += tier.coins;
+          }
+          if (tier.kind === "ship") {
+            state.equipped.shipId = tier.id;
+          }
+          if (tier.kind === "pet") {
+            state.equipped.petId = tier.id;
+          }
+          newlyClaimed.push(tier);
         }
-        if (tier.kind === "pet") {
-          state.equipped.petId = tier.id;
-        }
-        newlyClaimed.push(tier);
       }
     });
     return newlyClaimed;
@@ -2163,8 +2165,10 @@
   // ---------- Hangar & Customization ----------
   function renderHangar() {
     const rewards = window.GAME_REWARDS;
-    const shipObj = rewards.ships.find((s) => s.id === state.equipped.shipId) || rewards.ships[0];
-    const petObj = rewards.pets.find((p) => p.id === state.equipped.petId) || rewards.pets[0];
+    const allShips = [...rewards.ships, ...(rewards.shopShips || [])];
+    const allPets = [...rewards.pets, ...(rewards.shopPets || [])];
+    const shipObj = allShips.find((s) => s.id === state.equipped.shipId) || rewards.ships[0];
+    const petObj = allPets.find((p) => p.id === state.equipped.petId) || rewards.pets[0];
 
     $("hangar-ship-preview").innerHTML = window.SVGRenderer.renderShip(state.equipped);
     $("hangar-pet-preview").innerHTML = window.SVGRenderer.renderPet(state.equipped);
@@ -2356,6 +2360,70 @@
       return;
     }
 
+    const renderExclusiveShopSection = (sectionTitle, equipKey, shopList, renderSvgFn) => {
+      if (!Array.isArray(shopList) || shopList.length === 0) return;
+      const h = document.createElement("h4");
+      h.className = "custom-group-title";
+      h.textContent = sectionTitle;
+      content.appendChild(h);
+
+      const grid = document.createElement("div");
+      grid.className = "custom-options-grid";
+
+      shopList.forEach((shopItem) => {
+        const isOwned = state.unlockedItems.includes(shopItem.id);
+        const isEquipped = state.equipped[equipKey] === shopItem.id;
+        const btn = document.createElement("button");
+        btn.className = `item-btn ${isEquipped ? "equipped" : ""} ${!isOwned ? "locked-item" : ""}`;
+        btn.innerHTML = `
+          <div class="item-shop-preview">${renderSvgFn(shopItem.id)}</div>
+          <div><strong>${escapeHtml(shopItem.name)}</strong></div>
+          <div class="muted" style="font-size:0.74rem;">${escapeHtml(shopItem.desc)}</div>
+          <div class="muted" style="font-size:0.8rem;">
+            ${isEquipped ? "Equipped ✓" : isOwned ? "Owned — Tap to equip" : `Shop Exclusive: ${shopItem.cost} 🪙`}
+          </div>
+        `;
+        btn.addEventListener("click", () => {
+          if (isOwned) {
+            window.SoundFX.click();
+            state.equipped[equipKey] = shopItem.id;
+            saveState();
+            renderHangar();
+          } else if (state.coins >= shopItem.cost) {
+            state.coins -= shopItem.cost;
+            state.unlockedItems.push(shopItem.id);
+            state.equipped[equipKey] = shopItem.id;
+            window.SoundFX.unlock();
+            saveState();
+            renderTopBar();
+            renderPlayHome();
+            renderHangar();
+          } else {
+            window.SoundFX.wrong();
+            alert(`You need ${shopItem.cost - state.coins} more Star Coins! Play more math missions to earn coins.`);
+          }
+        });
+        grid.appendChild(btn);
+      });
+      content.appendChild(grid);
+    };
+
+    if (activeCustomTab === "ship") {
+      renderExclusiveShopSection(
+        "🛒 Exclusive Coin Shop Spaceships (Not in Battle Pass)",
+        "shipId",
+        rewards.shopShips,
+        (id) => window.SVGRenderer.renderShip({ ...state.equipped, shipId: id })
+      );
+    } else if (activeCustomTab === "pet") {
+      renderExclusiveShopSection(
+        "🛒 Exclusive Coin Shop Pets (Not in Battle Pass)",
+        "petId",
+        rewards.shopPets,
+        (id) => window.SVGRenderer.renderPet({ ...state.equipped, petId: id })
+      );
+    }
+
     const groups =
       activeCustomTab === "ship"
         ? [
@@ -2381,7 +2449,7 @@
       grid.className = "custom-options-grid";
 
       grp.items.forEach((item) => {
-        const isOwned = item.cost === 0 || state.unlockedItems.includes(item.id);
+        const isOwned = (!item.bpExclusive && item.cost === 0) || state.unlockedItems.includes(item.id);
         const isEquipped = state.equipped[grp.key] === item.id;
 
         let prefix = "";
@@ -2393,14 +2461,22 @@
           prefix = `<span>${item[grp.symbolKey]} </span>`;
         }
 
+        const statusLabel = isEquipped
+          ? "Equipped ✓"
+          : isOwned
+          ? item.bpExclusive
+            ? "BP Unlocked — Tap to equip"
+            : "Owned — Tap to equip"
+          : item.bpExclusive
+          ? `🔒 Battle Pass Tier ${item.battlePassTier}`
+          : `Unlock: ${item.cost} 🪙`;
+
         const btn = document.createElement("button");
         btn.className = `item-btn ${isEquipped ? "equipped" : ""} ${!isOwned ? "locked-item" : ""}`;
         btn.innerHTML = `
-          <div>${prefix}<strong>${item.name}</strong></div>
-          ${item.desc ? `<div class="muted" style="font-size:0.75rem;">${item.desc}</div>` : ""}
-          <div class="muted" style="font-size:0.8rem;">
-            ${isEquipped ? "Equipped ✓" : isOwned ? "Owned — Tap to equip" : `Unlock: ${item.cost} 🪙`}
-          </div>
+          <div>${prefix}<strong>${escapeHtml(item.name)}</strong></div>
+          ${item.desc ? `<div class="muted" style="font-size:0.75rem;">${escapeHtml(item.desc)}</div>` : ""}
+          <div class="muted" style="font-size:0.8rem;">${statusLabel}</div>
         `;
 
         btn.addEventListener("click", () => {
@@ -2409,6 +2485,9 @@
             state.equipped[grp.key] = item.id;
             saveState();
             renderHangar();
+          } else if (item.bpExclusive) {
+            window.SoundFX.wrong();
+            alert(`Solve more problems to unlock ${item.name} at Battle Pass Tier ${item.battlePassTier}!`);
           } else if (state.coins >= item.cost) {
             state.coins -= item.cost;
             state.unlockedItems.push(item.id);

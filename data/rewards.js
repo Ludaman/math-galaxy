@@ -64,12 +64,13 @@ window.GAME_REWARDS = {
 
   // NEW Ship Extra: Weapons!
   shipWeapons: [
-    { id: "weapon-none",     name: "Scout Bumper",       desc: "Clean unarmed explorer",      color: "#94a3b8", cost: 0 },
-    { id: "weapon-laser",    name: "Twin Laser Blasters",desc: "Crisp cyan wing lasers",      color: "#22d3ee", cost: 15 },
-    { id: "weapon-plasma",   name: "Plasma Nose Cannon", desc: "Glowing purple energy tip",   color: "#c084fc", cost: 22 },
-    { id: "weapon-missiles", name: "Star Missile Pods",  desc: "Twin mini rocket launchers",  color: "#f43f5e", cost: 28 },
-    { id: "weapon-ion",      name: "Ion Lightning Coil", desc: "Electric zapper emitter",     color: "#fde047", cost: 35 },
-    { id: "weapon-nova",     name: "Nova Tri-Beam",      desc: "Rainbow star-power array",    color: "#34d399", cost: 45 }
+    { id: "weapon-none",      name: "Scout Bumper",       desc: "Clean unarmed explorer",      color: "#94a3b8", cost: 0 },
+    { id: "weapon-laser",     name: "Twin Laser Blasters",desc: "Crisp cyan wing lasers",      color: "#22d3ee", cost: 15 },
+    { id: "weapon-starburst", name: "Starburst Blasters", desc: "Battle Pass triple star-beam",color: "#f472b6", cost: 0, bpExclusive: true, battlePassTier: 6 },
+    { id: "weapon-plasma",    name: "Plasma Nose Cannon", desc: "Glowing purple energy tip",   color: "#c084fc", cost: 22 },
+    { id: "weapon-missiles",  name: "Star Missile Pods",  desc: "Twin mini rocket launchers",  color: "#f43f5e", cost: 28 },
+    { id: "weapon-ion",       name: "Ion Lightning Coil", desc: "Electric zapper emitter",     color: "#fde047", cost: 35 },
+    { id: "weapon-nova",      name: "Nova Tri-Beam",      desc: "Rainbow star-power array",    color: "#34d399", cost: 45 }
   ],
 
   petSuits: [
@@ -81,12 +82,13 @@ window.GAME_REWARDS = {
   ],
 
   petHats: [
-    { id: "hat-none",    name: "Space Helmet",  cost: 0 },
-    { id: "hat-cap",     name: "Pilot Cap",     cost: 15 },
-    { id: "hat-shades",  name: "Cool Shades",   cost: 20 },
-    { id: "hat-antenna", name: "Alien Antenna", cost: 25 },
-    { id: "hat-wizard",  name: "Star Wizard",   cost: 35 },
-    { id: "hat-crown",   name: "Royal Crown",   cost: 45 }
+    { id: "hat-none",    name: "Space Helmet",    cost: 0 },
+    { id: "hat-cap",     name: "Pilot Cap",       cost: 15 },
+    { id: "hat-visor",   name: "Cyber Holo-Visor",cost: 0, bpExclusive: true, battlePassTier: 8 },
+    { id: "hat-shades",  name: "Cool Shades",     cost: 20 },
+    { id: "hat-antenna", name: "Alien Antenna",   cost: 25 },
+    { id: "hat-wizard",  name: "Star Wizard",     cost: 35 },
+    { id: "hat-crown",   name: "Royal Crown",     cost: 45 }
   ],
 
   petAuras: [
@@ -98,24 +100,40 @@ window.GAME_REWARDS = {
 
   // NEW Pet Extra: Custom Idle Animations!
   petAnims: [
-    { id: "anim-dance",    name: "Space Groove",  desc: "Classic happy sway",       cost: 0 },
-    { id: "anim-bounce",   name: "Super Hopper",  desc: "Bouncy elastic hops",      cost: 12 },
-    { id: "anim-float",    name: "Zero-G Drift",  desc: "Smooth space floating",    cost: 18 },
-    { id: "anim-wiggle",   name: "Turbo Jelly",   desc: "Fast excited wiggle",      cost: 24 },
-    { id: "anim-moonwalk", name: "Moonwalk Glide",desc: "Side-to-side star glide",  cost: 30 },
-    { id: "anim-spin",     name: "Dizzy Twirl",   desc: "Playful 360 twirl dance",  cost: 38 }
+    { id: "anim-dance",    name: "Space Groove",  desc: "Classic happy sway",          cost: 0 },
+    { id: "anim-bounce",   name: "Super Hopper",  desc: "Bouncy elastic hops",         cost: 12 },
+    { id: "anim-starhop",  name: "Comet Leap",    desc: "Battle Pass zero-G flip hop", cost: 0, bpExclusive: true, battlePassTier: 3 },
+    { id: "anim-float",    name: "Zero-G Drift",  desc: "Smooth space floating",       cost: 18 },
+    { id: "anim-wiggle",   name: "Turbo Jelly",   desc: "Fast excited wiggle",         cost: 24 },
+    { id: "anim-moonwalk", name: "Moonwalk Glide",desc: "Side-to-side star glide",     cost: 30 },
+    { id: "anim-spin",     name: "Dizzy Twirl",   desc: "Playful 360 twirl dance",     cost: 38 }
   ],
 
-  // Extended Battle Pass covering all 14 unlockable eggs, 14 unlockable ships, weapons, anims & coin chests
+  // Coin-Shop-Exclusive Spaceships & Pets (never unlocked via Battle Pass)
+  shopShips: [
+    { id: "shop-ship-interceptor", name: "Shadow Fang",       desc: "Swept-wing stealth racer",     cost: 35 },
+    { id: "shop-ship-ufo",         name: "Disco Saucer",      desc: "Neon party dome UFO",          cost: 50 },
+    { id: "shop-ship-hornet",      name: "Turbo Hornet",      desc: "Split-wing canyon sprinter",   cost: 70 },
+    { id: "shop-ship-titan",       name: "Titan Dreadnought", desc: "Triple-core flagship cruiser", cost: 95 }
+  ],
+
+  shopPets: [
+    { id: "shop-pet-otter",     name: "Orbit Otter",      desc: "Splashy zero-G star swimmer", cost: 35 },
+    { id: "shop-pet-redpanda",  name: "Nebula Red Panda", desc: "Fluffy cosmic bandit pal",    cost: 50 },
+    { id: "shop-pet-chameleon", name: "Prism Chameleon",  desc: "Rainbow star-tail lizard",    cost: 70 },
+    { id: "shop-pet-phoenix",   name: "Ember Phoenix",    desc: "Fiery mythic star-bird",      cost: 95 }
+  ],
+
+  // Extended Battle Pass covering all 14 unlockable eggs, 14 unlockable ship crates & BP-exclusive gear
   battlePass: [
     { tier: 1,  unlockAt: 3,   kind: "pet",   id: "cosmo-cat",         name: "Cosmo Cat",         subtitle: "Space Pet",          icon: "🐾" },
     { tier: 2,  unlockAt: 6,   kind: "ship",  id: "nova-rocket",       name: "Nova Rocket",       subtitle: "Spaceship",          icon: "🚀" },
-    { tier: 3,  unlockAt: 8,   kind: "item",  id: "anim-bounce",       name: "Super Hopper",      subtitle: "Pet Animation",      equipKey: "petAnimId",    icon: "💃" },
+    { tier: 3,  unlockAt: 8,   kind: "item",  id: "anim-starhop",      name: "Comet Leap",        subtitle: "BP Pet Animation",   equipKey: "petAnimId",    icon: "🌟" },
     { tier: 4,  unlockAt: 10,  kind: "pet",   id: "byte-bunny",        name: "Byte Bunny",        subtitle: "Space Pet",          icon: "🐾" },
     { tier: 5,  unlockAt: 14,  kind: "ship",  id: "star-dart",         name: "Star Dart",         subtitle: "Spaceship",          icon: "🚀" },
-    { tier: 6,  unlockAt: 16,  kind: "item",  id: "weapon-laser",      name: "Twin Lasers",       subtitle: "Ship Weapon",        equipKey: "shipWeaponId", icon: "🔫" },
+    { tier: 6,  unlockAt: 16,  kind: "item",  id: "weapon-starburst",  name: "Starburst Blasters",subtitle: "BP Ship Weapon",     equipKey: "shipWeaponId", icon: "💥" },
     { tier: 7,  unlockAt: 18,  kind: "pet",   id: "star-fox",          name: "Star Fox",          subtitle: "Space Pet",          icon: "🐾" },
-    { tier: 8,  unlockAt: 22,  kind: "item",  id: "hat-cap",           name: "Pilot Cap",         subtitle: "Pet Hat",            equipKey: "petHatId",     icon: "🧢" },
+    { tier: 8,  unlockAt: 22,  kind: "item",  id: "hat-visor",         name: "Cyber Holo-Visor",  subtitle: "BP Pet Visor",       equipKey: "petHatId",     icon: "🕶️" },
     { tier: 9,  unlockAt: 24,  kind: "ship",  id: "saucer-zing",       name: "Saucer Zing",       subtitle: "Spaceship",          icon: "🛸" },
     { tier: 10, unlockAt: 28,  kind: "pet",   id: "luna-panda",        name: "Luna Panda",        subtitle: "Space Pet",          icon: "🐾" },
     { tier: 11, unlockAt: 34,  kind: "ship",  id: "astro-blimp",       name: "Astro Blimp",       subtitle: "Spaceship",          icon: "🚀" },

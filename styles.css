@@ -1918,6 +1918,23 @@ button:active {
   animation: twinklePulse 2s ease-in-out infinite;
 }
 
+.pet-svg.anim-starhop {
+  animation: petCustomStarhop 1.4s ease-in-out infinite;
+}
+
+@keyframes petCustomStarhop {
+  0%, 100% { transform: translateY(0) rotate(0deg) scale(1); }
+  40% { transform: translateY(-10px) rotate(-8deg) scale(1.06); }
+  70% { transform: translateY(-3px) rotate(6deg) scale(1.02); }
+}
+
+.item-shop-preview svg {
+  height: 44px;
+  width: 100%;
+  display: block;
+  margin: 0 auto 4px;
+}
+
 .ship-svg .ship-flame {
   transform-box: fill-box;
   transform-origin: right center;

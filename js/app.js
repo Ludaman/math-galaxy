@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.1.0";
+  const APP_VERSION = "v1.1.1";
 
   let root = window.GameStorage.loadRoot();
   let state = root.kids[root.activeKidId];
@@ -385,8 +385,8 @@
       const bossUnlocked = partialPct >= 50;
       const isLocked = isSubLessonLocked(sub.id);
       const lockIconSvg = isLocked
-        ? `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5" fill="currentColor" fill-opacity="0.22"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1.4" fill="currentColor" stroke="none"/></svg>`
-        : `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2.5"/><path d="M8 11V6.5a4 4 0 0 1 7.6-1.7"/></svg>`;
+        ? `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 11V7A4 4 0 0 1 16 7V11"/><circle cx="12" cy="16" r="1.5" fill="#131938" stroke="none"/></svg>`
+        : `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="11" width="13" height="10" rx="2.5"/><path d="M10 11V7A3.5 3.5 0 0 0 3 7V8.8"/></svg>`;
 
       const card = document.createElement("div");
       card.className = `sublesson-card ${isMastered ? "mastered" : ""} ${isLocked ? "excluded-quickplay" : ""}`;

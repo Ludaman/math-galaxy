@@ -145,5 +145,38 @@ window.GAME_REWARDS = {
     { id: "npc_1", name: "Cadet Pip",    operation: "addition",       subLessonTitle: "Sums up to 10",       correct: 8,  total: 10, elapsedSec: 34.5, isNpc: true },
     { id: "npc_2", name: "Robo-7",       operation: "multiplication", subLessonTitle: "Tables of 2, 5 & 10", correct: 9,  total: 10, elapsedSec: 26.2, isNpc: true },
     { id: "npc_3", name: "Captain Nova", operation: "division",       subLessonTitle: "Divide by 2, 5 & 10", correct: 10, total: 10, elapsedSec: 21.8, isNpc: true }
+  ],
+
+  pilotRanks: [
+    { id: "rank-cadet",     minCorrect: 0,   title: "Space Cadet",      icon: "🛰️", color: "#94a3b8" },
+    { id: "rank-rookie",    minCorrect: 15,  title: "Orbit Rookie",     icon: "🛸", color: "#38bdf8" },
+    { id: "rank-pilot",     minCorrect: 40,  title: "Star Pilot",       icon: "🚀", color: "#34d399" },
+    { id: "rank-ace",       minCorrect: 80,  title: "Comet Ace",        icon: "☄️", color: "#a78bfa" },
+    { id: "rank-captain",   minCorrect: 140, title: "Nebula Captain",   icon: "🌌", color: "#f472b6" },
+    { id: "rank-commander", minCorrect: 220, title: "Galaxy Commander", icon: "👑", color: "#fbbf24" }
+  ],
+
+  badges: [
+    { id: "badge-first-flight", name: "First Liftoff",    icon: "🚀", desc: "Solve your first 5 problems" },
+    { id: "badge-streak-10",    name: "Hot Streak",       icon: "🔥", desc: "Reach a 10-answer streak" },
+    { id: "badge-daily-3",      name: "Daily Explorer",   icon: "☀️", desc: "Play 3 days in a row" },
+    { id: "badge-boss-slayer",  name: "Boss Vanquisher",  icon: "👾", desc: "Defeat a Sub-Lesson Boss" },
+    { id: "badge-star-50",      name: "Star Gatherer",    icon: "⭐", desc: "Solve 50 total problems" },
+    { id: "badge-star-150",     name: "Supernova Hero",   icon: "🌟", desc: "Solve 150 total problems" },
+    { id: "badge-pet-pal",      name: "Best Pet Pal",     icon: "💖", desc: "Spoil your pet with 5 treats or toys" }
+  ],
+
+  petTreats: [
+    { id: "treat-starberry",   name: "Starberry Bite",   icon: "🍓", cost: 5,  moodGain: 15, reaction: "Yum! Sweet starberries! 💖" },
+    { id: "treat-cometcrunch", name: "Comet Crunch",     icon: "🍪", cost: 8,  moodGain: 25, reaction: "CRUNCH! Cosmic cookie power! ⭐" },
+    { id: "treat-nebulamilk",  name: "Nebula Milkshake", icon: "🥤", cost: 12, moodGain: 35, reaction: "Slurp! Creamy galaxy fuel! 🚀" },
+    { id: "treat-galaxycake",  name: "Galaxy Cupcake",   icon: "🧁", cost: 18, moodGain: 50, reaction: "FROSTING HEAVEN! Best day ever! 🎉" }
+  ],
+
+  hangarToys: [
+    { id: "toy-ball",    name: "Asteroid Bouncer",    icon: "☄️", cost: 15, moodGain: 15, reaction: "Boing! Caught the bouncy meteor! 🐾" },
+    { id: "toy-laser",   name: "Starlight Laser",     icon: "🔴", cost: 22, moodGain: 20, reaction: "Zoom! Chasing the cosmic dot! ⚡" },
+    { id: "toy-frisbee", name: "Holo Ring Frisbee",   icon: "🥏", cost: 30, moodGain: 25, reaction: "Mid-air flip catch! Whoa! 🌟" },
+    { id: "toy-rocket",  name: "Mini Squeaky Rocket", icon: "🚀", cost: 40, moodGain: 30, reaction: "Squeak-squeak! Ready to fly! 💫" }
   ]
 };

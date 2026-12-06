@@ -10,7 +10,7 @@ window.GameStorage = (function () {
   const MAX_STATS_ENTRIES = 3000;
   const MAX_LEADERBOARD_ENTRIES = 100;
   const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-  const ALLOWED_LAYOUTS = new Set(["mixed", "horizontal", "vertical"]);
+  const ALLOWED_LAYOUTS = new Set(["mix", "mixed", "horizontal", "vertical"]);
 
   function sanitizeText(raw, maxLen, fallback) {
     if (raw === null || raw === undefined) return fallback || "";
@@ -56,7 +56,13 @@ window.GameStorage = (function () {
       totalCorrect: 0,
       totalAttempted: 0,
       bestStreak: 0,
-      problemLayout: "mixed",
+      dailyStreak: 0,
+      lastDailyBonusDate: "",
+      petHappiness: 65,
+      petTreatsGiven: 0,
+      bossWins: 0,
+      earnedBadges: [],
+      problemLayout: "mix",
       unlockedItems: [
         "paint-cobalt",
         "trail-classic",
@@ -158,13 +164,24 @@ window.GameStorage = (function () {
         ).slice(0, 200)
       : [];
 
+    const lastDailyBonusDate =
+      typeof raw.lastDailyBonusDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(raw.lastDailyBonusDate.trim())
+        ? raw.lastDailyBonusDate.trim()
+        : "";
+
     return {
       pilotName: name,
       coins: clampInt(raw.coins, 0, 10000000, base.coins),
       totalCorrect: clampInt(raw.totalCorrect, 0, 10000000, 0),
       totalAttempted: clampInt(raw.totalAttempted, 0, 10000000, 0),
       bestStreak: clampInt(raw.bestStreak, 0, 100000, 0),
-      problemLayout: ALLOWED_LAYOUTS.has(raw.problemLayout) ? raw.problemLayout : "mixed",
+      dailyStreak: clampInt(raw.dailyStreak, 0, 10000, 0),
+      lastDailyBonusDate,
+      petHappiness: clampInt(raw.petHappiness, 0, 100, base.petHappiness),
+      petTreatsGiven: clampInt(raw.petTreatsGiven, 0, 100000, 0),
+      bossWins: clampInt(raw.bossWins, 0, 100000, 0),
+      earnedBadges: sanitizeStringArray(raw.earnedBadges, 100, 48, idRegex),
+      problemLayout: ALLOWED_LAYOUTS.has(raw.problemLayout) ? raw.problemLayout : "mix",
       equipped: normalizeEquipped(raw.equipped, base.equipped),
       unlockedItems: Array.from(
         new Set([...base.unlockedItems, ...sanitizeStringArray(raw.unlockedItems, 300, 48, idRegex)])
@@ -348,7 +365,13 @@ window.GameStorage = (function () {
       totalCorrect: clampInt(kid.totalCorrect, 0, 10000000, 0),
       totalAttempted: clampInt(kid.totalAttempted, 0, 10000000, 0),
       bestStreak: clampInt(kid.bestStreak, 0, 100000, 0),
-      problemLayout: ALLOWED_LAYOUTS.has(kid.problemLayout) ? kid.problemLayout : "mixed",
+      dailyStreak: clampInt(kid.dailyStreak, 0, 10000, 0),
+      lastDailyBonusDate: typeof kid.lastDailyBonusDate === "string" ? kid.lastDailyBonusDate : "",
+      petHappiness: clampInt(kid.petHappiness, 0, 100, 65),
+      petTreatsGiven: clampInt(kid.petTreatsGiven, 0, 100000, 0),
+      bossWins: clampInt(kid.bossWins, 0, 100000, 0),
+      earnedBadges: Array.isArray(kid.earnedBadges) ? kid.earnedBadges : [],
+      problemLayout: ALLOWED_LAYOUTS.has(kid.problemLayout) ? kid.problemLayout : "mix",
       unlockedItems: Array.isArray(kid.unlockedItems) ? kid.unlockedItems : [],
       equipped: kid.equipped || {},
       claimedPassTiers: Array.isArray(kid.claimedPassTiers) ? kid.claimedPassTiers : [],

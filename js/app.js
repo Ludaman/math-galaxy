@@ -2,7 +2,61 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.1.6";
+  const APP_VERSION = "v1.2.0";
+
+  function getLocalDateKey(dateObj) {
+    const d = dateObj || new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, "0");
+    const day = String(d.getDate()).padStart(2, "0");
+    return `${y}-${m}-${day}`;
+  }
+
+  function getYesterdayDateKey() {
+    const d = new Date();
+    d.setDate(d.getDate() - 1);
+    return getLocalDateKey(d);
+  }
+
+  function getPilotRank(totalCorrect) {
+    const ranks = window.GAME_REWARDS.pilotRanks || [];
+    let current = ranks[0] || { id: "rank-cadet", minCorrect: 0, title: "Space Cadet", icon: "🛰️", color: "#94a3b8" };
+    let next = null;
+    for (let i = 0; i < ranks.length; i++) {
+      if ((totalCorrect || 0) >= ranks[i].minCorrect) {
+        current = ranks[i];
+        next = ranks[i + 1] || null;
+      }
+    }
+    return { current, next };
+  }
+
+  function syncEarnedBadges(kidObj) {
+    const k = kidObj || state;
+    if (!k) return [];
+    const earned = new Set(Array.isArray(k.earnedBadges) ? k.earnedBadges : []);
+    if ((k.totalCorrect || 0) >= 5) earned.add("badge-first-flight");
+    if ((k.bestStreak || 0) >= 10) earned.add("badge-streak-10");
+    if ((k.dailyStreak || 0) >= 3) earned.add("badge-daily-3");
+    if ((k.bossWins || 0) >= 1) earned.add("badge-boss-slayer");
+    if ((k.totalCorrect || 0) >= 50) earned.add("badge-star-50");
+    if ((k.totalCorrect || 0) >= 150) earned.add("badge-star-150");
+    if ((k.petTreatsGiven || 0) >= 5) earned.add("badge-pet-pal");
+    k.earnedBadges = Array.from(earned);
+    return k.earnedBadges;
+  }
+
+  function checkAndAwardDailyBonus() {
+    const today = getLocalDateKey(new Date());
+    if (state.lastDailyBonusDate === today) return null;
+    const yesterday = getYesterdayDateKey();
+    state.dailyStreak = state.lastDailyBonusDate === yesterday ? (state.dailyStreak || 0) + 1 : 1;
+    state.lastDailyBonusDate = today;
+    const bonusCoins = 15 + Math.min(10, Math.max(0, (state.dailyStreak - 1) * 2));
+    state.coins += bonusCoins;
+    syncEarnedBadges(state);
+    return { bonusCoins, dailyStreak: state.dailyStreak };
+  }
 
   let root = window.GameStorage.loadRoot();
   let state = root.kids[root.activeKidId];
@@ -228,6 +282,25 @@
     $("coins-count").textContent = state.coins;
     $("solved-count").textContent = state.totalCorrect;
     $("mute-btn").textContent = root.muted ? "🔇" : "🔊";
+
+    const rankPill = $("active-rank-pill");
+    if (rankPill) {
+      const { current } = getPilotRank(state.totalCorrect);
+      rankPill.textContent = `${current.icon} ${current.title}`;
+      rankPill.style.borderColor = current.color;
+    }
+
+    const dailyPill = $("daily-bonus-pill");
+    if (dailyPill) {
+      const today = getLocalDateKey(new Date());
+      const claimedToday = state.lastDailyBonusDate === today;
+      dailyPill.classList.toggle("done", claimedToday);
+      dailyPill.classList.toggle("ready", !claimedToday);
+      dailyPill.textContent = claimedToday
+        ? `🔥 ${Math.max(1, state.dailyStreak || 1)}d Streak ✓`
+        : "☀️ Daily Bonus!";
+    }
+
     if ($("help-app-version")) $("help-app-version").textContent = APP_VERSION;
   }
 
@@ -591,29 +664,52 @@
   function generateDistractors(problem, count) {
     const ans = problem.a;
 
-    // Fraction answer distractors (string "n/d")
-    if (typeof ans === "string" && ans.includes("/")) {
-      const [nStr, dStr] = ans.split("/");
-      const n = parseInt(nStr, 10);
-      const d = parseInt(dStr, 10);
+    // Fraction answer distractors (string "n/d" or whole-number string like "2" in div-fractions)
+    if (typeof ans === "string" && (ans.includes("/") || String(problem.q).includes("/"))) {
       const candidates = new Set();
-
-      // Common denominator mistakes or nearby numerators
-      if (n > 1) candidates.add(`${n - 1}/${d}`);
-      candidates.add(`${n + 1}/${d}`);
-      if (n > 2) candidates.add(`${n - 2}/${d}`);
-      candidates.add(`${n + 2}/${d}`);
-      candidates.add(`${n}/${d + d}`);
-      if (d > 2) candidates.add(`${n}/${d - 1}`);
-      candidates.add(`${n}/${d + 1}`);
-
-      const g = gcd(n, d);
-      if (g > 1) {
-        candidates.add(`${n / g}/${d / g}`);
+      if (ans.includes("/")) {
+        const [nStr, dStr] = ans.split("/");
+        const n = parseInt(nStr, 10);
+        const d = parseInt(dStr, 10);
+        if (n > 1) candidates.add(`${n - 1}/${d}`);
+        candidates.add(`${n + 1}/${d}`);
+        if (n > 2) candidates.add(`${n - 2}/${d}`);
+        candidates.add(`${n + 2}/${d}`);
+        candidates.add(`${n}/${d + d}`);
+        if (d > 2) candidates.add(`${n}/${d - 1}`);
+        candidates.add(`${n}/${d + 1}`);
+        const g = gcd(n, d);
+        if (g > 1) candidates.add(`${n / g}/${d / g}`);
+      } else {
+        const w = parseInt(ans, 10) || 1;
+        if (w > 1) candidates.add(String(w - 1));
+        candidates.add(String(w + 1));
+        candidates.add(String(w + 2));
+        candidates.add(`1/${w}`);
       }
-      ["1/2", "1/3", "2/3", "1/4", "3/4", "2/5", "3/5"].forEach((f) => candidates.add(f));
+      ["1/2", "1/3", "2/3", "1/4", "3/4", "2/5", "3/5", "1/6", "5/6"].forEach((f) => candidates.add(f));
 
       const valid = Array.from(candidates).filter((v) => v !== ans);
+      for (let i = valid.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [valid[i], valid[j]] = [valid[j], valid[i]];
+      }
+      return valid.slice(0, count);
+    }
+
+    // Decimal distractors (cleanly rounded so no 0.30000000004 float noise)
+    const isDecimalProblem =
+      typeof ans === "number" && (!Number.isInteger(ans) || String(problem.q).includes("."));
+    if (isDecimalProblem) {
+      const decCandidates = new Set();
+      const deltas = [0.1, -0.1, 0.2, -0.2, 0.5, -0.5, 1, -1, 0.05, -0.05, 0.3, -0.3, 0.4, -0.4];
+      const decimals = (String(ans).split(".")[1] || "").length;
+      const roundDec = (num) => Number(num.toFixed(Math.max(1, Math.min(2, decimals))));
+      deltas.forEach((d) => {
+        const val = roundDec(ans + d);
+        if (val >= 0 && Math.abs(val - ans) > 1e-6) decCandidates.add(val);
+      });
+      const valid = Array.from(decCandidates);
       for (let i = valid.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [valid[i], valid[j]] = [valid[j], valid[i]];
@@ -624,6 +720,21 @@
     const parts = parseMathPrompt(problem.q);
     const candidates = new Set();
     const allowNegatives = ans < 0 || String(problem.q).includes("-");
+
+    // Exponent distractor (common base * exp mistake)
+    const expMatch = String(problem.q).trim().match(/^(\d+)([¹²³⁴⁵])$/);
+    if (expMatch) {
+      const expMap = { "¹": 1, "²": 2, "³": 3, "⁴": 4, "⁵": 5 };
+      const base = parseInt(expMatch[1], 10);
+      const exp = expMap[expMatch[2]] || 2;
+      candidates.add(base * exp);
+      candidates.add(base * (exp + 1));
+      candidates.add(base * base);
+      if (base === 10) {
+        candidates.add(ans * 10);
+        if (ans >= 10) candidates.add(Math.round(ans / 10));
+      }
+    }
 
     if (parts) {
       const l = parseInt(parts.left, 10);
@@ -1043,24 +1154,26 @@
     if (typeof expected === "string") {
       return clean === expected.trim();
     }
-    if (!/^-?\d+$/.test(clean)) return false;
-    return parseInt(clean, 10) === expected;
+    if (!/^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(clean)) return false;
+    const num = parseFloat(clean);
+    if (!Number.isFinite(num)) return false;
+    return Math.abs(num - expected) < 1e-6;
   }
 
   function parseGeneralBinaryExpr(qText) {
     const str = String(qText || "").trim();
-    // Fraction expression: "1/4 + 2/4" or "5/8 - 1/8"
-    const fracM = str.match(/^(\d+\/\d+)\s*([+\-−])\s*(\d+\/\d+)$/);
-    if (fracM) {
+    // Fraction expression (e.g. "1/4 + 2/4", "2/3 × 3/4", "1/2 ÷ 2")
+    const fracM = str.match(/^(\d+\/\d+|\d+)\s*([+\-−×÷])\s*(\d+\/\d+|\d+)$/);
+    if (fracM && (fracM[1].includes("/") || fracM[3].includes("/"))) {
       return { left: fracM[1], op: fracM[2] === "-" ? "−" : fracM[2], right: fracM[3], isFraction: true };
     }
-    // Integer expression (with optional negative parentheses like "(-4) × (-5)" or "4 - (-3)")
-    const intM = str.match(/^\(?(-?\d+)\)?\s*([+\-−×÷])\s*\(?(-?\d+)\)?$/);
-    if (intM) {
+    // Integer or decimal expression (with optional negative parentheses)
+    const numM = str.match(/^\(?(-?\d+(?:\.\d+)?)\)?\s*([+\-−×÷])\s*\(?(-?\d+(?:\.\d+)?)\)?$/);
+    if (numM) {
       return {
-        left: intM[1],
-        op: intM[2] === "-" ? "−" : intM[2],
-        right: intM[3],
+        left: numM[1],
+        op: numM[2] === "-" ? "−" : numM[2],
+        right: numM[3],
         isFraction: false
       };
     }
@@ -1077,9 +1190,17 @@
   }
 
   function buildMysteryPrompt(q) {
+    const strQ = String(q.q).trim();
+    if (strQ.includes("=")) {
+      return {
+        text: `${strQ}  (x = ?)`,
+        expected: q.a,
+        fullEq: `${strQ} (x = ${q.a})`
+      };
+    }
     const parsed = parseGeneralBinaryExpr(q.q);
     if (!parsed) {
-      const isFracOnly = /^\d+\/\d+$/.test(String(q.q).trim());
+      const isFracOnly = /^\d+\/\d+$/.test(strQ);
       return {
         text: isFracOnly ? `Simplify ${q.q} = ?` : `${q.q} = ?`,
         expected: q.a,
@@ -1088,23 +1209,33 @@
     }
     const hideLeft = Math.random() < 0.5;
     const fmtSide = (val) => (val.startsWith("-") ? `(${val})` : val);
+    const parseNumOrStr = (val) => (parsed.isFraction ? val : Number(val));
     if (hideLeft) {
       return {
         text: `? ${parsed.op} ${fmtSide(parsed.right)} = ${q.a}`,
-        expected: parsed.isFraction ? parsed.left : parseInt(parsed.left, 10),
+        expected: parseNumOrStr(parsed.left),
         fullEq: `${fmtSide(parsed.left)} ${parsed.op} ${fmtSide(parsed.right)} = ${q.a}`
       };
     }
     return {
       text: `${fmtSide(parsed.left)} ${parsed.op} ? = ${q.a}`,
-      expected: parsed.isFraction ? parsed.right : parseInt(parsed.right, 10),
+      expected: parseNumOrStr(parsed.right),
       fullEq: `${fmtSide(parsed.left)} ${parsed.op} ${fmtSide(parsed.right)} = ${q.a}`
     };
   }
 
   function buildScannerStatement(q) {
+    const strQ = String(q.q).trim();
     const isTrue = Math.random() < 0.5;
-    const isFracOnly = /^\d+\/\d+$/.test(String(q.q).trim());
+    if (strQ.includes("=")) {
+      const shownVal = isTrue ? q.a : generateDistractors(q, 1)[0];
+      return {
+        text: `${strQ}   (x = ${shownVal})`,
+        expectedBool: isTrue,
+        fullEq: `${strQ} (x = ${q.a})`
+      };
+    }
+    const isFracOnly = /^\d+\/\d+$/.test(strQ);
     const prefix = isFracOnly ? "Simplify: " : "";
     if (isTrue) {
       return { text: `${prefix}${q.q} = ${q.a}`, expectedBool: true, fullEq: `${q.q} = ${q.a}` };
@@ -1211,8 +1342,9 @@
       const needsSpecialKeys = mission.questions.some(
         (pq) =>
           (typeof pq.a === "string" && pq.a.includes("/")) ||
-          (typeof pq.a === "number" && pq.a < 0) ||
+          (typeof pq.a === "number" && (pq.a < 0 || !Number.isInteger(pq.a))) ||
           String(pq.q).includes("/") ||
+          String(pq.q).includes(".") ||
           String(pq.q).includes("(-") ||
           String(pq.q).trim().startsWith("-")
       );
@@ -1301,11 +1433,14 @@
       return;
     }
 
-    const isFracOnly = /^\d+\/\d+$/.test(String(q.q).trim());
-    if (isFracOnly || String(q.q).includes("/")) {
+    const strQ = String(q.q).trim();
+    const isFracOnly = /^\d+\/\d+$/.test(strQ);
+    const hasEquals = strQ.includes("=");
+    if (isFracOnly || strQ.includes("/") || hasEquals) {
       promptEl.classList.remove("is-vertical");
       ansEl.classList.remove("vertical-aligned");
-      promptEl.innerHTML = formatPromptHtml(isFracOnly ? q.q : `${q.q} = ?`, isFracOnly);
+      const displayExpr = isFracOnly ? strQ : hasEquals ? strQ : `${strQ} = ?`;
+      promptEl.innerHTML = formatPromptHtml(displayExpr, isFracOnly);
       return;
     }
 
@@ -1349,8 +1484,13 @@
       $("ast-wave-num").textContent = mission.index + 1;
       $("ast-streak").textContent = mission.streak;
       $("ast-coins").textContent = mission.coinsEarned;
-      const isFracOnly = /^\d+\/\d+$/.test(String(q.q).trim());
-      $("ast-prompt").innerHTML = formatPromptHtml(isFracOnly ? q.q : `${q.q} = ?`, isFracOnly);
+      const strQ = String(q.q).trim();
+      const isFracOnly = /^\d+\/\d+$/.test(strQ);
+      const hasEquals = strQ.includes("=");
+      $("ast-prompt").innerHTML = formatPromptHtml(
+        isFracOnly || hasEquals ? strQ : `${strQ} = ?`,
+        isFracOnly
+      );
       const astHint = $("ast-rule-hint");
       if (q.ruleHint) {
         astHint.textContent = q.ruleHint;
@@ -1387,7 +1527,7 @@
       mission.currentFullEq = sObj.fullEq;
     } else {
       mission.currentExpected = q.a;
-      mission.currentFullEq = `${q.q} = ${q.a}`;
+      mission.currentFullEq = String(q.q).includes("=") ? `${q.q} (x = ${q.a})` : `${q.q} = ${q.a}`;
     }
 
     $("hud-q-num").textContent = mission.index + 1;
@@ -1453,8 +1593,16 @@
       return;
     }
     if (key === "/") {
-      if (/\d/.test(mission.input) && !mission.input.includes("/") && mission.input.length < 7) {
+      if (/\d/.test(mission.input) && !mission.input.includes("/") && !mission.input.includes(".") && mission.input.length < 7) {
         mission.input += "/";
+        window.SoundFX.click();
+        updateAnswerDisplay();
+      }
+      return;
+    }
+    if (key === ".") {
+      if (!mission.input.includes(".") && !mission.input.includes("/") && mission.input.length < 7) {
+        mission.input = mission.input === "" || mission.input === "-" ? `${mission.input}0.` : `${mission.input}.`;
         window.SoundFX.click();
         updateAnswerDisplay();
       }
@@ -1492,7 +1640,7 @@
 
   function submitAnswer() {
     if (!mission || mission.locked || mission.input === "" || mission.mode === "scanner") return;
-    if (mission.input === "-" || mission.input.endsWith("/")) return;
+    if (mission.input === "-" || mission.input.endsWith("/") || mission.input.endsWith(".")) return;
     const raw = mission.input.trim();
     evaluateAnswer(isAnswerMatch(raw, mission.currentExpected), raw);
   }
@@ -1673,10 +1821,18 @@
     if (mission.bossBattle && mission.bossHp <= 0) {
       mission.coinsEarned += 15;
       state.coins += 15;
+      state.bossWins = (state.bossWins || 0) + 1;
     }
 
-    // Claim any newly reached Battle Pass tiers (coins, items, ships, pets)
+    // Claim daily launch bonus once per calendar day per kid profile
+    const dailyReward = checkAndAwardDailyBonus();
+    if (dailyReward) {
+      mission.coinsEarned += dailyReward.bonusCoins;
+    }
+
+    // Claim any newly reached Battle Pass tiers (coins, items, ships, pets) & sync badges
     const newlyUnlocked = claimEligibleBattlePassTiers();
+    syncEarnedBadges(state);
 
     if (newlyUnlocked.length > 0) {
       window.SoundFX.unlock();
@@ -1743,11 +1899,18 @@
       unlockCallout.classList.add("hidden");
     }
 
-    // Trigger Mystery Egg hatching animation if any new pet unlocked!
+    // Trigger Mystery Egg hatching animation first, then Daily Launch Bonus (or Daily Bonus immediately)
     const newlyHatchedPetTier = newlyUnlocked.find((u) => u.kind === "pet");
     if (newlyHatchedPetTier) {
       const petObj = window.GAME_REWARDS.pets.find((p) => p.id === newlyHatchedPetTier.id);
-      if (petObj) triggerEggHatchReveal(petObj);
+      if (petObj) {
+        pendingDailyBonus = dailyReward || null;
+        triggerEggHatchReveal(petObj);
+      } else if (dailyReward) {
+        showDailyBonusModal(dailyReward);
+      }
+    } else if (dailyReward) {
+      showDailyBonusModal(dailyReward);
     }
 
     const reviewList = $("summary-review-list");
@@ -1763,6 +1926,27 @@
   }
 
   let hatchReadyToClose = false;
+  let pendingDailyBonus = null;
+
+  function showDailyBonusModal(reward) {
+    const modal = $("daily-bonus-modal");
+    if (!modal || !reward) return;
+    $("daily-bonus-coins").textContent = `+${reward.bonusCoins} 🪙`;
+    $("daily-bonus-msg").textContent =
+      `Awesome job today, ${state.pilotName}! Thanks for flying — come back tomorrow to grow your streak!`;
+    $("daily-streak-badge").textContent =
+      reward.dailyStreak === 1
+        ? "🔥 Day 1 Streak Started!"
+        : `🔥 ${reward.dailyStreak}-Day Launch Streak!`;
+    modal.classList.remove("hidden");
+    window.SoundFX.unlock();
+  }
+
+  function closeDailyBonusModal() {
+    const modal = $("daily-bonus-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    modal.classList.add("hidden");
+  }
 
   function triggerEggHatchReveal(petObj) {
     const modal = $("egg-hatch-modal");
@@ -1808,6 +1992,11 @@
     hatchReadyToClose = false;
     modal.classList.add("hidden");
     modal.classList.remove("hatch-ready");
+    if (pendingDailyBonus) {
+      const reward = pendingDailyBonus;
+      pendingDailyBonus = null;
+      showDailyBonusModal(reward);
+    }
   }
 
   function exitMissionToMenu(options) {
@@ -1839,6 +2028,50 @@
     $("hangar-ship-name").textContent = shipObj.name;
     $("hangar-pet-name").textContent = petObj.name;
     $("hangar-total-solved").textContent = state.totalCorrect;
+
+    const moodVal = Math.max(0, Math.min(100, state.petHappiness ?? 65));
+    const moodWord = moodVal >= 95 ? "Overjoyed!" : moodVal >= 75 ? "Super Happy!" : moodVal >= 45 ? "Happy" : "Hungry";
+    if ($("hangar-pet-mood")) {
+      $("hangar-pet-mood").textContent = `💖 Mood: ${moodVal}% (${moodWord})`;
+    }
+
+    // Pilot Rank & Badges
+    syncEarnedBadges(state);
+    const rankBanner = $("hangar-rank-banner");
+    const badgesGrid = $("hangar-badges-grid");
+    if (rankBanner) {
+      const { current, next } = getPilotRank(state.totalCorrect);
+      const nextText = next
+        ? `${next.minCorrect - state.totalCorrect} more ⭐ to ${next.icon} ${escapeHtml(next.title)}`
+        : "Highest Galaxy Rank Reached! 🌟";
+      rankBanner.innerHTML = `
+        <div class="rank-title-group">
+          <span class="rank-icon-big">${current.icon}</span>
+          <div>
+            <div style="font-weight:800; font-size:1.05rem;">Rank: ${escapeHtml(current.title)}</div>
+            <div class="muted" style="font-size:0.8rem;">${nextText}</div>
+          </div>
+        </div>
+        <span class="badge">${(state.earnedBadges || []).length}/${(rewards.badges || []).length} Badges</span>
+      `;
+    }
+    if (badgesGrid && Array.isArray(rewards.badges)) {
+      const earnedSet = new Set(state.earnedBadges || []);
+      badgesGrid.innerHTML = rewards.badges
+        .map((b) => {
+          const got = earnedSet.has(b.id);
+          return `
+            <div class="badge-chip ${got ? "earned" : "locked"}">
+              <span class="badge-chip-ico">${got ? b.icon : "🔒"}</span>
+              <div>
+                <div class="badge-chip-title">${escapeHtml(b.name)}</div>
+                <div class="badge-chip-desc">${escapeHtml(b.desc)}</div>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
 
     // Unlock Track
     const trackGrid = $("unlock-track-grid");
@@ -1893,6 +2126,87 @@
     // Customization Options
     const content = $("hangar-custom-content");
     content.innerHTML = "";
+
+    if (activeCustomTab === "treats") {
+      const triggerHangarPetJoy = (reactionText, moodGain) => {
+        state.petHappiness = Math.min(100, (state.petHappiness ?? 65) + moodGain);
+        state.petTreatsGiven = (state.petTreatsGiven || 0) + 1;
+        syncEarnedBadges(state);
+        saveState();
+        renderTopBar();
+        renderHangar();
+        const bubble = $("hangar-pet-reaction");
+        if (bubble) {
+          bubble.textContent = reactionText;
+          bubble.classList.remove("hidden");
+        }
+        triggerPetReaction("pet-flip", $("hangar-pet-preview"));
+      };
+
+      const treatsTitle = document.createElement("h4");
+      treatsTitle.className = "custom-group-title";
+      treatsTitle.textContent = "Space Pet Treats (Feed Anytime with Coins)";
+      content.appendChild(treatsTitle);
+
+      const treatsGrid = document.createElement("div");
+      treatsGrid.className = "custom-options-grid";
+      (rewards.petTreats || []).forEach((t) => {
+        const btn = document.createElement("button");
+        btn.className = "item-btn";
+        btn.innerHTML = `
+          <div><span>${t.icon} </span><strong>${escapeHtml(t.name)}</strong></div>
+          <div class="muted" style="font-size:0.75rem;">+${t.moodGain}% Pet Mood</div>
+          <div class="muted" style="font-size:0.8rem;">Feed: ${t.cost} 🪙</div>
+        `;
+        btn.addEventListener("click", () => {
+          if (state.coins >= t.cost) {
+            state.coins -= t.cost;
+            window.SoundFX.unlock();
+            triggerHangarPetJoy(`${t.icon} ${t.reaction}`, t.moodGain);
+          } else {
+            window.SoundFX.wrong();
+            alert(`You need ${t.cost - state.coins} more Star Coins! Play more math missions to earn coins.`);
+          }
+        });
+        treatsGrid.appendChild(btn);
+      });
+      content.appendChild(treatsGrid);
+
+      const toysTitle = document.createElement("h4");
+      toysTitle.className = "custom-group-title";
+      toysTitle.textContent = "Hangar Toys (Unlock Once, Play Forever)";
+      content.appendChild(toysTitle);
+
+      const toysGrid = document.createElement("div");
+      toysGrid.className = "custom-options-grid";
+      (rewards.hangarToys || []).forEach((toy) => {
+        const owned = state.unlockedItems.includes(toy.id);
+        const btn = document.createElement("button");
+        btn.className = `item-btn ${owned ? "equipped" : "locked-item"}`;
+        btn.innerHTML = `
+          <div><span>${toy.icon} </span><strong>${escapeHtml(toy.name)}</strong></div>
+          <div class="muted" style="font-size:0.75rem;">+${toy.moodGain}% Mood when played</div>
+          <div class="muted" style="font-size:0.8rem;">${owned ? "Owned — Tap to Play!" : `Buy: ${toy.cost} 🪙`}</div>
+        `;
+        btn.addEventListener("click", () => {
+          if (owned) {
+            window.SoundFX.click();
+            triggerHangarPetJoy(`${toy.icon} ${toy.reaction}`, toy.moodGain);
+          } else if (state.coins >= toy.cost) {
+            state.coins -= toy.cost;
+            state.unlockedItems.push(toy.id);
+            window.SoundFX.unlock();
+            triggerHangarPetJoy(`${toy.icon} Unlocked & played! ${toy.reaction}`, toy.moodGain);
+          } else {
+            window.SoundFX.wrong();
+            alert(`You need ${toy.cost - state.coins} more Star Coins! Play more math missions to earn coins.`);
+          }
+        });
+        toysGrid.appendChild(btn);
+      });
+      content.appendChild(toysGrid);
+      return;
+    }
 
     const groups =
       activeCustomTab === "ship"
@@ -2135,11 +2449,18 @@
             ? `${item.secPerCorrect.toFixed(2)}s / Q`
             : `${item.correct}/${item.total} (${item.elapsedSec}s)`;
         const isActiveKid = !item.isNpc && item.profileId === root.activeKidId;
+        const kidProfile = !item.isNpc && item.profileId ? root.kids[item.profileId] : null;
+        const rankStr = kidProfile
+          ? (() => {
+              const r = getPilotRank(kidProfile.totalCorrect).current;
+              return `<span class="muted" style="font-size:0.76rem;">${r.icon} ${escapeHtml(r.title)}</span>`;
+            })()
+          : "";
         const badgeIcon = item.isNpc
           ? '<span class="muted">(Bot)</span>'
           : isActiveKid
-          ? "⭐ (Playing)"
-          : "🏅";
+          ? `${rankStr} ⭐ (Playing)`
+          : `${rankStr} 🏅`;
         return `
           <div class="lb-row ${item.isNpc ? "" : "player-row"}">
             <div class="lb-rank">#${idx + 1}</div>
@@ -2155,6 +2476,40 @@
   }
 
   function renderLeaderboard() {
+    const familyGrid = $("lb-family-summary");
+    if (familyGrid) {
+      const sortedKids = Object.entries(root.kids).sort(
+        ([, a], [, b]) => (b.totalCorrect || 0) - (a.totalCorrect || 0)
+      );
+      familyGrid.innerHTML = sortedKids
+        .map(([kidId, kid]) => {
+          const isCurrent = kidId === root.activeKidId;
+          const rank = getPilotRank(kid.totalCorrect).current;
+          const kidRuns = root.sharedLeaderboard.filter(
+            (e) => e.profileId === kidId && e.correct >= 3 && !e.chillPractice
+          );
+          const bestSpc =
+            kidRuns.length > 0
+              ? `${Math.min(...kidRuns.map((e) => e.elapsedSec / Math.max(1, e.correct))).toFixed(2)}s/Q`
+              : "—";
+          return `
+            <div class="lb-family-card ${isCurrent ? "active-kid" : ""}">
+              <div class="lb-family-top">
+                <strong>${escapeHtml(kid.pilotName)} ${isCurrent ? '<span class="badge">Playing</span>' : ""}</strong>
+                <span class="rank-mini-pill">${rank.icon} ${escapeHtml(rank.title)}</span>
+              </div>
+              <div class="lb-family-stats">
+                <span>⭐ ${kid.totalCorrect || 0} solved</span>
+                <span>⚡ Best: ${bestSpc}</span>
+                <span>🔥 Streak: ${kid.bestStreak || 0}</span>
+                <span>☀️ ${kid.dailyStreak || 0}d</span>
+              </div>
+            </div>
+          `;
+        })
+        .join("");
+    }
+
     const filter = $("lb-op-filter").value;
     const { bySpeed, byCorrect } = getCombinedLeaderboard(filter);
     $("lb-speed-list").innerHTML = renderLeaderboardRows(bySpeed, "speed");
@@ -2344,6 +2699,15 @@
     });
 
     document.addEventListener("keydown", (e) => {
+      const dailyModal = $("daily-bonus-modal");
+      if (dailyModal && !dailyModal.classList.contains("hidden")) {
+        if (e.key === "Enter" || e.key === " " || e.key === "Escape") {
+          e.preventDefault();
+          window.SoundFX.click();
+          closeDailyBonusModal();
+        }
+        return;
+      }
       const hatchModal = $("egg-hatch-modal");
       if (hatchModal && !hatchModal.classList.contains("hidden")) {
         if (hatchReadyToClose && (e.key === "Enter" || e.key === " " || e.key === "Escape")) {
@@ -2374,6 +2738,7 @@
         e.preventDefault();
         handlePadInput("/");
       }
+      else if (e.key === ".") handlePadInput(".");
       else if (e.key === "Backspace") handlePadInput("back");
       else if (e.key === "Escape") handlePadInput("clear");
       else if (e.key === "Enter") {
@@ -2467,6 +2832,11 @@
       startMission(selectedTableOp, selectedTableSubId);
     });
 
+    $("daily-bonus-modal").addEventListener("click", () => {
+      window.SoundFX.click();
+      closeDailyBonusModal();
+    });
+
     $("egg-hatch-modal").addEventListener("click", (e) => {
       if (!hatchReadyToClose && e.target !== $("hatch-close-btn")) return;
       window.SoundFX.click();
@@ -2499,6 +2869,12 @@
         return;
       }
 
+      const dailyModal = $("daily-bonus-modal");
+      if (dailyModal && !dailyModal.classList.contains("hidden")) {
+        closeDailyBonusModal();
+        ensureHomeHistory();
+        return;
+      }
       const hatchModal = $("egg-hatch-modal");
       if (!hatchModal.classList.contains("hidden")) {
         hatchModal.classList.add("hidden");

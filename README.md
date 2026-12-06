@@ -3,10 +3,10 @@
 A free, privacy-first, mobile-friendly space math game built with plain HTML, CSS, and vanilla JavaScript—no logins, no backend servers, and no tracking.
 
 ## Features
-- **4 Core Math Tracks (42 Sub-Lessons, 856 Problems):**
+- **4 Core Math Tracks (54 Sub-Lessons, 1,096 Problems):**
   - **Addition, Subtraction, Multiplication, and Division**
-  - Covers foundational facts through 3-digit problems, negative numbers, and like-denominator fractions (with dedicated unsimplified vs. simplified exact-answer lessons and in-game rule hints).
-  - **Parent Sub-Lesson Locks (`🔓`/`🔒`):** Control which sub-lessons appear in random Quick Play modes. Multi-digit, fraction, and negative-number sub-lessons start locked by default.
+  - Covers foundational facts through 3-digit problems, negative numbers, decimals, like & unlike fractions, exponents, order of operations (PEMDAS), and one-step algebra.
+  - **Parent Sub-Lesson Locks (`🔓`/`🔒`):** Control which sub-lessons appear in random Quick Play modes. Multi-digit, fraction, negative, decimal, exponent, PEMDAS, and algebra sub-lessons start locked by default.
 - **Multiple Ways to Play:**
   - **Quick Play:** Adaptive mix weighted toward unmastered and missed problems.
   - **Launch / Quick 5 / Boss Battle:** Practice individual sub-lessons with horizontal or vertical layouts and unlock a timed Boss Battle at 50% sub-lesson progress.
@@ -14,8 +14,8 @@ A free, privacy-first, mobile-friendly space math game built with plain HTML, CS
   - **Mystery Pod:** Missing-number equations (e.g., `6 × ? = 42`).
   - **Alien Scanner:** Fast True/False equation verification.
 - **Rewards & Multi-Kid Profiles:**
-  - Star Coins, Battle Pass progression, Mystery Pet Eggs, ship paints/trails/weapons, and pet gear.
-  - Supports multiple local kid profiles and a shared mini leaderboard (managed in **⚙️**).
+  - Star Coins, Daily Launch Bonus streaks, Pilot Ranks & Badges, Battle Pass progression, Mystery Pet Eggs, ship gear, and Pet Treats & Hangar Toys.
+  - Supports multiple local kid profiles and a shared family leaderboard (managed in **⚙️**).
 - **Privacy & Cross-Device Save Transfer (`❓` Help):**
   - Zero server-side storage: all progress stays in browser `localStorage`.
   - Versioned (`MGQ1:` v1 Base64) plain-text **Export / Import** lets parents copy a kid's name, mastery progress, unlocks, and lesson locks across browsers or devices.

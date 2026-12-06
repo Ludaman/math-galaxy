@@ -374,6 +374,68 @@ window.MATH_LESSONS.subtraction = {
         { id: "sub12_19", q: "12 - (-8)", a: 20,  difficulty: 12, bestTime: "N/A" },
         { id: "sub12_20", q: "-15 - 6",   a: -21, difficulty: 12, bestTime: "N/A" }
       ]
+    },
+    {
+      id: "sub-fractions-unlike",
+      level: 13,
+      title: "Fractions (Unlike Denoms)",
+      description: "Find a common denominator, subtract, and simplify to lowest terms.",
+      ruleHint: "Convert to a common denominator and simplify your answer to lowest terms.",
+      defaultLocked: true,
+      masteryTarget: 15,
+      problems: [
+        { id: "sub13_01", q: "1/2 - 1/4",   a: "1/4",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_02", q: "3/4 - 1/2",   a: "1/4",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_03", q: "2/3 - 1/6",   a: "1/2",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_04", q: "5/6 - 1/3",   a: "1/2",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_05", q: "5/6 - 1/2",   a: "1/3",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_06", q: "1/2 - 1/6",   a: "1/3",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_07", q: "3/4 - 1/8",   a: "5/8",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_08", q: "7/8 - 1/2",   a: "3/8",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_09", q: "7/8 - 3/4",   a: "1/8",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_10", q: "5/8 - 1/4",   a: "3/8",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_11", q: "4/5 - 3/10",  a: "1/2",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_12", q: "9/10 - 2/5",  a: "1/2",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_13", q: "7/10 - 1/5",  a: "1/2",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_14", q: "1/2 - 1/10",  a: "2/5",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_15", q: "1/2 - 1/3",   a: "1/6",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_16", q: "2/3 - 1/2",   a: "1/6",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_17", q: "1/3 - 1/4",   a: "1/12", difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_18", q: "3/4 - 1/3",   a: "5/12", difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_19", q: "5/12 - 1/4",  a: "1/6",  difficulty: 13, bestTime: "N/A" },
+        { id: "sub13_20", q: "7/12 - 1/3",  a: "1/4",  difficulty: 13, bestTime: "N/A" }
+      ]
+    },
+    {
+      id: "sub-decimals",
+      level: 14,
+      title: "Decimal Subtraction",
+      description: "Line up decimal points and subtract tenths & hundredths.",
+      ruleHint: "Use the decimal point (.) button when typing decimal answers.",
+      defaultLocked: true,
+      masteryTarget: 15,
+      problems: [
+        { id: "sub14_01", q: "0.9 - 0.4",   a: 0.5,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_02", q: "1.5 - 0.8",   a: 0.7,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_03", q: "3.7 - 1.2",   a: 2.5,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_04", q: "4.6 - 2.9",   a: 1.7,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_05", q: "5 - 1.4",     a: 3.6,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_06", q: "6.2 - 3.5",   a: 2.7,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_07", q: "1 - 0.25",    a: 0.75, difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_08", q: "2.5 - 0.75",  a: 1.75, difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_09", q: "4.25 - 1.75", a: 2.5,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_10", q: "7.8 - 4.3",   a: 3.5,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_11", q: "8.4 - 5.9",   a: 2.5,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_12", q: "10 - 3.25",   a: 6.75, difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_13", q: "9.5 - 4.75",  a: 4.75, difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_14", q: "0.85 - 0.35", a: 0.5,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_15", q: "3.42 - 1.12", a: 2.3,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_16", q: "6.5 - 2.8",   a: 3.7,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_17", q: "12.4 - 6.7",  a: 5.7,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_18", q: "5.1 - 2.6",   a: 2.5,  difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_19", q: "7.25 - 3.5",  a: 3.75, difficulty: 14, bestTime: "N/A" },
+        { id: "sub14_20", q: "15.8 - 9.9",  a: 5.9,  difficulty: 14, bestTime: "N/A" }
+      ]
     }
   ]
 };

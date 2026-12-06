@@ -7,7 +7,7 @@
   <title>Math Galaxy Quest</title>
   <link rel="manifest" href="manifest.json" />
   <meta name="theme-color" content="#1e1b4b" />
-  <link rel="stylesheet" href="styles.css?v=1.1.6" />
+  <link rel="stylesheet" href="styles.css?v=1.2.0" />
 </head>
 <body>
   <div class="stars-bg" aria-hidden="true"></div>
@@ -17,8 +17,12 @@
       <span class="brand-icon">🚀</span>
       <div>
         <h1>Math Galaxy</h1>
-        <div class="active-pilot-badge" title="Switch or rename players in ⚙️">
-          <span>🧑‍🚀</span> <span id="active-kid-label">Kid 1</span>
+        <div class="pilot-header-row">
+          <div class="active-pilot-badge" title="Switch or rename players in ⚙️">
+            <span>🧑‍🚀</span> <span id="active-kid-label">Kid 1</span>
+          </div>
+          <span id="active-rank-pill" class="rank-mini-pill" title="Pilot Rank">🛰️ Space Cadet</span>
+          <span id="daily-bonus-pill" class="daily-bonus-pill" title="Finish 1 mission today for a Daily Launch Bonus!">☀️ Daily Bonus</span>
         </div>
       </div>
     </div>
@@ -215,8 +219,9 @@
 
           <div id="numpad-grid" class="numpad" role="group" aria-label="Number pad">
             <div id="pad-special-row" class="pad-special-row hidden">
-              <button id="pad-neg-btn" class="pad-btn pad-special" data-key="-">− Negative</button>
-              <button id="pad-slash-btn" class="pad-btn pad-special" data-key="/">/ Fraction</button>
+              <button id="pad-neg-btn" class="pad-btn pad-special" data-key="-">− Neg</button>
+              <button id="pad-slash-btn" class="pad-btn pad-special" data-key="/">/ Frac</button>
+              <button id="pad-dot-btn" class="pad-btn pad-special" data-key=".">. Dec</button>
             </div>
             <button class="pad-btn" data-key="1">1</button>
             <button class="pad-btn" data-key="2">2</button>
@@ -343,7 +348,14 @@
         <div class="hangar-preview-box">
           <div id="hangar-pet-preview" class="hangar-pet"></div>
           <div class="hangar-caption" id="hangar-pet-name">Astro Pup</div>
+          <div id="hangar-pet-mood" class="pet-mood-pill">💖 Mood: 65% Happy</div>
+          <div id="hangar-pet-reaction" class="pet-reaction-bubble hidden"></div>
         </div>
+      </div>
+
+      <div class="card pilot-rank-card">
+        <div id="hangar-rank-banner" class="pilot-rank-banner"></div>
+        <div id="hangar-badges-grid" class="badges-grid"></div>
       </div>
 
       <div class="card">
@@ -354,8 +366,9 @@
 
       <div class="card">
         <div class="custom-tabs">
-          <button class="subtab-btn active" data-custom="ship">🚀 Spaceship & Parts</button>
-          <button class="subtab-btn" data-custom="pet">🐾 Pet & Gear</button>
+          <button class="subtab-btn active" data-custom="ship">🚀 Ship</button>
+          <button class="subtab-btn" data-custom="pet">🐾 Pet Gear</button>
+          <button class="subtab-btn" data-custom="treats">🦴 Treats &amp; Toys</button>
         </div>
         <div id="hangar-custom-content"></div>
       </div>
@@ -428,8 +441,8 @@
       <div class="card">
         <div class="leaderboard-top">
           <div>
-            <h2>🏆 Mini Space Leaderboard</h2>
-            <p class="muted">Compare your fastest mission speeds and highest correct scores!</p>
+            <h2>🏆 Shared Family &amp; Space Leaderboard</h2>
+            <p class="muted">All player profiles on this device compete side-by-side! Compare ranks, streaks, fastest speeds &amp; top runs.</p>
           </div>
           <div class="leaderboard-filters">
             <select id="lb-op-filter">
@@ -442,6 +455,8 @@
             <button id="reset-progress-btn" class="danger-ghost-btn" title="Clear local save data">Reset Save</button>
           </div>
         </div>
+
+        <div id="lb-family-summary" class="lb-family-grid"></div>
 
         <div class="leaderboard-split">
           <div class="lb-panel">
@@ -456,6 +471,27 @@
       </div>
     </section>
   </main>
+
+  <!-- Daily Launch Bonus Star-Splash Modal -->
+  <div id="daily-bonus-modal" class="egg-hatch-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="daily-bonus-title">
+    <div class="egg-hatch-card daily-bonus-card card">
+      <div class="star-splash-burst" aria-hidden="true">
+        <span class="splash-star ss1">⭐</span>
+        <span class="splash-star ss2">🌟</span>
+        <span class="splash-star ss3">✨</span>
+        <span class="splash-star ss4">💫</span>
+        <span class="splash-star ss5">⭐</span>
+        <span class="splash-star ss6">🌟</span>
+      </div>
+      <div class="daily-bonus-hero">☀️🚀</div>
+      <h2 id="daily-bonus-title">Daily Launch Bonus!</h2>
+      <div id="daily-bonus-coins" class="daily-bonus-coins">+15 🪙</div>
+      <p id="daily-bonus-msg" class="muted">Great job today! Come back tomorrow for another bonus!</p>
+      <div id="daily-streak-badge" class="daily-streak-banner">🔥 1-Day Streak</div>
+      <button id="daily-bonus-close-btn" class="primary-btn" style="margin-top:14px;">Woohoo! Keep Flying 🌟</button>
+      <div class="muted" style="font-size:0.78rem; margin-top:8px;">Tap anywhere to continue</div>
+    </div>
+  </div>
 
   <!-- Egg Hatch Reveal Modal -->
   <div id="egg-hatch-modal" class="egg-hatch-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="hatch-title">
@@ -549,18 +585,18 @@
           <a href="https://github.com/Ludaman/math-galaxy" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">github.com/Ludaman/math-galaxy</a>
         </div>
       </div>
-      <div class="help-version-footer">App Version <strong id="help-app-version">v1.1.6</strong> • Save Format v1</div>
+      <div class="help-version-footer">App Version <strong id="help-app-version">v1.2.0</strong> • Save Format v1</div>
     </div>
   </div>
 
-  <script src="data/addition.js"></script>
-  <script src="data/subtraction.js"></script>
-  <script src="data/multiplication.js"></script>
-  <script src="data/division.js"></script>
-  <script src="data/rewards.js"></script>
+  <script src="data/addition.js?v=1.2.0"></script>
+  <script src="data/subtraction.js?v=1.2.0"></script>
+  <script src="data/multiplication.js?v=1.2.0"></script>
+  <script src="data/division.js?v=1.2.0"></script>
+  <script src="data/rewards.js?v=1.2.0"></script>
   <script src="js/sound.js"></script>
-  <script src="js/svg-renderer.js?v=1.1.6"></script>
-  <script src="js/storage.js"></script>
-  <script src="js/app.js?v=1.1.6"></script>
+  <script src="js/svg-renderer.js?v=1.2.0"></script>
+  <script src="js/storage.js?v=1.2.0"></script>
+  <script src="js/app.js?v=1.2.0"></script>
 </body>
 </html>

@@ -309,6 +309,68 @@ window.MATH_LESSONS.division = {
         { id: "div10_19", q: "32/40", a: "4/5", difficulty: 10, bestTime: "N/A" },
         { id: "div10_20", q: "36/48", a: "3/4", difficulty: 10, bestTime: "N/A" }
       ]
+    },
+    {
+      id: "div-fractions",
+      level: 11,
+      title: "Divide Fractions",
+      description: "Keep, Change, Flip! Multiply by the reciprocal and simplify.",
+      ruleHint: "Keep the first fraction, flip the second, multiply, and simplify to lowest terms.",
+      defaultLocked: true,
+      masteryTarget: 15,
+      problems: [
+        { id: "div11_01", q: "1/2 ÷ 2",   a: "1/4", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_02", q: "1/3 ÷ 2",   a: "1/6", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_03", q: "3/4 ÷ 3",   a: "1/4", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_04", q: "4/5 ÷ 2",   a: "2/5", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_05", q: "2/3 ÷ 4",   a: "1/6", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_06", q: "1/2 ÷ 1/4", a: "2",   difficulty: 11, bestTime: "N/A" },
+        { id: "div11_07", q: "1/2 ÷ 1/6", a: "3",   difficulty: 11, bestTime: "N/A" },
+        { id: "div11_08", q: "1/3 ÷ 1/6", a: "2",   difficulty: 11, bestTime: "N/A" },
+        { id: "div11_09", q: "3/4 ÷ 1/4", a: "3",   difficulty: 11, bestTime: "N/A" },
+        { id: "div11_10", q: "1/2 ÷ 3/4", a: "2/3", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_11", q: "2/3 ÷ 4/3", a: "1/2", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_12", q: "3/5 ÷ 3/10",a: "2",   difficulty: 11, bestTime: "N/A" },
+        { id: "div11_13", q: "2/5 ÷ 4/5", a: "1/2", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_14", q: "1/4 ÷ 1/2", a: "1/2", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_15", q: "1/6 ÷ 1/3", a: "1/2", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_16", q: "3/8 ÷ 3/4", a: "1/2", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_17", q: "5/6 ÷ 5/3", a: "1/2", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_18", q: "2/3 ÷ 4/9", a: "3/2", difficulty: 11, bestTime: "N/A" },
+        { id: "div11_19", q: "3/4 ÷ 3/8", a: "2",   difficulty: 11, bestTime: "N/A" },
+        { id: "div11_20", q: "5/8 ÷ 5/4", a: "1/2", difficulty: 11, bestTime: "N/A" }
+      ]
+    },
+    {
+      id: "div-decimals",
+      level: 12,
+      title: "Divide Decimals",
+      description: "Divide decimals by whole numbers and simple tenths.",
+      ruleHint: "Use the decimal point (.) button when typing decimal answers.",
+      defaultLocked: true,
+      masteryTarget: 15,
+      problems: [
+        { id: "div12_01", q: "0.8 ÷ 2",   a: 0.4,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_02", q: "0.9 ÷ 3",   a: 0.3,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_03", q: "4.8 ÷ 2",   a: 2.4,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_04", q: "6.3 ÷ 3",   a: 2.1,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_05", q: "5.5 ÷ 5",   a: 1.1,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_06", q: "8.4 ÷ 4",   a: 2.1,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_07", q: "7.5 ÷ 3",   a: 2.5,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_08", q: "1.8 ÷ 2",   a: 0.9,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_09", q: "2.4 ÷ 6",   a: 0.4,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_10", q: "3.6 ÷ 4",   a: 0.9,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_11", q: "1 ÷ 2",     a: 0.5,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_12", q: "1 ÷ 4",     a: 0.25, difficulty: 12, bestTime: "N/A" },
+        { id: "div12_13", q: "3 ÷ 4",     a: 0.75, difficulty: 12, bestTime: "N/A" },
+        { id: "div12_14", q: "1.5 ÷ 0.5", a: 3,    difficulty: 12, bestTime: "N/A" },
+        { id: "div12_15", q: "2.4 ÷ 0.4", a: 6,    difficulty: 12, bestTime: "N/A" },
+        { id: "div12_16", q: "3.5 ÷ 0.5", a: 7,    difficulty: 12, bestTime: "N/A" },
+        { id: "div12_17", q: "4.2 ÷ 0.6", a: 7,    difficulty: 12, bestTime: "N/A" },
+        { id: "div12_18", q: "1.2 ÷ 0.3", a: 4,    difficulty: 12, bestTime: "N/A" },
+        { id: "div12_19", q: "9.6 ÷ 8",   a: 1.2,  difficulty: 12, bestTime: "N/A" },
+        { id: "div12_20", q: "5 ÷ 2",     a: 2.5,  difficulty: 12, bestTime: "N/A" }
+      ]
     }
   ]
 };

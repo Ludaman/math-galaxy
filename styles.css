@@ -2675,3 +2675,7 @@ button:active {
   font-size: 0.78rem;
   color: var(--muted);
 }
+
+.egg-hatch-backdrop.hatch-ready {
+  cursor: pointer;
+}

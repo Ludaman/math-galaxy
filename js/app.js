@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.1.2";
+  const APP_VERSION = "v1.1.3";
 
   let root = window.GameStorage.loadRoot();
   let state = root.kids[root.activeKidId];
@@ -1750,15 +1750,20 @@
       .join("");
   }
 
+  let hatchReadyToClose = false;
+
   function triggerEggHatchReveal(petObj) {
     const modal = $("egg-hatch-modal");
     const stage = $("hatch-stage");
     const title = $("hatch-title");
     const sub = $("hatch-subtitle");
     const closeBtn = $("hatch-close-btn");
+    const tapHint = $("hatch-tap-hint");
 
-    modal.classList.remove("hidden");
+    hatchReadyToClose = false;
+    modal.classList.remove("hidden", "hatch-ready");
     closeBtn.classList.add("hidden");
+    if (tapHint) tapHint.classList.add("hidden");
     stage.className = "hatch-stage egg-shaking";
     stage.innerHTML = window.SVGRenderer.renderEgg(petObj.id, false);
     title.textContent = "A Mystery Egg Is Hatching! 🥚";
@@ -1778,8 +1783,19 @@
       title.textContent = `🎉 Meet ${petObj.name}!`;
       sub.textContent = `${petObj.tagline} — Hatched and ready to fly with ${state.pilotName}!`;
       closeBtn.classList.remove("hidden");
+      if (tapHint) tapHint.classList.remove("hidden");
+      modal.classList.add("hatch-ready");
+      hatchReadyToClose = true;
       window.SoundFX.unlock();
     }, 1750);
+  }
+
+  function closeEggHatchModal() {
+    const modal = $("egg-hatch-modal");
+    if (!modal || modal.classList.contains("hidden")) return;
+    hatchReadyToClose = false;
+    modal.classList.add("hidden");
+    modal.classList.remove("hatch-ready");
   }
 
   function exitMissionToMenu(options) {
@@ -2314,6 +2330,15 @@
     });
 
     document.addEventListener("keydown", (e) => {
+      const hatchModal = $("egg-hatch-modal");
+      if (hatchModal && !hatchModal.classList.contains("hidden")) {
+        if (hatchReadyToClose && (e.key === "Enter" || e.key === " " || e.key === "Escape")) {
+          e.preventDefault();
+          window.SoundFX.click();
+          closeEggHatchModal();
+        }
+        return;
+      }
       const helpModal = $("help-modal");
       if (helpModal && !helpModal.classList.contains("hidden")) {
         if (e.key === "Escape") closeHelpModal();
@@ -2428,9 +2453,10 @@
       startMission(selectedTableOp, selectedTableSubId);
     });
 
-    $("hatch-close-btn").addEventListener("click", () => {
+    $("egg-hatch-modal").addEventListener("click", (e) => {
+      if (!hatchReadyToClose && e.target !== $("hatch-close-btn")) return;
       window.SoundFX.click();
-      $("egg-hatch-modal").classList.add("hidden");
+      closeEggHatchModal();
     });
 
     $("exit-stay-btn").addEventListener("click", () => {

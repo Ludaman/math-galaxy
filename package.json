@@ -1,0 +1,12 @@
+{
+  "name": "math-galaxy",
+  "version": "1.2.7",
+  "private": true,
+  "description": "Math Galaxy Quest — offline-first static PWA math trainer with unit, lint, and GUI test docs",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "test:lint": "node --test tests/syntax-lint.test.js",
+    "test:unit": "node --test tests/math-gameplay.test.js tests/security-transfer.test.js tests/rewards-svg.test.js",
+    "serve:local": "node tests/serve-local.js"
+  }
+}

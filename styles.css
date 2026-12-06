@@ -562,9 +562,8 @@ body.in-arcade #tab-play {
 .bp-compact-sub {
   font-size: 0.8rem;
   color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  white-space: normal;
+  line-height: 1.25;
 }
 
 .bp-scroll-controls {
@@ -932,9 +931,9 @@ body.in-arcade #tab-play {
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.25);
   border-radius: 12px;
-  padding: 10px 11px;
+  padding: 9px 10px;
   font-weight: 800;
-  font-size: 0.86rem;
+  font-size: 0.82rem;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -1298,7 +1297,7 @@ select {
 /* Sub-Lessons */
 .sublesson-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
   gap: 12px;
 }
 
@@ -1394,6 +1393,8 @@ select {
 
 .sub-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
   gap: 8px;
   margin-top: 4px;
 }
@@ -1666,15 +1667,17 @@ button:active {
 }
 
 .pad-special {
-  font-size: 0.98rem !important;
-  padding: 10px 8px !important;
-  background: rgba(56, 189, 248, 0.16) !important;
-  border-color: rgba(56, 189, 248, 0.45) !important;
-  color: #bae6fd !important;
+  font-size: 0.96rem;
+  padding: 10px 8px;
+  line-height: 1.1;
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.45);
+  color: #bae6fd;
 }
 
 .question-prompt {
   height: 116px;
+  overflow: hidden;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2383,17 +2386,24 @@ button:active {
   flex: 1;
   padding: 10px;
   border-radius: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  color: var(--muted);
+  border: 1px solid rgba(148, 163, 184, 0.42);
+  background: rgba(30, 39, 82, 0.92);
+  color: #e2e8f0;
   font-weight: 700;
   cursor: pointer;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+.subtab-btn:hover {
+  background: rgba(56, 189, 248, 0.16);
+  color: #ffffff;
 }
 
 .subtab-btn.active {
-  background: #2563eb;
-  color: #fff;
-  border-color: transparent;
+  background: linear-gradient(135deg, #0284c7, #2563eb);
+  color: #ffffff;
+  border-color: rgba(125, 211, 252, 0.75);
+  box-shadow: 0 0 12px rgba(37, 99, 235, 0.4);
 }
 
 .custom-group-title {
@@ -2779,9 +2789,15 @@ button:active {
   }
 
   body.in-mission .play-hud {
-    padding: 6px 10px;
+    padding: 6px 8px;
+    gap: 6px;
     margin-bottom: 6px;
     flex-shrink: 0;
+  }
+
+  body.in-mission .hud-meta {
+    gap: 5px;
+    font-size: 0.78rem;
   }
 
   body.in-mission .space-stage {
@@ -2837,6 +2853,7 @@ button:active {
     grid-template-columns: 62px minmax(0, 1fr) 62px;
     gap: 4px;
     margin-bottom: 4px;
+    min-height: 70px;
     flex-shrink: 0;
   }
 
@@ -2881,20 +2898,26 @@ button:active {
     font-size: clamp(1.25rem, 5.5vw, 1.8rem);
   }
 
-  body.in-mission .answer-display {
+  body.in-mission .answer-display,
+  body.in-mission .answer-display.vertical-aligned {
     max-width: none;
     width: 100%;
+    height: 40px;
     min-height: 40px;
     padding: 4px 10px;
     margin-bottom: 4px;
     font-size: clamp(1.3rem, 5.4vw, 1.75rem);
+    overflow: hidden;
     flex-shrink: 0;
   }
 
   body.in-mission .feedback-banner {
-    min-height: 18px;
+    height: 20px;
+    min-height: 20px;
+    line-height: 20px;
     font-size: 0.82rem;
     margin-bottom: 4px;
+    overflow: hidden;
     flex-shrink: 0;
   }
 
@@ -2909,19 +2932,24 @@ button:active {
   }
 
   body.in-mission .numpad:has(#pad-special-row:not(.hidden)) {
-    grid-template-rows: minmax(0, 0.78fr) repeat(4, minmax(0, 1fr)) minmax(0, 0.95fr);
+    grid-template-rows: minmax(36px, 0.9fr) repeat(4, minmax(0, 1fr)) minmax(0, 0.95fr);
   }
 
   body.in-mission .pad-btn {
     min-height: 0;
     height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 1;
     font-size: clamp(1.1rem, 4.6vw, 1.48rem);
     padding: 4px 6px;
     border-radius: 11px;
   }
 
   body.in-mission .pad-special {
-    font-size: clamp(0.84rem, 3.6vw, 1rem);
+    font-size: clamp(0.76rem, 3.2vw, 0.94rem);
+    padding: 2px 4px;
   }
 
   body.in-mission .pad-clear,
@@ -2967,9 +2995,33 @@ button:active {
     font-size: 1.2rem;
   }
 
-  body.in-mission .answer-display {
+  body.in-mission .answer-display,
+  body.in-mission .answer-display.vertical-aligned {
+    height: 34px;
     min-height: 34px;
     font-size: 1.25rem;
+  }
+}
+
+@media (max-width: 420px) {
+  .toolbar-field select {
+    font-size: 0.82rem;
+    padding: 8px 6px;
+  }
+
+  .sub-actions {
+    gap: 6px;
+  }
+
+  .sub-actions .primary-btn {
+    min-width: 112px;
+    padding: 9px 10px;
+    font-size: 0.86rem;
+  }
+
+  .boss-btn {
+    padding: 9px 8px;
+    font-size: 0.78rem;
   }
 }
 
@@ -2986,6 +3038,46 @@ button:active {
     height: auto;
     min-height: 100dvh;
     overflow-y: auto;
+  }
+
+  body.in-mission .topbar,
+  body.in-mission .main-nav {
+    display: none;
+  }
+
+  body.in-mission .play-hud {
+    padding: 6px 10px;
+    margin-bottom: 6px;
+  }
+
+  body.in-mission .space-stage {
+    padding: 6px 10px;
+    margin-bottom: 6px;
+  }
+
+  body.in-mission .flight-track {
+    margin-bottom: 0;
+  }
+
+  body.in-mission .copilot-corner {
+    display: none;
+  }
+
+  body.in-mission .question-card {
+    padding: 8px 10px;
+  }
+
+  body.in-mission .question-prompt {
+    height: 74px;
+    font-size: 1.55rem;
+  }
+
+  body.in-mission .answer-display {
+    min-height: 38px;
+    height: 38px;
+    padding: 4px 10px;
+    font-size: 1.35rem;
+    margin-bottom: 6px;
   }
 
   body.in-mission .container,

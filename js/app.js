@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.2.6";
+  const APP_VERSION = "v1.2.7";
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
 

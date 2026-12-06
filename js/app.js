@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.2.0";
+  const APP_VERSION = "v1.2.1";
 
   function getLocalDateKey(dateObj) {
     const d = dateObj || new Date();

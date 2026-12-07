@@ -173,8 +173,11 @@ test("CSS layout and WCAG contrast guards enforce mobile fit, subtab contrast, a
 
   // 6. Active gameplay lock must anchor to live visualViewport vars instead of 100dvh + inset:0 bleed
   assert(
-    css.includes("height: var(--app-vh, 100svh)") && css.includes("top: var(--app-vtop, 0px)"),
-    "Active mission/arcade layout must anchor to --app-vh and --app-vtop"
+    css.includes("height: var(--app-vh, 100svh)") &&
+      css.includes("top: var(--app-vtop, 0px)") &&
+      /body\.in-mission,\s*body\.in-arcade\s*\{[^}]*min-height:\s*0/s.test(css) &&
+      /body\.in-arcade\s*\{[^}]*min-height:\s*0/s.test(css),
+    "Active mission/arcade layout must reset min-height: 0 and anchor to --app-vh and --app-vtop"
   );
   const indexHtml = fs.readFileSync(path.join(ROOT_DIR, "index.html"), "utf8");
   assert(

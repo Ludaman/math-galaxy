@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.5.1";
+  const APP_VERSION = "v1.5.2";
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
 
@@ -1693,6 +1693,8 @@
       requestAnimationFrame(() => syncAppViewportVars());
     }
     setTimeout(syncAppViewportVars, 120);
+    setTimeout(syncAppViewportVars, 300);
+    setTimeout(syncAppViewportVars, 550);
     $("mission-select-view").classList.add("hidden");
     $("mission-summary-view").classList.add("hidden");
     pushScreenHistory("mission");

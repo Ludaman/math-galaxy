@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.5.0";
+  const APP_VERSION = "v1.5.1";
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
 
@@ -80,6 +80,18 @@
   let bossInterval = null;
 
   const BOSS_NAMES = ["Meteor Crab", "Laser Cyclops", "Void Kraken", "Cyber Mech", "Galaxy Overlord"];
+
+  function syncAppViewportVars() {
+    const rootStyle = document.documentElement && document.documentElement.style;
+    if (!rootStyle || typeof rootStyle.setProperty !== "function") return;
+    const vv = window.visualViewport;
+    const visibleH = vv && vv.height ? Math.round(vv.height) : window.innerHeight;
+    const offsetTop = vv && vv.offsetTop ? Math.max(0, Math.round(vv.offsetTop)) : 0;
+    if (visibleH && Number.isFinite(visibleH)) {
+      rootStyle.setProperty("--app-vh", `${visibleH}px`);
+    }
+    rootStyle.setProperty("--app-vtop", `${Number.isFinite(offsetTop) ? offsetTop : 0}px`);
+  }
 
   // ---------- Helpers ----------
   function $(id) {
@@ -1669,9 +1681,18 @@
       prevTotalCorrect: state.totalCorrect
     };
 
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    } catch (_) {
+      window.scrollTo(0, 0);
+    }
+    syncAppViewportVars();
     document.documentElement.classList.add("in-mission-lock");
     document.body.classList.add("in-mission");
-    window.scrollTo(0, 0);
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => syncAppViewportVars());
+    }
+    setTimeout(syncAppViewportVars, 120);
     $("mission-select-view").classList.add("hidden");
     $("mission-summary-view").classList.add("hidden");
     pushScreenHistory("mission");
@@ -2228,6 +2249,7 @@
     document.body.classList.remove("in-mission");
     document.body.classList.remove("in-arcade");
     window.scrollTo(0, 0);
+    syncAppViewportVars();
     $("mission-play-view").classList.add("hidden");
     $("asteroid-arcade-view").classList.add("hidden");
     $("mission-summary-view").classList.remove("hidden");
@@ -2502,6 +2524,7 @@
     document.body.classList.remove("in-mission");
     document.body.classList.remove("in-arcade");
     window.scrollTo(0, 0);
+    syncAppViewportVars();
     $("mission-play-view").classList.add("hidden");
     $("asteroid-arcade-view").classList.add("hidden");
     $("mission-summary-view").classList.add("hidden");
@@ -3862,6 +3885,13 @@
   if (window.screen && window.screen.orientation && typeof window.screen.orientation.lock === "function") {
     window.screen.orientation.lock("portrait").catch(() => {});
   }
+  syncAppViewportVars();
+  if (window.visualViewport && typeof window.visualViewport.addEventListener === "function") {
+    window.visualViewport.addEventListener("resize", syncAppViewportVars);
+    window.visualViewport.addEventListener("scroll", syncAppViewportVars);
+  }
+  window.addEventListener("resize", syncAppViewportVars);
+  window.addEventListener("orientationchange", () => setTimeout(syncAppViewportVars, 120));
   syncDefaultLockedSubLessons();
   claimEligibleBattlePassTiers();
   saveState();

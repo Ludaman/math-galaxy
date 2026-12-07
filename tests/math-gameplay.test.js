@@ -33,7 +33,7 @@ function loadAppTestExports(options = {}) {
   assert(bootIdx !== -1, "Boot marker not found in js/app.js");
   appCode =
     appCode.slice(0, bootIdx) +
-    "\n  window.__testExports = { isAnswerMatch, generateDistractors, buildMysteryPrompt, buildScannerStatement, getPilotRank, syncEarnedBadges, checkAndAwardDailyBonus, renderSummaryVarietyNudge, playNextReveal, isSubLessonLocked, toggleSubLessonLock, syncDefaultLockedSubLessons, getOpMasterySummary, renderWeaponAttackMarkup, getWeaponImpactPlan, getShowcaseEquipped, setHangarPreview: (p) => { hangarPreview = p; }, getRevealQueue: () => revealQueue, pushRevealQueue: (items) => { revealQueue = items.slice(); }, root, state, setMissionsSinceNudge: (n) => { missionsSinceVarietyNudge = n; }, getSuggestedVarietyOp: () => suggestedVarietyOp };\n})();\n";
+    "\n  window.__testExports = { isAnswerMatch, generateDistractors, buildMysteryPrompt, buildScannerStatement, getPilotRank, syncEarnedBadges, checkAndAwardDailyBonus, renderSummaryVarietyNudge, playNextReveal, isSubLessonLocked, toggleSubLessonLock, syncDefaultLockedSubLessons, getOpMasterySummary, renderWeaponAttackMarkup, getWeaponImpactPlan, syncAppViewportVars, getShowcaseEquipped, setHangarPreview: (p) => { hangarPreview = p; }, getRevealQueue: () => revealQueue, pushRevealQueue: (items) => { revealQueue = items.slice(); }, root, state, setMissionsSinceNudge: (n) => { missionsSinceVarietyNudge = n; }, getSuggestedVarietyOp: () => suggestedVarietyOp };\n})();\n";
   vm.runInContext(appCode, sandbox, { filename: "js/app.js" });
 
   return {
@@ -392,4 +392,22 @@ test("Asteroid Attack renders distinct weapon animations and Hangar preview swap
   assert.equal(R.pets[0].unlockAt, 0);
   assert.equal(R.ships[0].cost, undefined);
   assert.equal(R.pets[0].cost, undefined);
+});
+
+test("syncAppViewportVars sets --app-vh and --app-vtop from visualViewport cleanly", () => {
+  const { sandbox, exp } = loadAppTestExports();
+  const props = {};
+  sandbox.document.documentElement.style = {
+    setProperty: (k, v) => { props[k] = v; }
+  };
+  sandbox.window.visualViewport = { height: 612.4, offsetTop: 18.2 };
+  exp.syncAppViewportVars();
+  assert.equal(props["--app-vh"], "612px");
+  assert.equal(props["--app-vtop"], "18px");
+
+  sandbox.window.visualViewport = null;
+  sandbox.window.innerHeight = 740;
+  exp.syncAppViewportVars();
+  assert.equal(props["--app-vh"], "740px");
+  assert.equal(props["--app-vtop"], "0px");
 });

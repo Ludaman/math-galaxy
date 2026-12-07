@@ -170,4 +170,15 @@ test("CSS layout and WCAG contrast guards enforce mobile fit, subtab contrast, a
     /@media\s*\(max-height:\s*540px\)\s*\{[\s\S]*body\.in-mission\s+\.main-nav/.test(css),
     "@media (max-height: 540px) must compact/hide non-essential nav chrome in active missions"
   );
+
+  // 6. Active gameplay lock must anchor to live visualViewport vars instead of 100dvh + inset:0 bleed
+  assert(
+    css.includes("height: var(--app-vh, 100svh)") && css.includes("top: var(--app-vtop, 0px)"),
+    "Active mission/arcade layout must anchor to --app-vh and --app-vtop"
+  );
+  const indexHtml = fs.readFileSync(path.join(ROOT_DIR, "index.html"), "utf8");
+  assert(
+    !indexHtml.includes("viewport-fit=cover"),
+    "index.html viewport must not enable viewport-fit=cover so OS nav bars do not overlap controls"
+  );
 });

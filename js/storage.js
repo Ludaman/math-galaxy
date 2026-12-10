@@ -92,7 +92,11 @@ window.GameStorage = (function () {
       // Sub-lesson IDs excluded from Quick Play random modes (Quick Play, Mystery Pod, Alien Scanner, Asteroid Attack)
       lockedSubLessons: [],
       // Tracks which defaultLocked sub-lessons have already been initialized for this profile
-      seenDefaultLocks: []
+      seenDefaultLocks: [],
+      // Bonus mini-game settings & progress after math missions
+      autoPlayBonusGame: false,
+      bonusProblemsInterval: 20,
+      bonusCorrectProgress: 0
     };
   }
 
@@ -189,7 +193,10 @@ window.GameStorage = (function () {
       claimedPassTiers,
       lockedSubLessons: sanitizeStringArray(raw.lockedSubLessons, 300, 48, idRegex),
       seenDefaultLocks: sanitizeStringArray(raw.seenDefaultLocks, 300, 48, idRegex),
-      questionStats: normalizeQuestionStats(raw.questionStats)
+      questionStats: normalizeQuestionStats(raw.questionStats),
+      autoPlayBonusGame: Boolean(raw.autoPlayBonusGame),
+      bonusProblemsInterval: clampInt(raw.bonusProblemsInterval, 1, 200, 20),
+      bonusCorrectProgress: clampInt(raw.bonusCorrectProgress, 0, 500, 0)
     };
   }
 
@@ -377,7 +384,10 @@ window.GameStorage = (function () {
       claimedPassTiers: Array.isArray(kid.claimedPassTiers) ? kid.claimedPassTiers : [],
       lockedSubLessons: Array.isArray(kid.lockedSubLessons) ? kid.lockedSubLessons : [],
       seenDefaultLocks: Array.isArray(kid.seenDefaultLocks) ? kid.seenDefaultLocks : [],
-      questionStats: compactStatsForExport(kid.questionStats)
+      questionStats: compactStatsForExport(kid.questionStats),
+      autoPlayBonusGame: Boolean(kid.autoPlayBonusGame),
+      bonusProblemsInterval: clampInt(kid.bonusProblemsInterval, 1, 200, 20),
+      bonusCorrectProgress: clampInt(kid.bonusCorrectProgress, 0, 500, 0)
     };
   }
 

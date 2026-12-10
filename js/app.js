@@ -2,9 +2,14 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.6.3";
+  const APP_VERSION = "v1.7.0";
+  const PARENT_TESTLAB_PIN_B64 = "MTIzNA==";
+  const ARCADE_PASS_COST = 50;
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
+  let testLabUnlocked = false;
+  let autoLaunchBonusPending = false;
+  let autoLaunchTimerId = null;
 
   function getLocalDateKey(dateObj) {
     const d = dateObj || new Date();
@@ -352,40 +357,51 @@
 
   function switchTab(tabName, options) {
     const opts = options || {};
-    if (tabName !== "arcade-lab" && window.MiniGameLab && window.MiniGameLab.isPlaying()) {
+    let nextTab = tabName;
+    if (nextTab === "arcade-lab" && !testLabUnlocked) {
+      nextTab = "tables";
+    }
+    if (nextTab !== "arcade-lab" && window.MiniGameLab && window.MiniGameLab.isPlaying()) {
       window.MiniGameLab.exitToLab({ skipHistory: true });
     }
+    if (nextTab !== "tables" && nextTab !== "arcade-lab") {
+      testLabUnlocked = false;
+    }
     document.querySelectorAll(".nav-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.tab === tabName);
+      btn.classList.toggle("active", btn.dataset.tab === nextTab);
     });
     const gearBtn = $("settings-tables-btn");
-    if (gearBtn) gearBtn.classList.toggle("active", tabName === "tables");
+    if (gearBtn) gearBtn.classList.toggle("active", nextTab === "tables");
 
     document.querySelectorAll(".tab-panel").forEach((panel) => {
-      panel.classList.toggle("active", panel.id === `tab-${tabName}`);
+      panel.classList.toggle("active", panel.id === `tab-${nextTab}`);
     });
 
     if (!opts.skipHistory) {
-      if (tabName === "play" && isOnMainPlayHome()) {
+      if (nextTab === "play" && isOnMainPlayHome()) {
         ensureHomeHistory();
-      } else if (tabName !== "play") {
-        pushScreenHistory(tabName);
+      } else if (nextTab !== "play") {
+        pushScreenHistory(nextTab);
       }
     }
 
-    if (tabName === "play") renderPlayHome();
-    if (tabName === "hangar") renderHangar();
+    if (nextTab === "play") renderPlayHome();
+    if (nextTab === "hangar") renderHangar();
     else hangarPreview = null;
-    if (tabName === "arcade-lab" && window.MiniGameLab) {
+    if (nextTab === "arcade-lab" && window.MiniGameLab) {
       window.MiniGameLab.renderLabHome({
         getKidId: () => root.activeKidId,
         getEquipped: () => state.equipped,
         onStartPlay: enterMiniGameStage,
-        onExitPlay: leaveMiniGameStage
+        onExitPlay: leaveMiniGameStage,
+        onAwardCoins: null
       });
     }
-    if (tabName === "tables") renderLessonTables();
-    if (tabName === "leaderboard") renderLeaderboard();
+    if (nextTab === "tables") {
+      renderLessonTables();
+      renderTestLabGate();
+    }
+    if (nextTab === "leaderboard") renderLeaderboard();
   }
 
   // ---------- Play Home / Mission Select & Battle Pass ----------
@@ -1663,7 +1679,72 @@
     return m.correct >= Math.max(1, Math.ceil(total * 0.5));
   }
 
+  function awardMiniGameCoins(coinsEarned) {
+    const clean = Math.min(50, Math.max(0, Math.floor(Number(coinsEarned) || 0)));
+    if (clean <= 0) return;
+    state.coins += clean;
+    saveState();
+    renderTopBar();
+  }
+
+  function startArcadePassFromStore(game) {
+    if (!game || !window.MiniGameLab) return;
+    if ((state.coins || 0) < ARCADE_PASS_COST) {
+      window.SoundFX.wrong();
+      alert(
+        `You need ${ARCADE_PASS_COST} Star Coins to play ${game.title}! Complete math problems or earn coins in bonus mini-games first.`
+      );
+      return;
+    }
+    state.coins -= ARCADE_PASS_COST;
+    saveState();
+    renderTopBar();
+
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.id === "tab-arcade-lab");
+    });
+
+    window.MiniGameLab.setContext({
+      getKidId: () => root.activeKidId,
+      getEquipped: () => state.equipped,
+      onStartPlay: enterMiniGameStage,
+      onExitPlay: leaveMiniGameStage,
+      onAwardCoins: awardMiniGameCoins
+    });
+
+    window.MiniGameLab.launchGame(game.id, {
+      oneShot: true,
+      awardCoins: true,
+      isStoreRun: true,
+      exitLabel: "← Shop",
+      backLabel: "🛒 Back to Shop",
+      onComplete: () => {
+        switchTab("hangar", { skipHistory: true });
+      }
+    });
+  }
+
+  function renderTestLabGate() {
+    const lockedBox = $("testlab-locked-box");
+    const unlockedBox = $("testlab-unlocked-box");
+    const statusEl = $("testlab-pin-status");
+    const gateHeading = document.querySelector("#parent-testlab-gate h2");
+    if (lockedBox) lockedBox.classList.toggle("hidden", testLabUnlocked);
+    if (unlockedBox) unlockedBox.classList.toggle("hidden", !testLabUnlocked);
+    if (gateHeading) {
+      gateHeading.textContent = testLabUnlocked
+        ? "🔓 Parent Mini-Game Test Lab"
+        : "🔒 Parent Mini-Game Test Lab";
+    }
+    if (statusEl && !testLabUnlocked && statusEl.dataset.err !== "1") {
+      statusEl.textContent = "";
+    }
+  }
+
   function launchPendingBonusGame() {
+    clearTimeout(autoLaunchTimerId);
+    autoLaunchTimerId = null;
+    autoLaunchBonusPending = false;
     if (!pendingBonusGame || !window.MiniGameLab) return;
     const game = pendingBonusGame;
     pendingBonusGame = null;
@@ -1677,11 +1758,15 @@
       getKidId: () => root.activeKidId,
       getEquipped: () => state.equipped,
       onStartPlay: enterMiniGameStage,
-      onExitPlay: leaveMiniGameStage
+      onExitPlay: leaveMiniGameStage,
+      onAwardCoins: awardMiniGameCoins
     });
 
     window.MiniGameLab.launchGame(game.id, {
       oneShot: true,
+      awardCoins: true,
+      exitLabel: "← Math",
+      backLabel: "🚀 Back to Math Missions",
       onComplete: () => {
         exitMissionToMenu({ skipHistory: true });
         switchTab("play", { skipHistory: true });
@@ -1690,8 +1775,12 @@
   }
 
   function startMission(opKey, subId, options) {
+    clearTimeout(autoLaunchTimerId);
+    autoLaunchTimerId = null;
+    autoLaunchBonusPending = false;
     pendingBonusGame = null;
     if ($("summary-bonus-card")) $("summary-bonus-card").classList.add("hidden");
+    if ($("summary-bonus-progress-card")) $("summary-bonus-progress-card").classList.add("hidden");
     window.SoundFX.click();
     const opts = options || {};
     const chillPractice = !!opts.chillPractice;
@@ -2298,6 +2387,22 @@
       window.SoundFX.missionComplete();
     }
 
+    const interval = Math.max(1, Math.min(200, Number(state.bonusProblemsInterval) || 20));
+    state.bonusCorrectProgress = (state.bonusCorrectProgress || 0) + (mission.correct || 0);
+    const beatMission = didBeatMission(mission, total);
+
+    pendingBonusGame = null;
+    autoLaunchBonusPending = false;
+    if (
+      beatMission &&
+      state.bonusCorrectProgress >= interval &&
+      window.MiniGameLab &&
+      typeof window.MiniGameLab.pickRandomGame === "function"
+    ) {
+      pendingBonusGame = window.MiniGameLab.pickRandomGame();
+      state.bonusCorrectProgress = 0;
+    }
+
     // Save leaderboard entry to shared family leaderboard
     root.sharedLeaderboard.push({
       id: `run_${Date.now()}`,
@@ -2391,16 +2496,44 @@
     renderSummaryVarietyNudge(mission, total, hasModalReveal);
 
     const bonusCard = $("summary-bonus-card");
-    pendingBonusGame = null;
-    if (bonusCard && didBeatMission(mission, total) && window.MiniGameLab && typeof window.MiniGameLab.pickRandomGame === "function") {
-      pendingBonusGame = window.MiniGameLab.pickRandomGame();
-    }
+    const progressCard = $("summary-bonus-progress-card");
     if (bonusCard && pendingBonusGame) {
       $("summary-bonus-title").textContent = `${pendingBonusGame.icon} ${pendingBonusGame.title}`;
       $("summary-bonus-play-btn").textContent = `🕹️ Play ${pendingBonusGame.title} (1 Run) ▶`;
-      bonusCard.classList.remove("hidden");
-    } else if (bonusCard) {
-      bonusCard.classList.add("hidden");
+      if (state.autoPlayBonusGame) {
+        $("summary-bonus-msg").textContent =
+          "Auto-play is ON! Launching your bonus mini-game (win up to 50 🪙)...";
+        bonusCard.classList.remove("hidden");
+        if (hasModalReveal) {
+          autoLaunchBonusPending = true;
+        } else {
+          clearTimeout(autoLaunchTimerId);
+          autoLaunchTimerId = setTimeout(() => {
+            if (pendingBonusGame && $("mission-summary-view") && !$("mission-summary-view").classList.contains("hidden")) {
+              launchPendingBonusGame();
+            }
+          }, 500);
+        }
+      } else {
+        $("summary-bonus-msg").textContent =
+          "Play 1 bonus run until you lose (earn up to 50 🪙) — then beat more math to earn the next one!";
+        bonusCard.classList.remove("hidden");
+      }
+      if (progressCard) progressCard.classList.add("hidden");
+    } else {
+      if (bonusCard) bonusCard.classList.add("hidden");
+      if (progressCard) {
+        const curProgress = Math.max(0, state.bonusCorrectProgress || 0);
+        const pct = Math.min(100, Math.round((curProgress / interval) * 100));
+        const remaining = Math.max(0, interval - curProgress);
+        $("summary-bonus-progress-ratio").textContent = `${curProgress} / ${interval}`;
+        $("summary-bonus-progress-fill").style.width = `${pct}%`;
+        $("summary-bonus-progress-msg").textContent =
+          remaining > 0
+            ? `Solve ${remaining} more correct math problem${remaining === 1 ? "" : "s"} to earn a Bonus Mini-Game!`
+            : "Bonus meter full! Beat any mission (50%+ / win) to unlock your Bonus Mini-Game!";
+        progressCard.classList.remove("hidden");
+      }
     }
   }
 
@@ -2512,7 +2645,13 @@
   let revealQueue = [];
 
   function playNextReveal() {
-    if (!revealQueue || revealQueue.length === 0) return;
+    if (!revealQueue || revealQueue.length === 0) {
+      if (autoLaunchBonusPending && pendingBonusGame) {
+        autoLaunchBonusPending = false;
+        launchPendingBonusGame();
+      }
+      return;
+    }
     const nextItem = revealQueue.shift();
     if (nextItem.kind === "pet") {
       triggerMysteryReveal("pet", nextItem.obj);
@@ -2606,9 +2745,13 @@
     clearInterval(timerInterval);
     clearInterval(asteroidInterval);
     clearInterval(bossInterval);
+    clearTimeout(autoLaunchTimerId);
+    autoLaunchTimerId = null;
+    autoLaunchBonusPending = false;
     mission = null;
     pendingBonusGame = null;
     if ($("summary-bonus-card")) $("summary-bonus-card").classList.add("hidden");
+    if ($("summary-bonus-progress-card")) $("summary-bonus-progress-card").classList.add("hidden");
     document.documentElement.classList.remove("in-mission-lock");
     document.body.classList.remove("in-mission");
     document.body.classList.remove("in-arcade");
@@ -3169,10 +3312,11 @@
       return;
     }
 
-    // Shop Tab: Coin-purchasable exclusives & enhancements in one place
+    // Shop Tab: Coin-purchasable exclusives, mini-game passes & enhancements in one place
     renderCategoryPills(
       [
         { id: "all", label: "All Store" },
+        { id: "arcade", label: "🕹️ Mini-Games (50 🪙)" },
         { id: "craft", label: "🛸 Ships & Pets" },
         { id: "shipGear", label: "⚡ Ship Gear" },
         { id: "petGear", label: "🦊 Pet Gear" }
@@ -3182,6 +3326,39 @@
         activeShopCategory = nextId;
       }
     );
+
+    if ((activeShopCategory === "all" || activeShopCategory === "arcade") && window.MiniGameLab) {
+      const h3 = document.createElement("h3");
+      h3.className = "hangar-group-title";
+      h3.textContent = "🕹️ Arcade Passes (50 🪙 / Match — Win Up to 50 🪙 Back!)";
+      content.appendChild(h3);
+
+      const note = document.createElement("p");
+      note.className = "shop-arcade-note";
+      note.textContent = "Spend 50 Star Coins to jump straight into 1 run of any mini-game, or beat math missions to play free!";
+      content.appendChild(note);
+
+      const arcadeGrid = document.createElement("div");
+      arcadeGrid.className = "hangar-grid";
+      const games = window.MiniGameLab.getGames();
+      games.forEach((g) => {
+        const best = window.MiniGameLab.getBestScore(g.id, root.activeKidId);
+        const canAfford = (state.coins || 0) >= ARCADE_PASS_COST;
+        const card = document.createElement("div");
+        card.className = "hangar-item";
+        card.innerHTML = `
+          <div class="hangar-thumb" style="font-size:2rem;">${g.icon}</div>
+          <div class="item-name">${escapeHtml(g.title)}</div>
+          <div class="item-status">🏆 Best: ${best} • Win up to 50 🪙</div>
+          <div class="item-actions">
+            <button type="button" class="item-buy-btn ${canAfford ? "" : "unaffordable"}">Play ${ARCADE_PASS_COST} 🪙</button>
+          </div>
+        `;
+        card.querySelector(".item-buy-btn").addEventListener("click", () => startArcadePassFromStore(g));
+        arcadeGrid.appendChild(card);
+      });
+      content.appendChild(arcadeGrid);
+    }
 
     const shopOnly = (list) => list.filter((x) => !x.bpExclusive && x.cost > 0);
     if (activeShopCategory === "all" || activeShopCategory === "craft") {
@@ -3250,14 +3427,30 @@
       const isCurrent = kidId === root.activeKidId;
       const card = document.createElement("div");
       card.className = `kid-manage-card ${isCurrent ? "active-kid" : ""}`;
+      const interval = Math.max(1, Math.min(200, Number(kid.bonusProblemsInterval) || 20));
+      const progress = Math.max(0, Number(kid.bonusCorrectProgress) || 0);
       card.innerHTML = `
-        <div>
-          <div><strong>${escapeHtml(kid.pilotName)}</strong> ${isCurrent ? '<span class="badge">Playing</span>' : ""}</div>
-          <div class="muted" style="font-size:0.78rem;">${kid.totalCorrect} ⭐ • ${kid.coins} 🪙</div>
-        </div>
-        <div class="kid-manage-actions">
-          ${isCurrent ? "" : `<button class="pill-tab-btn select-kid-btn">Select</button>`}
-          <button class="pill-tab-btn rename-kid-btn" title="Rename player">✏️</button>
+        <div style="width:100%;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div>
+              <div><strong>${escapeHtml(kid.pilotName)}</strong> ${isCurrent ? '<span class="badge">Playing</span>' : ""}</div>
+              <div class="muted" style="font-size:0.78rem;">${kid.totalCorrect} ⭐ • ${kid.coins} 🪙 • Game meter: ${progress}/${interval}</div>
+            </div>
+            <div class="kid-manage-actions">
+              ${isCurrent ? "" : `<button class="pill-tab-btn select-kid-btn">Select</button>`}
+              <button class="pill-tab-btn rename-kid-btn" title="Rename player">✏️</button>
+            </div>
+          </div>
+          <div class="kid-bonus-settings">
+            <label class="kid-interval-label">
+              <span>Problems per Bonus Game:</span>
+              <input type="number" class="kid-interval-input" min="1" max="200" value="${interval}" />
+            </label>
+            <label class="toggle-label" style="font-size:0.8rem;">
+              <input type="checkbox" class="kid-autoplay-toggle" ${kid.autoPlayBonusGame ? "checked" : ""} />
+              Auto-play bonus mini-game after math mission
+            </label>
+          </div>
         </div>
       `;
 
@@ -3282,6 +3475,25 @@
           renderKidsManager();
         }
       });
+
+      const intervalInput = card.querySelector(".kid-interval-input");
+      if (intervalInput) {
+        intervalInput.addEventListener("change", () => {
+          const parsed = Math.max(1, Math.min(200, parseInt(intervalInput.value, 10) || 20));
+          intervalInput.value = parsed;
+          kid.bonusProblemsInterval = parsed;
+          saveState();
+          renderKidsManager();
+        });
+      }
+
+      const autoToggle = card.querySelector(".kid-autoplay-toggle");
+      if (autoToggle) {
+        autoToggle.addEventListener("change", () => {
+          kid.autoPlayBonusGame = !!autoToggle.checked;
+          saveState();
+        });
+      }
 
       container.appendChild(card);
     });
@@ -3525,6 +3737,66 @@
         switchTab("tables");
       }
     });
+
+    function unlockTestLabWithPin() {
+      const pinInput = $("testlab-pin-input");
+      const statusEl = $("testlab-pin-status");
+      const entered = pinInput ? pinInput.value.trim() : "";
+      let encoded = "";
+      try {
+        encoded = typeof btoa === "function" ? btoa(entered) : "";
+      } catch (e) {
+        encoded = "";
+      }
+      if (encoded === PARENT_TESTLAB_PIN_B64) {
+        testLabUnlocked = true;
+        if (pinInput) pinInput.value = "";
+        if (statusEl) {
+          statusEl.dataset.err = "0";
+          statusEl.textContent = "Parent PIN verified! Open the Mini-Game Test Lab anytime while here.";
+        }
+        window.SoundFX.unlock();
+        renderTestLabGate();
+      } else {
+        testLabUnlocked = false;
+        if (statusEl) {
+          statusEl.dataset.err = "1";
+          statusEl.textContent = "Incorrect PIN. Try again!";
+        }
+        window.SoundFX.wrong();
+      }
+    }
+
+    if ($("testlab-unlock-btn")) {
+      $("testlab-unlock-btn").addEventListener("click", unlockTestLabWithPin);
+    }
+    if ($("testlab-pin-input")) {
+      $("testlab-pin-input").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          unlockTestLabWithPin();
+        }
+      });
+    }
+    if ($("testlab-open-btn")) {
+      $("testlab-open-btn").addEventListener("click", () => {
+        window.SoundFX.click();
+        if (testLabUnlocked) switchTab("arcade-lab");
+      });
+    }
+    if ($("testlab-lock-btn")) {
+      $("testlab-lock-btn").addEventListener("click", () => {
+        window.SoundFX.click();
+        testLabUnlocked = false;
+        renderTestLabGate();
+      });
+    }
+    if ($("lab-back-settings-btn")) {
+      $("lab-back-settings-btn").addEventListener("click", () => {
+        window.SoundFX.click();
+        switchTab("tables");
+      });
+    }
 
     function setTransferStatus(msg, isOk) {
       const box = $("help-transfer-status");

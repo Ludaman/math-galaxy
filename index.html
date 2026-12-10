@@ -7,7 +7,7 @@
   <title>Math Galaxy Quest</title>
   <link rel="manifest" href="manifest.json?v=1.2.3" />
   <meta name="theme-color" content="#1e1b4b" />
-  <link rel="stylesheet" href="styles.css?v=1.6.3" />
+  <link rel="stylesheet" href="styles.css?v=1.7.0" />
 </head>
 <body>
   <div class="stars-bg" aria-hidden="true"></div>
@@ -43,7 +43,6 @@
   <nav class="main-nav" aria-label="Primary navigation">
     <button class="nav-btn active" data-tab="play"><span class="nav-ico" aria-hidden="true">🎮</span><span>Play</span></button>
     <button class="nav-btn" data-tab="hangar"><span class="nav-ico" aria-hidden="true">🛸</span><span>Pets &amp; Ships</span></button>
-    <button class="nav-btn" data-tab="arcade-lab"><span class="nav-ico" aria-hidden="true">🕹️</span><span>Mini-Games</span></button>
     <button class="nav-btn" data-tab="leaderboard"><span class="nav-ico" aria-hidden="true">🏆</span><span>Leaderboard</span></button>
   </nav>
 
@@ -320,6 +319,17 @@
             </div>
           </div>
 
+          <div id="summary-bonus-progress-card" class="summary-bonus-progress hidden">
+            <div class="summary-bonus-progress-row">
+              <strong>🕹️ Bonus Mini-Game Progress</strong>
+              <span id="summary-bonus-progress-ratio" class="badge">0 / 20</span>
+            </div>
+            <div class="summary-bonus-bar">
+              <div id="summary-bonus-progress-fill" class="summary-bonus-bar-fill" style="width: 0%"></div>
+            </div>
+            <p id="summary-bonus-progress-msg" class="muted"></p>
+          </div>
+
           <div id="summary-bonus-card" class="summary-bonus-card hidden">
             <div class="summary-bonus-badge">🕹️ BONUS MINI-GAME PASS UNLOCKED!</div>
             <h3 id="summary-bonus-title">☄️ Random Bonus Game</h3>
@@ -421,12 +431,15 @@
         <div class="card minigame-banner-card">
           <div class="minigame-banner-row">
             <div>
-              <h2>🕹️ Arcade Test Lab</h2>
-              <p class="muted">Prototype bonus mini-games featuring your equipped Space Pet &amp; Star Ship. Pick one to test!</p>
+              <h2>🕹️ Parent Mini-Game Test Lab</h2>
+              <p class="muted">Developer/parent test mode featuring your equipped Space Pet &amp; Star Ship (0 🪙 earned here).</p>
             </div>
-            <div class="unlock-preview-pair">
-              <div id="lab-ship-preview" class="mini-avatar"></div>
-              <div id="lab-pet-preview" class="mini-avatar"></div>
+            <div class="lab-banner-right">
+              <div class="unlock-preview-pair">
+                <div id="lab-ship-preview" class="mini-avatar"></div>
+                <div id="lab-pet-preview" class="mini-avatar"></div>
+              </div>
+              <button id="lab-back-settings-btn" class="ghost-btn" type="button">← Settings</button>
             </div>
           </div>
         </div>
@@ -469,11 +482,29 @@
         <div class="tables-controls">
           <div>
             <h2>👨‍👩‍👧‍👦 Players & Kids</h2>
-            <p class="muted">Choose who is playing, rename kids, or add another player profile.</p>
+            <p class="muted">Choose who is playing, rename kids, add players, and configure each kid's Bonus Mini-Game rules.</p>
           </div>
           <button id="add-kid-btn" class="primary-btn" style="flex: 0 0 auto;">+ Add Kid</button>
         </div>
         <div id="kids-manager-list" class="kids-manager-grid"></div>
+      </div>
+
+      <div id="parent-testlab-gate" class="card parent-testlab-card">
+        <div class="tables-controls">
+          <div>
+            <h2>🔒 Parent Mini-Game Test Lab</h2>
+            <p class="muted">Parent-only sandbox to test all 8 mini-games without spending coins or completing math first.</p>
+          </div>
+          <div id="testlab-locked-box" class="testlab-pin-box">
+            <input id="testlab-pin-input" type="password" inputmode="numeric" maxlength="12" placeholder="Parent PIN" aria-label="Parent PIN" />
+            <button id="testlab-unlock-btn" class="primary-btn" type="button">Unlock ▶</button>
+          </div>
+          <div id="testlab-unlocked-box" class="testlab-unlocked-box hidden">
+            <button id="testlab-open-btn" class="primary-btn" type="button">🕹️ Open Mini-Game Test Lab ▶</button>
+            <button id="testlab-lock-btn" class="ghost-btn" type="button">🔒 Lock</button>
+          </div>
+        </div>
+        <div id="testlab-pin-status" class="muted" style="font-size:0.82rem;"></div>
       </div>
 
       <div class="card tables-controls">
@@ -674,7 +705,7 @@
           <a href="https://github.com/Ludaman/math-galaxy" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">github.com/Ludaman/math-galaxy</a>
         </div>
       </div>
-      <div class="help-version-footer">App Version <strong id="help-app-version">v1.6.3</strong> • Save Format v1</div>
+      <div class="help-version-footer">App Version <strong id="help-app-version">v1.7.0</strong> • Save Format v1</div>
     </div>
   </div>
 
@@ -701,16 +732,16 @@
   <script src="data/rewards.js?v=1.5.0"></script>
   <script src="js/sound.js?v=1.2.0"></script>
   <script src="js/svg-renderer.js?v=1.4.0"></script>
-  <script src="js/storage.js?v=1.2.0"></script>
-  <script src="js/minigames/lab.js?v=1.6.3"></script>
+  <script src="js/storage.js?v=1.7.0"></script>
+  <script src="js/minigames/lab.js?v=1.7.0"></script>
   <script src="js/minigames/pet-jump.js?v=1.6.0"></script>
   <script src="js/minigames/solar-duel.js?v=1.6.0"></script>
   <script src="js/minigames/asteroid-flap.js?v=1.6.0"></script>
   <script src="js/minigames/brick-breaker.js?v=1.6.1"></script>
   <script src="js/minigames/orbit-hopper.js?v=1.6.2"></script>
-  <script src="js/minigames/galactic-invaders.js?v=1.6.1"></script>
+  <script src="js/minigames/galactic-invaders.js?v=1.7.0"></script>
   <script src="js/minigames/comet-catcher.js?v=1.6.1"></script>
   <script src="js/minigames/star-trail.js?v=1.6.1"></script>
-  <script src="js/app.js?v=1.6.3"></script>
+  <script src="js/app.js?v=1.7.0"></script>
 </body>
 </html>

@@ -37,15 +37,16 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       aliens = [];
       const cols = w < 420 ? 5 : 7;
       const rows = Math.min(4, 2 + Math.floor((waveNum + 1) / 2));
-      const padX = 28;
-      const spacingX = (w - padX * 2) / Math.max(1, cols - 1);
+      const formationW = Math.min(250, Math.max(160, w * 0.62));
+      const startX = (w - formationW) * 0.5;
+      const spacingX = formationW / Math.max(1, cols - 1);
       const colors = ["#a855f7", "#f43f5e", "#fb923c", "#34d399"];
 
       for (let r = 0; r < rows; r++) {
         for (let c = 0; c < cols; c++) {
           aliens.push({
-            x: padX + c * spacingX,
-            y: 66 + r * 38,
+            x: startX + c * spacingX,
+            y: 52 + r * 34,
             r: 14,
             hp: r === 0 && waveNum >= 2 ? 2 : 1,
             color: colors[r % colors.length],
@@ -75,10 +76,10 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
 
     function fireBolt(bonusSpread) {
       const color = getLaserColor();
-      bolts.push({ x: ship.x, y: ship.y - 24, vx: 0, vy: -460, r: 4, color });
+      bolts.push({ x: ship.x, y: ship.y - 24, vx: 0, vy: -540, r: 4, color });
       if (bonusSpread) {
-        bolts.push({ x: ship.x - 10, y: ship.y - 20, vx: -55, vy: -450, r: 3.5, color });
-        bolts.push({ x: ship.x + 10, y: ship.y - 20, vx: 55, vy: -450, r: 3.5, color });
+        bolts.push({ x: ship.x - 10, y: ship.y - 20, vx: -55, vy: -520, r: 3.5, color });
+        bolts.push({ x: ship.x + 10, y: ship.y - 20, vx: 55, vy: -520, r: 3.5, color });
       }
     }
 
@@ -92,7 +93,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       particles = [];
       score = 0;
       wave = 1;
-      fireTimer = 0.25;
+      fireTimer = 0.12;
       spawnSquadron(wave);
       api.setScore(0);
     }
@@ -149,23 +150,24 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       fireTimer -= dt;
       if (fireTimer <= 0) {
         fireBolt(false);
-        fireTimer = Math.max(0.24, 0.36 - wave * 0.015);
+        fireTimer = Math.max(0.16, 0.23 - wave * 0.01);
       }
 
-      const speedX = (42 + wave * 12) * swarmDir;
+      const speedX = (28 + Math.min(36, wave * 6)) * swarmDir;
       let hitWall = false;
       for (let i = 0; i < aliens.length; i++) {
         const a = aliens[i];
         a.x += speedX * dt;
         a.bobOffset += dt * 4;
-        if ((swarmDir > 0 && a.x + a.r > w - 12) || (swarmDir < 0 && a.x - a.r < 12)) {
+        if ((swarmDir > 0 && a.x + a.r >= w - 12) || (swarmDir < 0 && a.x - a.r <= 12)) {
           hitWall = true;
         }
       }
       if (hitWall) {
         swarmDir = -swarmDir;
         for (let i = 0; i < aliens.length; i++) {
-          aliens[i].y += 18;
+          aliens[i].x += swarmDir * 2;
+          aliens[i].y += 12;
           if (aliens[i].y + aliens[i].r >= ship.y - 16) {
             api.sound.wrong();
             api.endRun(score, `Squadron reached your flight deck on Wave ${wave}!`);
@@ -175,12 +177,12 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       }
 
       // Enemy plasma drops
-      if (aliens.length > 0 && Math.random() < dt * (0.9 + wave * 0.35)) {
+      if (aliens.length > 0 && Math.random() < dt * (0.55 + wave * 0.25)) {
         const shooter = aliens[Math.floor(Math.random() * aliens.length)];
         enemyBolts.push({
           x: shooter.x,
           y: shooter.y + 12,
-          vy: 200 + wave * 18,
+          vy: 145 + wave * 12,
           r: 4.5
         });
       }

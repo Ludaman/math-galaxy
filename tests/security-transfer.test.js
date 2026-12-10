@@ -25,6 +25,9 @@ test("MGQ1 export/import preserves locked sub-lessons, stats, and multi-kid prof
   sourceRoot.kids.kid_1.pilotName = "Corbin 🚀";
   sourceRoot.kids.kid_1.coins = 250;
   sourceRoot.kids.kid_1.totalCorrect = 42;
+  sourceRoot.kids.kid_1.autoPlayBonusGame = true;
+  sourceRoot.kids.kid_1.bonusProblemsInterval = 15;
+  sourceRoot.kids.kid_1.bonusCorrectProgress = 7;
   sourceRoot.kids.kid_1.lockedSubLessons = ["add-fractions-raw", "add-negative-numbers"];
   sourceRoot.kids.kid_1.questionStats = {
     add1_01: { correct: 4, wrong: 1, bestTimeSec: 1.8, lastTimeSec: 2.1, masteryPoints: 50, lastWrong: false }
@@ -46,6 +49,9 @@ test("MGQ1 export/import preserves locked sub-lessons, stats, and multi-kid prof
   assert.equal(destRoot.kids[destRoot.activeKidId].coins, 250);
   assert.deepEqual([...destRoot.kids[destRoot.activeKidId].lockedSubLessons], ["add-fractions-raw", "add-negative-numbers"]);
   assert.equal(destRoot.kids[destRoot.activeKidId].questionStats.add1_01.masteryPoints, 50);
+  assert.equal(destRoot.kids[destRoot.activeKidId].autoPlayBonusGame, true);
+  assert.equal(destRoot.kids[destRoot.activeKidId].bonusProblemsInterval, 15);
+  assert.equal(destRoot.kids[destRoot.activeKidId].bonusCorrectProgress, 7);
 
   sourceRoot.kids.kid_2.pilotName = "Jacky";
   const impAll = GS.importSaveCode(destRoot, GS.exportSaveCode(sourceRoot, "all"), "merge");
@@ -175,7 +181,7 @@ test("sw.js carries forward unchanged versioned assets and serves cache-first of
   let installPromise;
   listeners.install({ waitUntil: (p) => { installPromise = p; } });
   await installPromise;
-  assert.equal(fetchedUrls.length, 14, `Expected only 14 changed/new/shell fetches, got ${fetchedUrls.length}`);
+  assert.equal(fetchedUrls.length, 15, `Expected only 15 changed/new/shell fetches, got ${fetchedUrls.length}`);
 
   // Run activate -> old v1.3.0 cache deleted
   let activatePromise;

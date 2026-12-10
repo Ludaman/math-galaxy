@@ -199,3 +199,35 @@ test("One-shot bonus mini-game pass hides restart/retry and returns cleanly on e
   assert.equal(sandbox.document.getElementById("mg-restart-btn").classList.contains("hidden"), false);
   assert.equal(sandbox.document.getElementById("mg-retry-btn").classList.contains("hidden"), false);
 });
+
+test("Mini-game coin earnings cap at 50 coins per match and Galactic Invaders gives fair march time", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const lab = sandbox.window.MiniGameLab;
+
+  assert.equal(lab.calculateCoinsEarned("pet-jump", 0), 0);
+  assert(lab.calculateCoinsEarned("asteroid-flap", 1) >= 1);
+  assert.equal(lab.calculateCoinsEarned("pet-jump", 99999), 50);
+  assert.equal(lab.calculateCoinsEarned("galactic-invaders", 50000), 50);
+  assert.equal(lab.calculateCoinsEarned("orbit-hopper", 5000), 50);
+
+  const invSpec = lab.getGames().find((g) => g.id === "galactic-invaders");
+  assert(invSpec, "galactic-invaders must be registered");
+  const ctx = makeMockCanvasCtx();
+  let ended = false;
+  const api = {
+    getSize: () => ({ width: 360, height: 520 }),
+    getEquipped: () => ({ shipWeaponId: "weapon-laser" }),
+    getSprite: () => null,
+    setScore() {},
+    endRun: () => { ended = true; },
+    sound: sandbox.window.SoundFX,
+    drawStarfield() {},
+    createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
+  };
+  const inv = invSpec.create(ctx, api);
+  inv.init();
+  for (let i = 0; i < 180; i++) {
+    inv.update(0.016); // ~2.88s simulated
+  }
+  assert.equal(ended, false, "Galactic Invaders should not rush past player within first ~3 seconds");
+});

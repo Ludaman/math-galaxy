@@ -22,6 +22,7 @@ if (
 
 window.MiniGameLab = (function () {
   const SCORES_KEY = "math_galaxy_arcade_scores_v1";
+  const MAX_MATCH_COINS = 50;
   const registry = [];
 
   let activeSession = null;
@@ -29,8 +30,27 @@ window.MiniGameLab = (function () {
     getKidId: () => "kid_1",
     getEquipped: () => ({}),
     onStartPlay: () => {},
-    onExitPlay: () => {}
+    onExitPlay: () => {},
+    onAwardCoins: null
   };
+
+  function calculateCoinsEarned(gameId, score) {
+    const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
+    if (cleanScore <= 0) return 0;
+    const divisors = {
+      "asteroid-flap": 0.5,
+      "orbit-hopper": 3,
+      "star-trail": 4,
+      "brick-breaker": 12,
+      "pet-jump": 15,
+      "comet-catcher": 15,
+      "solar-duel": 20,
+      "galactic-invaders": 25
+    };
+    const div = divisors[gameId] || 15;
+    const scaled = Math.floor(cleanScore / div);
+    return Math.min(MAX_MATCH_COINS, Math.max(1, scaled));
+  }
 
   const spriteCache = new Map();
 
@@ -213,22 +233,37 @@ window.MiniGameLab = (function () {
     const kidId = hostContext.getKidId();
     const { best, isNewRecord } = saveBestScore(activeSession.spec.id, kidId, score);
 
+    let coinsEarned = 0;
+    if (activeSession.awardCoins) {
+      coinsEarned = calculateCoinsEarned(activeSession.spec.id, score);
+      if (coinsEarned > 0 && typeof hostContext.onAwardCoins === "function") {
+        hostContext.onAwardCoins(coinsEarned, activeSession.spec);
+      }
+    }
+
     const bestEl = el("mg-hud-best");
     if (bestEl) bestEl.textContent = `Best: ${best}`;
 
     const retryBtn = el("mg-retry-btn");
     if (retryBtn) retryBtn.classList.toggle("hidden", isOneShot);
     const backBtn = el("mg-back-btn");
-    if (backBtn) backBtn.textContent = isOneShot ? "🚀 Back to Math Missions" : "Back to Lab";
+    if (backBtn) {
+      backBtn.textContent =
+        activeSession.backLabel || (isOneShot ? "🚀 Back to Math Missions" : "Back to Lab");
+    }
 
     const overlay = el("mg-gameover-overlay");
     if (overlay) {
       el("mg-gameover-title").textContent = isNewRecord ? "New High Score! 🏆" : "Run Complete! 🚀";
-      el("mg-gameover-score").textContent = `Score: ${Math.max(0, Math.floor(score))} • Best: ${best}`;
+      const coinTag = activeSession.awardCoins ? ` • +${coinsEarned} 🪙` : "";
+      el("mg-gameover-score").textContent =
+        `Score: ${Math.max(0, Math.floor(score))} • Best: ${best}${coinTag}`;
       const baseMsg = summaryText || "Ready for another test run?";
-      el("mg-gameover-sub").textContent = isOneShot
+      el("mg-gameover-sub").textContent = activeSession.isStoreRun
+        ? `${baseMsg}${coinsEarned > 0 ? ` Earned ${coinsEarned} Star Coins!` : ""}`
+        : isOneShot
         ? `${baseMsg} Complete another math mission to earn your next bonus game!`
-        : baseMsg;
+        : `${baseMsg} (Test Lab — 0 coins awarded)`;
       overlay.classList.remove("hidden");
     }
   }
@@ -275,6 +310,10 @@ window.MiniGameLab = (function () {
     if (!spec) return;
     const opts = launchOpts || {};
     const oneShot = !!opts.oneShot;
+    const awardCoins = Boolean(opts.awardCoins);
+    const isStoreRun = Boolean(opts.isStoreRun);
+    const backLabel = opts.backLabel || "";
+    const exitLabel = opts.exitLabel || "";
     const onComplete = typeof opts.onComplete === "function" ? opts.onComplete : null;
     cleanupSession();
 
@@ -293,9 +332,9 @@ window.MiniGameLab = (function () {
     const retryBtn = el("mg-retry-btn");
     if (retryBtn) retryBtn.classList.toggle("hidden", oneShot);
     const exitBtn = el("mg-exit-btn");
-    if (exitBtn) exitBtn.textContent = oneShot ? "← Math" : "← Lab";
+    if (exitBtn) exitBtn.textContent = exitLabel || (oneShot ? "← Back" : "← Lab");
     const backBtn = el("mg-back-btn");
-    if (backBtn) backBtn.textContent = oneShot ? "🚀 Back to Math Missions" : "Back to Lab";
+    if (backBtn) backBtn.textContent = backLabel || (oneShot ? "🚀 Back to Math Missions" : "Back to Lab");
 
     const kidId = hostContext.getKidId();
     const equipped = hostContext.getEquipped();
@@ -312,6 +351,9 @@ window.MiniGameLab = (function () {
     const session = {
       spec,
       oneShot,
+      awardCoins,
+      isStoreRun,
+      backLabel,
       onComplete,
       canvas,
       ctx,
@@ -505,6 +547,7 @@ window.MiniGameLab = (function () {
     registerGame,
     getGames,
     pickRandomGame,
+    calculateCoinsEarned,
     setContext,
     renderLabHome,
     launchGame,

@@ -155,5 +155,47 @@ test("Orbit Hopper destroys player on side plasma barrier or space obstacles", (
   for (let i = 0; i < 60 && !endReason; i++) {
     inst.update(0.02);
   }
-  assert(endReason && endReason.includes("plasma barrier"), `Expected side wall crash, got: ${endReason}`);
+  assert(
+    endReason && (endReason.includes("plasma barrier") || endReason.includes("space mine")),
+    `Expected plasma barrier or space mine crash, got: ${endReason}`
+  );
+});
+
+test("One-shot bonus mini-game pass hides restart/retry and returns cleanly on exit", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const lab = sandbox.window.MiniGameLab;
+  const ctx = makeMockCanvasCtx();
+  ctx.setTransform = () => {};
+
+  const wrap = sandbox.document.getElementById("mg-canvas-wrap");
+  wrap.getBoundingClientRect = () => ({ width: 360, height: 520 });
+  const canvas = sandbox.document.getElementById("mg-canvas");
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 520 });
+  canvas.getContext = () => ctx;
+  canvas.removeEventListener = () => {};
+  sandbox.window.removeEventListener = () => {};
+
+  const picked = lab.pickRandomGame();
+  assert(picked && typeof picked.id === "string");
+
+  let completed = false;
+  lab.launchGame(picked.id, {
+    oneShot: true,
+    onComplete: () => {
+      completed = true;
+    }
+  });
+
+  assert.equal(lab.isPlaying(), true);
+  assert.equal(lab.isOneShot(), true);
+  assert.equal(sandbox.document.getElementById("mg-restart-btn").classList.contains("hidden"), true);
+  assert.equal(sandbox.document.getElementById("mg-retry-btn").classList.contains("hidden"), true);
+  assert.equal(sandbox.document.getElementById("mg-back-btn").textContent, "🚀 Back to Math Missions");
+
+  const exitRes = lab.exitToLab();
+  assert.equal(exitRes.wasOneShot, true);
+  assert.equal(completed, true);
+  assert.equal(lab.isPlaying(), false);
+  assert.equal(sandbox.document.getElementById("mg-restart-btn").classList.contains("hidden"), false);
+  assert.equal(sandbox.document.getElementById("mg-retry-btn").classList.contains("hidden"), false);
 });

@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.6.2";
+  const APP_VERSION = "v1.6.3";
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
 
@@ -75,6 +75,7 @@
 
   // Active mission state
   let mission = null;
+  let pendingBonusGame = null;
   let timerInterval = null;
   let asteroidInterval = null;
   let bossInterval = null;
@@ -1655,7 +1656,42 @@
     return { text: `${prefix}${q.q} = ${fake}`, expectedBool: false, fullEq: `${q.q} = ${q.a}` };
   }
 
+  function didBeatMission(m, total) {
+    if (!m || !total || total <= 0) return false;
+    if (m.asteroidAttack) return m.shields > 0 && m.correct > 0;
+    if (m.bossBattle) return m.bossHp <= 0;
+    return m.correct >= Math.max(1, Math.ceil(total * 0.5));
+  }
+
+  function launchPendingBonusGame() {
+    if (!pendingBonusGame || !window.MiniGameLab) return;
+    const game = pendingBonusGame;
+    pendingBonusGame = null;
+    if ($("summary-bonus-card")) $("summary-bonus-card").classList.add("hidden");
+
+    document.querySelectorAll(".tab-panel").forEach((panel) => {
+      panel.classList.toggle("active", panel.id === "tab-arcade-lab");
+    });
+
+    window.MiniGameLab.setContext({
+      getKidId: () => root.activeKidId,
+      getEquipped: () => state.equipped,
+      onStartPlay: enterMiniGameStage,
+      onExitPlay: leaveMiniGameStage
+    });
+
+    window.MiniGameLab.launchGame(game.id, {
+      oneShot: true,
+      onComplete: () => {
+        exitMissionToMenu({ skipHistory: true });
+        switchTab("play", { skipHistory: true });
+      }
+    });
+  }
+
   function startMission(opKey, subId, options) {
+    pendingBonusGame = null;
+    if ($("summary-bonus-card")) $("summary-bonus-card").classList.add("hidden");
     window.SoundFX.click();
     const opts = options || {};
     const chillPractice = !!opts.chillPractice;
@@ -2353,6 +2389,19 @@
       .join("");
 
     renderSummaryVarietyNudge(mission, total, hasModalReveal);
+
+    const bonusCard = $("summary-bonus-card");
+    pendingBonusGame = null;
+    if (bonusCard && didBeatMission(mission, total) && window.MiniGameLab && typeof window.MiniGameLab.pickRandomGame === "function") {
+      pendingBonusGame = window.MiniGameLab.pickRandomGame();
+    }
+    if (bonusCard && pendingBonusGame) {
+      $("summary-bonus-title").textContent = `${pendingBonusGame.icon} ${pendingBonusGame.title}`;
+      $("summary-bonus-play-btn").textContent = `🕹️ Play ${pendingBonusGame.title} (1 Run) ▶`;
+      bonusCard.classList.remove("hidden");
+    } else if (bonusCard) {
+      bonusCard.classList.add("hidden");
+    }
   }
 
   function getOpMasterySummary(opKey) {
@@ -2558,6 +2607,8 @@
     clearInterval(asteroidInterval);
     clearInterval(bossInterval);
     mission = null;
+    pendingBonusGame = null;
+    if ($("summary-bonus-card")) $("summary-bonus-card").classList.add("hidden");
     document.documentElement.classList.remove("in-mission-lock");
     document.body.classList.remove("in-mission");
     document.body.classList.remove("in-arcade");
@@ -3706,8 +3757,16 @@
       $("summary-variety-nudge").classList.add("hidden");
     });
 
+    if ($("summary-bonus-play-btn")) {
+      $("summary-bonus-play-btn").addEventListener("click", (e) => {
+        e.stopPropagation();
+        window.SoundFX.click();
+        launchPendingBonusGame();
+      });
+    }
+
     $("mission-summary-view").addEventListener("click", (e) => {
-      if (e.target && e.target.closest("button, a, .summary-nudge-card")) return;
+      if (e.target && e.target.closest("button, a, .summary-nudge-card, .summary-bonus-card")) return;
       const blockingOpen = ["daily-bonus-modal", "egg-hatch-modal", "help-modal", "exit-confirm-modal"].some(
         (id) => $(id) && !$(id).classList.contains("hidden")
       );
@@ -3852,8 +3911,12 @@
       }
 
       if (window.MiniGameLab && window.MiniGameLab.isPlaying()) {
-        window.MiniGameLab.exitToLab({ skipHistory: true });
-        pushScreenHistory("arcade-lab");
+        const res = window.MiniGameLab.exitToLab({ skipHistory: true });
+        if (res && res.wasOneShot) {
+          ensureHomeHistory();
+        } else {
+          pushScreenHistory("arcade-lab");
+        }
         return;
       }
 

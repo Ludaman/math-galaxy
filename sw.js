@@ -1,11 +1,11 @@
-const CACHE_VERSION = "1.6.2";
+const CACHE_VERSION = "1.6.3";
 const CACHE_NAME = `math-galaxy-v${CACHE_VERSION}`;
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json?v=1.2.3",
-  "./styles.css?v=1.6.2",
+  "./styles.css?v=1.6.3",
   "./data/addition.js?v=1.2.0",
   "./data/subtraction.js?v=1.2.0",
   "./data/multiplication.js?v=1.2.0",
@@ -14,7 +14,7 @@ const CORE_ASSETS = [
   "./js/sound.js?v=1.2.0",
   "./js/svg-renderer.js?v=1.4.0",
   "./js/storage.js?v=1.2.0",
-  "./js/minigames/lab.js?v=1.6.0",
+  "./js/minigames/lab.js?v=1.6.3",
   "./js/minigames/pet-jump.js?v=1.6.0",
   "./js/minigames/solar-duel.js?v=1.6.0",
   "./js/minigames/asteroid-flap.js?v=1.6.0",
@@ -23,7 +23,7 @@ const CORE_ASSETS = [
   "./js/minigames/galactic-invaders.js?v=1.6.1",
   "./js/minigames/comet-catcher.js?v=1.6.1",
   "./js/minigames/star-trail.js?v=1.6.1",
-  "./js/app.js?v=1.6.2"
+  "./js/app.js?v=1.6.3"
 ];
 
 self.addEventListener("install", (event) => {

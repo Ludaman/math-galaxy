@@ -209,17 +209,26 @@ window.MiniGameLab = (function () {
   function showGameOver(score, summaryText) {
     if (!activeSession || activeSession.ended) return;
     activeSession.ended = true;
+    const isOneShot = !!activeSession.oneShot;
     const kidId = hostContext.getKidId();
     const { best, isNewRecord } = saveBestScore(activeSession.spec.id, kidId, score);
 
     const bestEl = el("mg-hud-best");
     if (bestEl) bestEl.textContent = `Best: ${best}`;
 
+    const retryBtn = el("mg-retry-btn");
+    if (retryBtn) retryBtn.classList.toggle("hidden", isOneShot);
+    const backBtn = el("mg-back-btn");
+    if (backBtn) backBtn.textContent = isOneShot ? "🚀 Back to Math Missions" : "Back to Lab";
+
     const overlay = el("mg-gameover-overlay");
     if (overlay) {
       el("mg-gameover-title").textContent = isNewRecord ? "New High Score! 🏆" : "Run Complete! 🚀";
       el("mg-gameover-score").textContent = `Score: ${Math.max(0, Math.floor(score))} • Best: ${best}`;
-      el("mg-gameover-sub").textContent = summaryText || "Ready for another test run?";
+      const baseMsg = summaryText || "Ready for another test run?";
+      el("mg-gameover-sub").textContent = isOneShot
+        ? `${baseMsg} Complete another math mission to earn your next bonus game!`
+        : baseMsg;
       overlay.classList.remove("hidden");
     }
   }
@@ -256,9 +265,17 @@ window.MiniGameLab = (function () {
     activeSession = null;
   }
 
-  function launchGame(gameId) {
+  function pickRandomGame() {
+    if (registry.length === 0) return null;
+    return registry[Math.floor(Math.random() * registry.length)];
+  }
+
+  function launchGame(gameId, launchOpts) {
     const spec = registry.find((g) => g.id === gameId);
     if (!spec) return;
+    const opts = launchOpts || {};
+    const oneShot = !!opts.oneShot;
+    const onComplete = typeof opts.onComplete === "function" ? opts.onComplete : null;
     cleanupSession();
 
     const homeView = el("minigame-home-view");
@@ -271,6 +288,15 @@ window.MiniGameLab = (function () {
     stageView.classList.remove("hidden");
     if (overlay) overlay.classList.add("hidden");
 
+    const restartBtn = el("mg-restart-btn");
+    if (restartBtn) restartBtn.classList.toggle("hidden", oneShot);
+    const retryBtn = el("mg-retry-btn");
+    if (retryBtn) retryBtn.classList.toggle("hidden", oneShot);
+    const exitBtn = el("mg-exit-btn");
+    if (exitBtn) exitBtn.textContent = oneShot ? "← Math" : "← Lab";
+    const backBtn = el("mg-back-btn");
+    if (backBtn) backBtn.textContent = oneShot ? "🚀 Back to Math Missions" : "Back to Lab";
+
     const kidId = hostContext.getKidId();
     const equipped = hostContext.getEquipped();
     const best = getBestScore(spec.id, kidId);
@@ -280,11 +306,13 @@ window.MiniGameLab = (function () {
     el("mg-hud-best").textContent = `Best: ${best}`;
     el("mg-controls-hint").textContent = spec.controlsHint;
 
-    hostContext.onStartPlay(spec);
+    hostContext.onStartPlay(spec, opts);
 
     const ctx = canvas.getContext("2d");
     const session = {
       spec,
+      oneShot,
+      onComplete,
       canvas,
       ctx,
       width: 360,
@@ -320,9 +348,9 @@ window.MiniGameLab = (function () {
     const onResize = () => resizeCanvas();
     const onKeyDown = (e) => {
       if (!activeSession || activeSession.ended) {
-        if (e.key === "Enter" && activeSession && activeSession.ended) {
+        if (e.key === "Enter" && activeSession && activeSession.ended && !activeSession.oneShot) {
           e.preventDefault();
-          launchGame(spec.id);
+          launchGame(spec.id, opts);
         }
         return;
       }
@@ -398,8 +426,12 @@ window.MiniGameLab = (function () {
   }
 
   function exitToLab(options) {
+    const opts = options || {};
     const wasPlaying = !!activeSession;
+    const wasOneShot = !!(activeSession && activeSession.oneShot);
+    const onComplete = activeSession && activeSession.onComplete;
     cleanupSession();
+
     const homeView = el("minigame-home-view");
     const stageView = el("minigame-stage-view");
     const overlay = el("mg-gameover-overlay");
@@ -407,10 +439,24 @@ window.MiniGameLab = (function () {
     if (overlay) overlay.classList.add("hidden");
     if (homeView) homeView.classList.remove("hidden");
 
+    const restartBtn = el("mg-restart-btn");
+    if (restartBtn) restartBtn.classList.remove("hidden");
+    const retryBtn = el("mg-retry-btn");
+    if (retryBtn) retryBtn.classList.remove("hidden");
+    const exitBtn = el("mg-exit-btn");
+    if (exitBtn) exitBtn.textContent = "← Lab";
+    const backBtn = el("mg-back-btn");
+    if (backBtn) backBtn.textContent = "Back to Lab";
+
     if (wasPlaying) {
-      hostContext.onExitPlay(options || {});
-      renderLabHome();
+      hostContext.onExitPlay(opts);
+      if (wasOneShot && onComplete && !opts.skipOnComplete) {
+        onComplete(opts);
+      } else {
+        renderLabHome();
+      }
     }
+    return { wasPlaying, wasOneShot };
   }
 
   function bindStageButtons() {
@@ -427,14 +473,14 @@ window.MiniGameLab = (function () {
     }
     if (restartBtn) {
       restartBtn.addEventListener("click", () => {
-        if (!activeSession) return;
+        if (!activeSession || activeSession.oneShot) return;
         if (window.SoundFX) window.SoundFX.click();
         launchGame(activeSession.spec.id);
       });
     }
     if (retryBtn) {
       retryBtn.addEventListener("click", () => {
-        if (!activeSession) return;
+        if (!activeSession || activeSession.oneShot) return;
         if (window.SoundFX) window.SoundFX.click();
         launchGame(activeSession.spec.id);
       });
@@ -458,12 +504,14 @@ window.MiniGameLab = (function () {
   return {
     registerGame,
     getGames,
+    pickRandomGame,
     setContext,
     renderLabHome,
     launchGame,
     exitToLab,
     getBestScore,
     saveBestScore,
-    isPlaying: () => !!activeSession
+    isPlaying: () => !!activeSession,
+    isOneShot: () => !!(activeSession && activeSession.oneShot)
   };
 })();

@@ -4140,3 +4140,40 @@ body.in-minigame #tab-arcade-lab {
 body.in-minigame .mg-canvas-wrap {
   min-height: 0;
 }
+
+.summary-bonus-card {
+  margin: 12px 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(49, 46, 129, 0.72), rgba(14, 116, 144, 0.55));
+  border: 1.5px solid rgba(56, 189, 248, 0.7);
+  box-shadow: 0 8px 22px rgba(14, 165, 233, 0.22);
+  text-align: center;
+}
+
+.summary-bonus-badge {
+  display: inline-block;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  color: #fde047;
+  background: rgba(15, 23, 42, 0.65);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  border-radius: 999px;
+  padding: 3px 10px;
+  margin-bottom: 6px;
+}
+
+.summary-bonus-card h3 {
+  margin: 2px 0 4px;
+  font-size: 1.1rem;
+}
+
+.summary-bonus-card p {
+  margin: 0 0 10px;
+  font-size: 0.85rem;
+}
+
+.summary-bonus-card .primary-btn {
+  width: 100%;
+}

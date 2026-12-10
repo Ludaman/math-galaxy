@@ -25,6 +25,7 @@ function makeMockCanvasCtx() {
     roundRect() {},
     fill() {},
     stroke() {},
+    setLineDash() {},
     fillText() {},
     save() {},
     restore() {},
@@ -40,20 +41,35 @@ function loadMiniGamesSandbox() {
   sandbox.requestAnimationFrame = () => 1;
   sandbox.cancelAnimationFrame = () => {};
   sandbox.window.GAME_REWARDS = {
-    shipWeapons: [{ id: "weapon-laser", color: "#38bdf8" }]
+    shipWeapons: [{ id: "weapon-laser", color: "#38bdf8" }],
+    shipTrails: [{ id: "trail-classic", color: "#38bdf8" }]
   };
   runRepoScript(sandbox, "js/minigames/lab.js");
   runRepoScript(sandbox, "js/minigames/pet-jump.js");
   runRepoScript(sandbox, "js/minigames/solar-duel.js");
   runRepoScript(sandbox, "js/minigames/asteroid-flap.js");
+  runRepoScript(sandbox, "js/minigames/brick-breaker.js");
+  runRepoScript(sandbox, "js/minigames/orbit-hopper.js");
+  runRepoScript(sandbox, "js/minigames/galactic-invaders.js");
+  runRepoScript(sandbox, "js/minigames/comet-catcher.js");
+  runRepoScript(sandbox, "js/minigames/star-trail.js");
   return sandbox;
 }
 
-test("MiniGameLab registers Pet Jump, Solar Duel, and Asteroid Flap cleanly", () => {
+test("MiniGameLab registers all 8 arcade prototypes cleanly", () => {
   const sandbox = loadMiniGamesSandbox();
   const games = sandbox.window.MiniGameLab.getGames();
   const ids = Array.from(games, (g) => g.id);
-  assert.deepEqual(ids, ["pet-jump", "solar-duel", "asteroid-flap"]);
+  assert.deepEqual(ids, [
+    "pet-jump",
+    "solar-duel",
+    "asteroid-flap",
+    "brick-breaker",
+    "orbit-hopper",
+    "galactic-invaders",
+    "comet-catcher",
+    "star-trail"
+  ]);
   for (const g of games) {
     assert(typeof g.title === "string" && g.title.length > 0);
     assert(typeof g.create === "function");

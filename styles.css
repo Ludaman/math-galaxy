@@ -3869,6 +3869,7 @@ button:active {
     backdrop-filter: blur(8px);
   }
 
+  body.in-tilt-game .rotate-portrait-overlay,
   body:has(#help-modal:not(.hidden)) .rotate-portrait-overlay {
     display: none;
   }

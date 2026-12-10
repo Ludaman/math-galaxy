@@ -184,4 +184,8 @@ test("CSS layout and WCAG contrast guards enforce mobile fit, subtab contrast, a
     !indexHtml.includes("viewport-fit=cover"),
     "index.html viewport must not enable viewport-fit=cover so OS nav bars do not overlap controls"
   );
+  assert(
+    /body\.in-tilt-game\s+\.rotate-portrait-overlay[\s\S]*?display:\s*none/.test(css),
+    "body.in-tilt-game must suppress .rotate-portrait-overlay while tilt-steering Astro Pet Jump"
+  );
 });

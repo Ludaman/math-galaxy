@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.7.3";
+  const APP_VERSION = "v1.7.4";
   const PARENT_TESTLAB_PIN_B64 = "MTIzNA==";
   const ARCADE_PASS_COST = 50;
   let missionsSinceVarietyNudge = 2;
@@ -217,11 +217,12 @@
     );
   }
 
-  function enterMiniGameStage() {
+  function enterMiniGameStage(spec) {
     window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     syncAppViewportVars();
     document.documentElement.classList.add("in-mission-lock");
     document.body.classList.add("in-minigame");
+    document.body.classList.toggle("in-tilt-game", Boolean(spec && spec.supportsTilt));
     pushScreenHistory("arcade-lab-play");
     requestAnimationFrame(syncAppViewportVars);
     setTimeout(syncAppViewportVars, 120);
@@ -233,6 +234,7 @@
     const opts = options || {};
     document.documentElement.classList.remove("in-mission-lock");
     document.body.classList.remove("in-minigame");
+    document.body.classList.remove("in-tilt-game");
     window.scrollTo(0, 0);
     syncAppViewportVars();
     if (!opts.skipHistory) pushScreenHistory("arcade-lab");

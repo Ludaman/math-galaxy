@@ -24,7 +24,10 @@ A free, privacy-first, mobile-friendly space math game built with plain HTML, CS
 ```text
 ├── index.html          # App shell, strict CSP meta tag, game views & modals
 ├── styles.css          # Space theme, responsive mobile layout, stacked fractions
+├── sw.js               # Offline cache-first service worker
 ├── manifest.json       # Web app manifest
+├── ARCHITECTURE.md     # Mermaid UML diagrams & module quick-index
+├── TESTING.md          # Automated CLI & GUI test report
 ├── data/
 │   ├── addition.js     # Addition sub-lessons & problems
 │   ├── subtraction.js  # Subtraction sub-lessons & problems
@@ -37,6 +40,8 @@ A free, privacy-first, mobile-friendly space math game built with plain HTML, CS
     ├── storage.js      # Sanitized localStorage persistence & MGQ1 export/import
     └── app.js          # Game loop, mastery engine, UI rendering & input handling
 ```
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) for component, data-model, state-machine, and sequence diagrams, and [TESTING.md](TESTING.md) for test coverage details.
 
 ## Self-Hosting
 Because Math Galaxy Quest is 100% static files with no build step:

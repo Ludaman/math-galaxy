@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.7.2";
+  const APP_VERSION = "v1.7.3";
   const PARENT_TESTLAB_PIN_B64 = "MTIzNA==";
   const ARCADE_PASS_COST = 50;
   let missionsSinceVarietyNudge = 2;
@@ -2357,6 +2357,7 @@
     clearInterval(asteroidInterval);
     clearInterval(bossInterval);
     mission.elapsedSec = Math.max(0.5, (Date.now() - mission.startTimeMs) / 1000);
+    const total = mission.results.length || mission.questions.length;
     $("flight-progress-bar").style.width = "100%";
     $("flight-craft").style.left = "100%";
 
@@ -2411,7 +2412,7 @@
       operation: mission.opKey,
       subLessonTitle: mission.subTitle,
       correct: mission.correct,
-      total: mission.results.length || mission.questions.length,
+      total,
       elapsedSec: Number(mission.elapsedSec.toFixed(1)),
       chillPractice: !!mission.chillPractice,
       isNpc: false
@@ -2434,7 +2435,6 @@
     $("mission-summary-view").classList.remove("hidden");
 
     $("summary-pet-svg").innerHTML = window.SVGRenderer.renderPet(state.equipped);
-    const total = mission.results.length || mission.questions.length;
     $("summary-heading").textContent = mission.asteroidAttack
       ? mission.shields <= 0
         ? "Shields Down! 🛡️"

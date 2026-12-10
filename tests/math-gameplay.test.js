@@ -21,11 +21,17 @@ function loadAppTestExports(options = {}) {
   if (options.stubTimers) {
     sandbox.setTimeout = () => 0;
   }
+  sandbox.requestAnimationFrame = () => 0;
+  sandbox.cancelAnimationFrame = () => {};
   for (const f of ["addition.js", "subtraction.js", "multiplication.js", "division.js", "rewards.js"]) {
     runRepoScript(sandbox, path.join("data", f));
   }
   runRepoScript(sandbox, path.join("js", "storage.js"));
   runRepoScript(sandbox, path.join("js", "svg-renderer.js"));
+  if (options.withMiniGames) {
+    runRepoScript(sandbox, path.join("js", "minigames", "lab.js"));
+    runRepoScript(sandbox, path.join("js", "minigames", "pet-jump.js"));
+  }
 
   let appCode = fs.readFileSync(path.join(ROOT_DIR, "js", "app.js"), "utf8");
   const bootMarker = "// ---------- Boot ----------";
@@ -33,7 +39,7 @@ function loadAppTestExports(options = {}) {
   assert(bootIdx !== -1, "Boot marker not found in js/app.js");
   appCode =
     appCode.slice(0, bootIdx) +
-    "\n  window.__testExports = { isAnswerMatch, generateDistractors, buildMysteryPrompt, buildScannerStatement, getPilotRank, syncEarnedBadges, checkAndAwardDailyBonus, renderSummaryVarietyNudge, playNextReveal, isSubLessonLocked, toggleSubLessonLock, syncDefaultLockedSubLessons, getOpMasterySummary, renderWeaponAttackMarkup, getWeaponImpactPlan, syncAppViewportVars, getShowcaseEquipped, setHangarPreview: (p) => { hangarPreview = p; }, getRevealQueue: () => revealQueue, pushRevealQueue: (items) => { revealQueue = items.slice(); }, root, state, setMissionsSinceNudge: (n) => { missionsSinceVarietyNudge = n; }, getSuggestedVarietyOp: () => suggestedVarietyOp };\n})();\n";
+    "\n  window.__testExports = { isAnswerMatch, generateDistractors, buildMysteryPrompt, buildScannerStatement, getPilotRank, syncEarnedBadges, checkAndAwardDailyBonus, renderSummaryVarietyNudge, playNextReveal, isSubLessonLocked, toggleSubLessonLock, syncDefaultLockedSubLessons, getOpMasterySummary, renderWeaponAttackMarkup, getWeaponImpactPlan, syncAppViewportVars, getShowcaseEquipped, startMission, finishMission, getMission: () => mission, getPendingBonusGame: () => pendingBonusGame, setHangarPreview: (p) => { hangarPreview = p; }, getRevealQueue: () => revealQueue, pushRevealQueue: (items) => { revealQueue = items.slice(); }, root, state, setMissionsSinceNudge: (n) => { missionsSinceVarietyNudge = n; }, getSuggestedVarietyOp: () => suggestedVarietyOp };\n})();\n";
   vm.runInContext(appCode, sandbox, { filename: "js/app.js" });
 
   return {
@@ -410,4 +416,39 @@ test("syncAppViewportVars sets --app-vh and --app-vtop from visualViewport clean
   exp.syncAppViewportVars();
   assert.equal(props["--app-vh"], "740px");
   assert.equal(props["--app-vtop"], "0px");
+});
+
+test("finishMission renders summary view, rewards, bonus meter, and bonus pass cleanly after Quick Play", () => {
+  const { sandbox, exp } = loadAppTestExports({ stubTimers: true, withMiniGames: true });
+  sandbox.document.getElementById("round-length-select").value = "10";
+  exp.state.bonusProblemsInterval = 20;
+  exp.state.bonusCorrectProgress = 0;
+
+  // Mission 1: 10/10 correct -> shows summary + 10 / 20 bonus meter
+  exp.startMission("addition", "__adaptive__", { count: 10 });
+  const m1 = exp.getMission();
+  m1.correct = 10;
+  m1.coinsEarned = 20;
+  m1.results = m1.questions.map((q) => ({ q: q.q, expected: q.a, given: q.a, isCorrect: true, timeSec: "1.2" }));
+  exp.finishMission();
+
+  assert.equal(sandbox.document.getElementById("mission-play-view").classList.contains("hidden"), true);
+  assert.equal(sandbox.document.getElementById("mission-summary-view").classList.contains("hidden"), false);
+  assert.equal(exp.state.bonusCorrectProgress, 10);
+  assert.equal(exp.getPendingBonusGame(), null);
+  assert.equal(sandbox.document.getElementById("summary-bonus-progress-card").classList.contains("hidden"), false);
+  assert.equal(sandbox.document.getElementById("summary-bonus-progress-ratio").textContent, "10 / 20");
+  assert.equal(sandbox.document.getElementById("summary-bonus-card").classList.contains("hidden"), true);
+
+  // Mission 2: another 10/10 correct -> hits 20 / 20 -> resets progress & shows bonus mini-game card
+  exp.startMission("addition", "__adaptive__", { count: 10 });
+  const m2 = exp.getMission();
+  m2.correct = 10;
+  m2.coinsEarned = 20;
+  m2.results = m2.questions.map((q) => ({ q: q.q, expected: q.a, given: q.a, isCorrect: true, timeSec: "1.1" }));
+  exp.finishMission();
+
+  assert.equal(exp.state.bonusCorrectProgress, 0);
+  assert(exp.getPendingBonusGame() && exp.getPendingBonusGame().id === "pet-jump");
+  assert.equal(sandbox.document.getElementById("summary-bonus-card").classList.contains("hidden"), false);
 });

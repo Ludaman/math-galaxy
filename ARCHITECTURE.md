@@ -28,6 +28,7 @@ flowchart LR
       Storage["GameStorage<br/>js/storage.js"]
       SVG["SVGRenderer<br/>js/svg-renderer.js"]
       Sound["SoundFX<br/>js/sound.js"]
+      MiniLab["MiniGameLab + Games<br/>js/minigames/*"]
       App["Game Controller & UI<br/>js/app.js"]
     end
   end
@@ -42,6 +43,7 @@ flowchart LR
   HTML --> Storage
   HTML --> SVG
   HTML --> Sound
+  HTML --> MiniLab
   HTML --> App
 
   App --> Lessons
@@ -49,6 +51,9 @@ flowchart LR
   App --> Storage
   App --> SVG
   App --> Sound
+  App --> MiniLab
+  MiniLab --> SVG
+  MiniLab --> Sound
 
   Storage <--> LS
   Sound --> Audio
@@ -321,5 +326,6 @@ sequenceDiagram
 | [`js/storage.js`](js/storage.js) | `window.GameStorage` | `loadRoot`, `saveRoot`, `addKid`, `resetActiveKid`, `exportSaveCode`, `importSaveCode`, `sanitizePilotName`, `normalizeKid` |
 | [`js/svg-renderer.js`](js/svg-renderer.js) | `window.SVGRenderer` | Procedural SVG markup: `renderShip`, `renderPet`, `renderEgg`, `renderShipCrate`, `renderBoss` (scoped gradient IDs) |
 | [`js/sound.js`](js/sound.js) | `window.SoundFX` | Web Audio API synthesis: `click`, `correct`, `wrong`, `unlock`, `missionComplete`, `setMuted` |
-| [`js/app.js`](js/app.js) | Main controller, math engine & view renderers | Viewport & ranks (`~1–165`), pass/locks/tabs/play home (`~169–567`), queue/distractors/asteroid weapons (`~568–1482`), boss/parser/mission loop (`~1483–2360`), summary/reveal modals (`~2363–2538`), hangar/kids/tables/leaderboard/events/SW (`~2539–3905`) |
+| [`js/minigames/`](js/minigames/lab.js) | `window.MiniGameLab` | Modular canvas arcade test lab (`lab.js`, `pet-jump.js`, `solar-duel.js`, `asteroid-flap.js`) using equipped Pet/Ship sprites & `localStorage["math_galaxy_arcade_scores_v1"]` |
+| [`js/app.js`](js/app.js) | Main controller, math engine & view renderers | Viewport & ranks (`~1–165`), pass/locks/tabs/play home (`~169–567`), queue/distractors/asteroid weapons (`~568–1482`), boss/parser/mission loop (`~1483–2360`), summary/reveal modals (`~2363–2538`), hangar/kids/tables/leaderboard/events/SW (`~2539–3955`) |
 | [`tests/`](tests/syntax-lint.test.js) | `npm test` (`node --test tests/*.test.js`) | `math-gameplay.test.js`, `rewards-svg.test.js`, `security-transfer.test.js`, `syntax-lint.test.js`, plus VM `helpers/sandbox.js` |

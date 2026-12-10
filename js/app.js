@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.5.2";
+  const APP_VERSION = "v1.6.0";
   let missionsSinceVarietyNudge = 2;
   let suggestedVarietyOp = null;
 
@@ -205,9 +205,31 @@
     return (
       getActiveTabName() === "play" &&
       !mission &&
+      !(window.MiniGameLab && window.MiniGameLab.isPlaying()) &&
       !$("mission-select-view").classList.contains("hidden") &&
       $("egg-hatch-modal").classList.contains("hidden")
     );
+  }
+
+  function enterMiniGameStage() {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+    syncAppViewportVars();
+    document.documentElement.classList.add("in-mission-lock");
+    document.body.classList.add("in-minigame");
+    pushScreenHistory("arcade-lab-play");
+    requestAnimationFrame(syncAppViewportVars);
+    setTimeout(syncAppViewportVars, 120);
+    setTimeout(syncAppViewportVars, 300);
+    setTimeout(syncAppViewportVars, 550);
+  }
+
+  function leaveMiniGameStage(options) {
+    const opts = options || {};
+    document.documentElement.classList.remove("in-mission-lock");
+    document.body.classList.remove("in-minigame");
+    window.scrollTo(0, 0);
+    syncAppViewportVars();
+    if (!opts.skipHistory) pushScreenHistory("arcade-lab");
   }
 
   function initHistoryNavigation() {
@@ -287,6 +309,9 @@
   function switchKid(kidId) {
     if (!root.kids[kidId]) return;
     if (mission) exitMissionToMenu({ skipHistory: true });
+    if (window.MiniGameLab && window.MiniGameLab.isPlaying()) {
+      window.MiniGameLab.exitToLab({ skipHistory: true });
+    }
     root.activeKidId = kidId;
     state = root.kids[kidId];
     syncDefaultLockedSubLessons();
@@ -326,6 +351,9 @@
 
   function switchTab(tabName, options) {
     const opts = options || {};
+    if (tabName !== "arcade-lab" && window.MiniGameLab && window.MiniGameLab.isPlaying()) {
+      window.MiniGameLab.exitToLab({ skipHistory: true });
+    }
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === tabName);
     });
@@ -347,6 +375,14 @@
     if (tabName === "play") renderPlayHome();
     if (tabName === "hangar") renderHangar();
     else hangarPreview = null;
+    if (tabName === "arcade-lab" && window.MiniGameLab) {
+      window.MiniGameLab.renderLabHome({
+        getKidId: () => root.activeKidId,
+        getEquipped: () => state.equipped,
+        onStartPlay: enterMiniGameStage,
+        onExitPlay: leaveMiniGameStage
+      });
+    }
     if (tabName === "tables") renderLessonTables();
     if (tabName === "leaderboard") renderLeaderboard();
   }
@@ -3392,7 +3428,10 @@
     document.querySelectorAll(".nav-btn").forEach((btn) => {
       btn.addEventListener("click", () => {
         window.SoundFX.click();
-        if (mission) exitMissionToMenu();
+        if (mission) exitMissionToMenu({ skipHistory: true });
+        if (window.MiniGameLab && window.MiniGameLab.isPlaying()) {
+          window.MiniGameLab.exitToLab({ skipHistory: true });
+        }
         switchTab(btn.dataset.tab);
       });
     });
@@ -3426,6 +3465,9 @@
     $("settings-tables-btn").addEventListener("click", () => {
       window.SoundFX.click();
       if (mission) exitMissionToMenu({ skipHistory: true });
+      if (window.MiniGameLab && window.MiniGameLab.isPlaying()) {
+        window.MiniGameLab.exitToLab({ skipHistory: true });
+      }
       if (getActiveTabName() === "tables") {
         switchTab("play");
       } else {
@@ -3806,6 +3848,12 @@
       if (!exitModal.classList.contains("hidden")) {
         exitModal.classList.add("hidden");
         ensureHomeHistory();
+        return;
+      }
+
+      if (window.MiniGameLab && window.MiniGameLab.isPlaying()) {
+        window.MiniGameLab.exitToLab({ skipHistory: true });
+        pushScreenHistory("arcade-lab");
         return;
       }
 

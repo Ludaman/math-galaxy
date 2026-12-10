@@ -1,0 +1,113 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { createAppSandbox, runRepoScript } = require("./helpers/sandbox");
+
+function makeMockCanvasCtx() {
+  const grad = { addColorStop() {} };
+  return {
+    fillStyle: "#000",
+    strokeStyle: "#fff",
+    lineWidth: 1,
+    globalAlpha: 1,
+    font: "",
+    textAlign: "left",
+    textBaseline: "alphabetic",
+    createLinearGradient: () => grad,
+    createRadialGradient: () => grad,
+    fillRect() {},
+    strokeRect() {},
+    beginPath() {},
+    closePath() {},
+    moveTo() {},
+    lineTo() {},
+    arc() {},
+    ellipse() {},
+    roundRect() {},
+    fill() {},
+    stroke() {},
+    fillText() {},
+    save() {},
+    restore() {},
+    translate() {},
+    rotate() {},
+    scale() {},
+    drawImage() {}
+  };
+}
+
+function loadMiniGamesSandbox() {
+  const { sandbox } = createAppSandbox();
+  sandbox.requestAnimationFrame = () => 1;
+  sandbox.cancelAnimationFrame = () => {};
+  sandbox.window.GAME_REWARDS = {
+    shipWeapons: [{ id: "weapon-laser", color: "#38bdf8" }]
+  };
+  runRepoScript(sandbox, "js/minigames/lab.js");
+  runRepoScript(sandbox, "js/minigames/pet-jump.js");
+  runRepoScript(sandbox, "js/minigames/solar-duel.js");
+  runRepoScript(sandbox, "js/minigames/asteroid-flap.js");
+  return sandbox;
+}
+
+test("MiniGameLab registers Pet Jump, Solar Duel, and Asteroid Flap cleanly", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const games = sandbox.window.MiniGameLab.getGames();
+  const ids = Array.from(games, (g) => g.id);
+  assert.deepEqual(ids, ["pet-jump", "solar-duel", "asteroid-flap"]);
+  for (const g of games) {
+    assert(typeof g.title === "string" && g.title.length > 0);
+    assert(typeof g.create === "function");
+  }
+});
+
+test("Each mini-game initializes, updates, handles controls, and draws frames without error", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const games = sandbox.window.MiniGameLab.getGames();
+  const ctx = makeMockCanvasCtx();
+
+  for (const spec of games) {
+    let lastScore = 0;
+    const api = {
+      getSize: () => ({ width: 360, height: 520 }),
+      getEquipped: () => ({ shipWeaponId: "weapon-laser" }),
+      getSprite: () => null,
+      setScore: (s) => { lastScore = s; },
+      endRun: () => {},
+      sound: sandbox.window.SoundFX,
+      drawStarfield() {},
+      createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
+    };
+
+    const instance = spec.create(ctx, api);
+    instance.init();
+    if (instance.onKeyDown) instance.onKeyDown(" ");
+    if (instance.onKeyDown) instance.onKeyDown("ArrowRight");
+    if (instance.onPointerDown) instance.onPointerDown(180, 260, 1);
+    if (instance.onPointerMove) instance.onPointerMove(220, 240, 1);
+    if (instance.onPointerUp) instance.onPointerUp(220, 240, 1);
+    if (instance.onKeyUp) instance.onKeyUp("ArrowRight");
+
+    for (let f = 0; f < 30; f++) {
+      instance.update(0.016);
+    }
+    instance.draw(ctx, 360, 520);
+    assert(Number.isFinite(lastScore), `${spec.id} produced non-finite score`);
+  }
+});
+
+test("MiniGameLab persists personal best scores separately per kid profile", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const lab = sandbox.window.MiniGameLab;
+
+  const r1 = lab.saveBestScore("pet-jump", "kid_1", 120);
+  assert.equal(r1.best, 120);
+  assert.equal(r1.isNewRecord, true);
+
+  const r2 = lab.saveBestScore("pet-jump", "kid_1", 80);
+  assert.equal(r2.best, 120);
+  assert.equal(r2.isNewRecord, false);
+
+  lab.saveBestScore("pet-jump", "kid_2", 250);
+  assert.equal(lab.getBestScore("pet-jump", "kid_1"), 120);
+  assert.equal(lab.getBestScore("pet-jump", "kid_2"), 250);
+});

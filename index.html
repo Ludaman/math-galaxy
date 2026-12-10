@@ -7,7 +7,7 @@
   <title>Math Galaxy Quest</title>
   <link rel="manifest" href="manifest.json?v=1.2.3" />
   <meta name="theme-color" content="#1e1b4b" />
-  <link rel="stylesheet" href="styles.css?v=1.5.2" />
+  <link rel="stylesheet" href="styles.css?v=1.6.0" />
 </head>
 <body>
   <div class="stars-bg" aria-hidden="true"></div>
@@ -43,6 +43,7 @@
   <nav class="main-nav" aria-label="Primary navigation">
     <button class="nav-btn active" data-tab="play"><span class="nav-ico" aria-hidden="true">🎮</span><span>Play</span></button>
     <button class="nav-btn" data-tab="hangar"><span class="nav-ico" aria-hidden="true">🛸</span><span>Pets &amp; Ships</span></button>
+    <button class="nav-btn" data-tab="arcade-lab"><span class="nav-ico" aria-hidden="true">🕹️</span><span>Mini-Games</span></button>
     <button class="nav-btn" data-tab="leaderboard"><span class="nav-ico" aria-hidden="true">🏆</span><span>Leaderboard</span></button>
   </nav>
 
@@ -407,6 +408,54 @@
       </div>
     </section>
 
+    <!-- ==================== MINI-GAME TESTING LAB TAB ==================== -->
+    <section id="tab-arcade-lab" class="tab-panel">
+      <div id="minigame-home-view">
+        <div class="card minigame-banner-card">
+          <div class="minigame-banner-row">
+            <div>
+              <h2>🕹️ Arcade Test Lab</h2>
+              <p class="muted">Prototype bonus mini-games featuring your equipped Space Pet &amp; Star Ship. Pick one to test!</p>
+            </div>
+            <div class="unlock-preview-pair">
+              <div id="lab-ship-preview" class="mini-avatar"></div>
+              <div id="lab-pet-preview" class="mini-avatar"></div>
+            </div>
+          </div>
+        </div>
+        <div id="minigame-grid" class="minigame-grid"></div>
+      </div>
+
+      <div id="minigame-stage-view" class="minigame-stage hidden">
+        <div class="mg-hud card">
+          <div class="mg-hud-left">
+            <button id="mg-exit-btn" class="ghost-btn" type="button">← Lab</button>
+            <strong id="mg-hud-title">🕹️ Mini-Game</strong>
+          </div>
+          <div class="mg-hud-right">
+            <span id="mg-hud-score" class="badge">Score: 0</span>
+            <span id="mg-hud-best" class="badge">Best: 0</span>
+            <button id="mg-restart-btn" class="ghost-btn" type="button" title="Restart run">↻</button>
+          </div>
+        </div>
+        <div id="mg-canvas-wrap" class="mg-canvas-wrap">
+          <canvas id="mg-canvas"></canvas>
+          <div id="mg-gameover-overlay" class="mg-gameover-overlay hidden">
+            <div class="mg-gameover-card card">
+              <h3 id="mg-gameover-title">Run Complete! 🚀</h3>
+              <p id="mg-gameover-score" class="mg-gameover-score">Score: 0</p>
+              <p id="mg-gameover-sub" class="muted">Ready for another test run?</p>
+              <div class="mg-gameover-actions">
+                <button id="mg-retry-btn" class="primary-btn" type="button">Play Again ▶</button>
+                <button id="mg-back-btn" class="ghost-btn" type="button">Back to Lab</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div id="mg-controls-hint" class="mg-controls-hint"></div>
+      </div>
+    </section>
+
     <!-- ==================== PARENT SETTINGS & LESSON TABLES TAB ==================== -->
     <section id="tab-tables" class="tab-panel">
       <div class="card parent-players-card">
@@ -618,7 +667,7 @@
           <a href="https://github.com/Ludaman/math-galaxy" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">github.com/Ludaman/math-galaxy</a>
         </div>
       </div>
-      <div class="help-version-footer">App Version <strong id="help-app-version">v1.5.2</strong> • Save Format v1</div>
+      <div class="help-version-footer">App Version <strong id="help-app-version">v1.6.0</strong> • Save Format v1</div>
     </div>
   </div>
 
@@ -646,6 +695,10 @@
   <script src="js/sound.js?v=1.2.0"></script>
   <script src="js/svg-renderer.js?v=1.4.0"></script>
   <script src="js/storage.js?v=1.2.0"></script>
-  <script src="js/app.js?v=1.5.2"></script>
+  <script src="js/minigames/lab.js?v=1.6.0"></script>
+  <script src="js/minigames/pet-jump.js?v=1.6.0"></script>
+  <script src="js/minigames/solar-duel.js?v=1.6.0"></script>
+  <script src="js/minigames/asteroid-flap.js?v=1.6.0"></script>
+  <script src="js/app.js?v=1.6.0"></script>
 </body>
 </html>

@@ -38,6 +38,11 @@ A free, privacy-first, mobile-friendly space math game built with plain HTML, CS
     ├── sound.js        # Web Audio API sound effects (no external audio files)
     ├── svg-renderer.js # Procedural SVG spaceships, pets, eggs, and bosses
     ├── storage.js      # Sanitized localStorage persistence & MGQ1 export/import
+    ├── minigames/      # Modular HTML5 canvas mini-games (Arcade Test Lab)
+    │   ├── lab.js          # Shared stage host, loop & SVG-to-canvas sprites
+    │   ├── pet-jump.js     # Astro Pet Jump (Doodle Jump mimic)
+    │   ├── solar-duel.js   # Solar System Duel (bouncing ship duel)
+    │   └── asteroid-flap.js# Flappy Asteroid Run (Flappy Bird mimic)
     └── app.js          # Game loop, mastery engine, UI rendering & input handling
 ```
 

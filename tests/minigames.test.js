@@ -127,3 +127,33 @@ test("MiniGameLab persists personal best scores separately per kid profile", () 
   assert.equal(lab.getBestScore("pet-jump", "kid_1"), 120);
   assert.equal(lab.getBestScore("pet-jump", "kid_2"), 250);
 });
+
+test("Orbit Hopper destroys player on side plasma barrier or space obstacles", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const orbitSpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "orbit-hopper");
+  assert(orbitSpec, "orbit-hopper must be registered");
+
+  let endReason = null;
+  const ctx = makeMockCanvasCtx();
+  const api = {
+    getSize: () => ({ width: 360, height: 520 }),
+    getEquipped: () => ({}),
+    getSprite: () => null,
+    setScore() {},
+    endRun: (_s, msg) => {
+      if (!endReason) endReason = msg;
+    },
+    sound: sandbox.window.SoundFX,
+    drawStarfield() {},
+    createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
+  };
+
+  const inst = orbitSpec.create(ctx, api);
+  inst.init();
+  // Immediate launch at -PI/2 shoots horizontally toward the side plasma barrier
+  inst.onPointerDown();
+  for (let i = 0; i < 60 && !endReason; i++) {
+    inst.update(0.02);
+  }
+  assert(endReason && endReason.includes("plasma barrier"), `Expected side wall crash, got: ${endReason}`);
+});

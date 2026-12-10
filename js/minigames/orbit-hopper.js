@@ -8,21 +8,24 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
   create(ctx, api) {
     const stars = api.createStars(55);
     const PLANET_COLORS = ["#38bdf8", "#a855f7", "#34d399", "#fb923c", "#f472b6", "#facc15"];
+    const WALL_W = 12;
 
     let w = 360;
     let h = 520;
     let planets = [];
+    let obstacles = [];
     let coins = [];
     let particles = [];
     let pet = null;
     let score = 0;
     let cameraScroll = 0;
+    let elapsed = 0;
 
     function spawnPlanetAbove(refY, index) {
       const r = 20 + Math.random() * 14;
       const orbitR = r + 24 + Math.random() * 10;
-      const minX = orbitR + 20;
-      const maxX = Math.max(minX + 10, w - orbitR - 20);
+      const minX = WALL_W + orbitR + 22;
+      const maxX = Math.max(minX + 10, w - WALL_W - orbitR - 22);
       const px = index === 0 ? w * 0.5 : minX + Math.random() * (maxX - minX);
       const py = refY;
       const color = PLANET_COLORS[index % PLANET_COLORS.length];
@@ -37,6 +40,30 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         visited: index === 0
       };
       planets.push(p);
+
+      // Spawn space mine / spiked asteroid obstacles between planet gaps
+      if (index >= 1) {
+        const obsCount = index >= 6 && Math.random() < 0.45 ? 2 : 1;
+        for (let oi = 0; oi < obsCount; oi++) {
+          const obsR = 12 + Math.random() * 6;
+          const prevP = planets[planets.length - 2];
+          const midY = prevP ? (prevP.y + py) * 0.5 + (Math.random() - 0.5) * 26 : py + 66;
+          let ox = WALL_W + obsR + 18 + Math.random() * Math.max(20, w - (WALL_W + obsR + 18) * 2);
+          // Keep obstacle clear of planet orbit rings so there is always a fair launch window
+          if (Math.hypot(ox - px, midY - py) < orbitR + obsR + 18) {
+            ox = px < w * 0.5 ? Math.min(w - WALL_W - obsR - 18, px + orbitR + obsR + 28) : Math.max(WALL_W + obsR + 18, px - orbitR - obsR - 28);
+          }
+          if (!prevP || Math.hypot(ox - prevP.x, midY - prevP.y) >= prevP.orbitR + obsR + 16) {
+            obstacles.push({
+              x: ox,
+              y: midY,
+              r: obsR,
+              vx: index >= 3 ? (oi % 2 === 0 ? 1 : -1) * (28 + Math.min(48, index * 3)) : 0,
+              rot: Math.random() * Math.PI * 2
+            });
+          }
+        }
+      }
 
       if (index > 0 && Math.random() < 0.5) {
         coins.push({
@@ -86,10 +113,12 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       w = size.width;
       h = size.height;
       planets = [];
+      obstacles = [];
       coins = [];
       particles = [];
       score = 0;
       cameraScroll = 0;
+      elapsed = 0;
 
       const startP = spawnPlanetAbove(h * 0.72, 0);
       let nextY = h * 0.72 - 145;
@@ -129,6 +158,23 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     }
 
     function update(dt) {
+      elapsed += dt;
+
+      for (let i = 0; i < obstacles.length; i++) {
+        const obs = obstacles[i];
+        obs.rot += dt * 1.8;
+        if (obs.vx !== 0) {
+          obs.x += obs.vx * dt;
+          if (obs.x - obs.r < WALL_W + 10) {
+            obs.x = WALL_W + 10 + obs.r;
+            obs.vx = Math.abs(obs.vx);
+          } else if (obs.x + obs.r > w - WALL_W - 10) {
+            obs.x = w - WALL_W - 10 - obs.r;
+            obs.vx = -Math.abs(obs.vx);
+          }
+        }
+      }
+
       if (pet.mode === "orbit") {
         const p = pet.planet;
         pet.orbitAngle += p.spinSpeed * dt;
@@ -141,6 +187,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           const shift = Math.min((desiredY - p.y) * Math.min(1, dt * 6), desiredY - p.y);
           cameraScroll += shift;
           for (let i = 0; i < planets.length; i++) planets[i].y += shift;
+          for (let i = 0; i < obstacles.length; i++) obstacles[i].y += shift;
           for (let i = 0; i < coins.length; i++) coins[i].y += shift;
           for (let i = 0; i < particles.length; i++) particles[i].y += shift;
           pet.y += shift;
@@ -150,18 +197,28 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         pet.x += pet.vx * dt;
         pet.y += pet.vy * dt;
 
-        // Soft side bumper bounce inside galaxy lane so launches feel forgiving
-        if (pet.x - pet.r < 8) {
-          pet.x = 8 + pet.r;
-          pet.vx = Math.abs(pet.vx);
-        } else if (pet.x + pet.r > w - 8) {
-          pet.x = w - 8 - pet.r;
-          pet.vx = -Math.abs(pet.vx);
+        // Side plasma walls destroy your pet on impact
+        if (pet.x - pet.r <= WALL_W || pet.x + pet.r >= w - WALL_W) {
+          emitPuffs(pet.x, pet.y, "#f97316", 16);
+          api.sound.wrong();
+          api.endRun(score, "Vaporized by the side plasma barrier!");
+          return;
+        }
+
+        // Check spiked asteroid / mine collisions while flying
+        for (let i = 0; i < obstacles.length; i++) {
+          const obs = obstacles[i];
+          if (Math.hypot(pet.x - obs.x, pet.y - obs.y) < pet.r + obs.r - 3) {
+            emitPuffs(pet.x, pet.y, "#ef4444", 18);
+            api.sound.wrong();
+            api.endRun(score, "Crashed into a space mine!");
+            return;
+          }
         }
 
         for (let i = 0; i < planets.length; i++) {
           const p = planets[i];
-          if (pet.flightGrace > 0 && p.id === pet.ignorePlanetId) continue;
+          if (p.id === pet.ignorePlanetId) continue;
           const dist = Math.hypot(pet.x - p.x, pet.y - p.y);
           if (dist <= p.orbitR + 12) {
             pet.mode = "orbit";
@@ -212,6 +269,11 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           planets.splice(i, 1);
         }
       }
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        if (obstacles[i].y > h + 120) {
+          obstacles.splice(i, 1);
+        }
+      }
 
       for (let i = particles.length - 1; i >= 0; i--) {
         const pt = particles[i];
@@ -224,6 +286,58 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
 
     function draw(c, width, height) {
       api.drawStarfield(c, width, height, stars, cameraScroll * 0.45);
+
+      // Deadly plasma hazard side walls
+      const pulse = 0.7 + Math.sin(elapsed * 6) * 0.25;
+      c.save();
+      const leftGrad = c.createLinearGradient(0, 0, WALL_W + 10, 0);
+      leftGrad.addColorStop(0, `rgba(239, 68, 68, ${pulse})`);
+      leftGrad.addColorStop(1, "rgba(249, 115, 22, 0)");
+      c.fillStyle = leftGrad;
+      c.fillRect(0, 0, WALL_W + 10, height);
+
+      const rightGrad = c.createLinearGradient(width, 0, width - WALL_W - 10, 0);
+      rightGrad.addColorStop(0, `rgba(239, 68, 68, ${pulse})`);
+      rightGrad.addColorStop(1, "rgba(249, 115, 22, 0)");
+      c.fillStyle = rightGrad;
+      c.fillRect(width - WALL_W - 10, 0, WALL_W + 10, height);
+
+      c.strokeStyle = "#fb923c";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(WALL_W, 0);
+      c.lineTo(WALL_W, height);
+      c.moveTo(width - WALL_W, 0);
+      c.lineTo(width - WALL_W, height);
+      c.stroke();
+      c.restore();
+
+      // Spiked space mine obstacles
+      for (let i = 0; i < obstacles.length; i++) {
+        const obs = obstacles[i];
+        c.save();
+        c.translate(obs.x, obs.y);
+        c.rotate(obs.rot);
+        c.fillStyle = "#ef4444";
+        c.strokeStyle = "#fef08a";
+        c.lineWidth = 1.8;
+        const spikes = 8;
+        c.beginPath();
+        for (let s = 0; s < spikes * 2; s++) {
+          const ang = (s * Math.PI) / spikes;
+          const rad = s % 2 === 0 ? obs.r + 3 : obs.r * 0.65;
+          if (s === 0) c.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+          else c.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        }
+        c.closePath();
+        c.fill();
+        c.stroke();
+        c.fillStyle = "#7f1d1d";
+        c.beginPath();
+        c.arc(0, 0, obs.r * 0.35, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
 
       for (let i = 0; i < planets.length; i++) {
         const p = planets[i];

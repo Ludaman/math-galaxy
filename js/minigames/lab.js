@@ -26,6 +26,51 @@ window.MiniGameLab = (function () {
   const registry = [];
 
   let activeSession = null;
+  let tiltEnabled = true;
+  let tiltGranted =
+    typeof DeviceOrientationEvent === "undefined" ||
+    typeof DeviceOrientationEvent.requestPermission !== "function";
+
+  function updateTiltButtonUi(usesTilt) {
+    const tiltBtn = el("mg-tilt-btn");
+    if (!tiltBtn) return;
+    tiltBtn.classList.toggle("hidden", !usesTilt);
+    if (!usesTilt) return;
+    if (
+      typeof DeviceOrientationEvent !== "undefined" &&
+      typeof DeviceOrientationEvent.requestPermission === "function" &&
+      !tiltGranted
+    ) {
+      tiltBtn.textContent = "📱 Enable Tilt";
+    } else {
+      tiltBtn.textContent = tiltEnabled ? "📱 Tilt: ON" : "📱 Tilt: OFF";
+    }
+  }
+
+  function requestTiltFromGesture() {
+    if (
+      typeof DeviceOrientationEvent === "undefined" ||
+      typeof DeviceOrientationEvent.requestPermission !== "function"
+    ) {
+      tiltGranted = true;
+      updateTiltButtonUi(!!(activeSession && activeSession.spec && activeSession.spec.supportsTilt));
+      return;
+    }
+    try {
+      DeviceOrientationEvent.requestPermission()
+        .then((res) => {
+          tiltGranted = res === "granted";
+          if (tiltGranted) tiltEnabled = true;
+          updateTiltButtonUi(!!(activeSession && activeSession.spec && activeSession.spec.supportsTilt));
+        })
+        .catch(() => {
+          tiltGranted = false;
+          updateTiltButtonUi(!!(activeSession && activeSession.spec && activeSession.spec.supportsTilt));
+        });
+    } catch (e) {
+      // Ignore if outside direct gesture
+    }
+  }
   let hostContext = {
     getKidId: () => "kid_1",
     getEquipped: () => ({}),
@@ -344,6 +389,10 @@ window.MiniGameLab = (function () {
     el("mg-hud-score").textContent = "Score: 0";
     el("mg-hud-best").textContent = `Best: ${best}`;
     el("mg-controls-hint").textContent = spec.controlsHint;
+    updateTiltButtonUi(Boolean(spec.supportsTilt));
+    if (spec.supportsTilt && tiltEnabled && !tiltGranted) {
+      requestTiltFromGesture();
+    }
 
     hostContext.onStartPlay(spec, opts);
 
@@ -430,9 +479,21 @@ window.MiniGameLab = (function () {
       if (session.instance.onPointerUp) session.instance.onPointerUp(pt.x, pt.y, e.pointerId);
     };
 
+    const onDeviceOrientation = (e) => {
+      if (!activeSession || activeSession.ended || !spec.supportsTilt || !tiltEnabled || !tiltGranted) {
+        return;
+      }
+      if (typeof e.gamma === "number" && Number.isFinite(e.gamma) && session.instance.onTilt) {
+        session.instance.onTilt(e.gamma, e.beta);
+      }
+    };
+
     window.addEventListener("resize", onResize);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
+    if (spec.supportsTilt) {
+      window.addEventListener("deviceorientation", onDeviceOrientation);
+    }
     canvas.addEventListener("pointerdown", onPointerDown);
     canvas.addEventListener("pointermove", onPointerMove);
     canvas.addEventListener("pointerup", onPointerUp);
@@ -442,6 +503,9 @@ window.MiniGameLab = (function () {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      if (spec.supportsTilt) {
+        window.removeEventListener("deviceorientation", onDeviceOrientation);
+      }
       canvas.removeEventListener("pointerdown", onPointerDown);
       canvas.removeEventListener("pointermove", onPointerMove);
       canvas.removeEventListener("pointerup", onPointerUp);
@@ -505,7 +569,24 @@ window.MiniGameLab = (function () {
     const exitBtn = el("mg-exit-btn");
     const restartBtn = el("mg-restart-btn");
     const retryBtn = el("mg-retry-btn");
+    const tiltBtn = el("mg-tilt-btn");
     const backBtn = el("mg-back-btn");
+
+    if (tiltBtn) {
+      tiltBtn.addEventListener("click", () => {
+        if (window.SoundFX) window.SoundFX.click();
+        if (
+          typeof DeviceOrientationEvent !== "undefined" &&
+          typeof DeviceOrientationEvent.requestPermission === "function" &&
+          !tiltGranted
+        ) {
+          requestTiltFromGesture();
+        } else {
+          tiltEnabled = !tiltEnabled;
+          updateTiltButtonUi(!!(activeSession && activeSession.spec && activeSession.spec.supportsTilt));
+        }
+      });
+    }
 
     if (exitBtn) {
       exitBtn.addEventListener("click", () => {

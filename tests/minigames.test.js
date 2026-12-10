@@ -231,3 +231,30 @@ test("Mini-game coin earnings cap at 50 coins per match and Alien Squadron gives
   }
   assert.equal(ended, false, "Alien Squadron should not rush past player within first ~3 seconds");
 });
+
+test("Astro Pet Jump supports device tilt steering cleanly alongside touch/keyboard", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const petSpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "pet-jump");
+  assert(petSpec && petSpec.supportsTilt === true, "pet-jump must advertise supportsTilt: true");
+
+  const ctx = makeMockCanvasCtx();
+  const api = {
+    getSize: () => ({ width: 360, height: 520 }),
+    getEquipped: () => ({}),
+    getSprite: () => null,
+    setScore() {},
+    endRun() {},
+    sound: sandbox.window.SoundFX,
+    drawStarfield() {},
+    createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
+  };
+
+  const inst = petSpec.create(ctx, api);
+  inst.init();
+  assert(typeof inst.onTilt === "function", "pet-jump instance must expose onTilt");
+  inst.onTilt(20);
+  for (let i = 0; i < 10; i++) inst.update(0.016);
+  inst.onTilt(-20);
+  for (let i = 0; i < 10; i++) inst.update(0.016);
+  inst.draw(ctx, 360, 520);
+});

@@ -3,8 +3,9 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
   id: "pet-jump",
   title: "Astro Pet Jump",
   icon: "🐾",
+  supportsTilt: true,
   tagline: "Bounce your Space Pet up falling asteroids and boost comets!",
-  controlsHint: "Drag Left/Right • Tap Sides • ← → / A D",
+  controlsHint: "Tilt Phone • Drag Left/Right • ← → / A D",
   create(ctx, api) {
     const GRAVITY = 1040;
     const JUMP_VEL = -575;
@@ -26,6 +27,8 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     let pointerActive = false;
     let pointerTargetX = null;
     let touchSteerDir = 0;
+    let tiltGamma = 0;
+    let hasTiltData = false;
 
     function spawnPlatform(y, kindOverride) {
       const platW = kindOverride === "base" ? Math.min(180, w * 0.5) : 64 + Math.random() * 20;
@@ -86,6 +89,8 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       maxClimb = 0;
       bonusPoints = 0;
       cameraScroll = 0;
+      tiltGamma = 0;
+      hasTiltData = false;
 
       pet = {
         x: w * 0.5,
@@ -138,6 +143,11 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       touchSteerDir = 0;
     }
 
+    function onTilt(gamma) {
+      tiltGamma = gamma;
+      hasTiltData = true;
+    }
+
     function update(dt) {
       let targetVx = 0;
       if (keys.left && !keys.right) targetVx = -310;
@@ -148,6 +158,14 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           targetVx = Math.max(-360, Math.min(360, diff * 7.5));
         } else {
           targetVx = touchSteerDir * 220;
+        }
+      } else if (hasTiltData) {
+        const deadzone = 3.5;
+        const absG = Math.abs(tiltGamma);
+        if (absG > deadzone) {
+          const sign = tiltGamma > 0 ? 1 : -1;
+          const norm = Math.min(1, (absG - deadzone) / 22);
+          targetVx = sign * norm * 390;
         }
       }
 
@@ -356,7 +374,8 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       onKeyUp,
       onPointerDown,
       onPointerMove,
-      onPointerUp
+      onPointerUp,
+      onTilt
     };
   }
 });

@@ -1,4 +1,4 @@
-// Mini-Game 8: Star Trail (Space Snake with your equipped Ship & glowing Trail)
+// Mini-Game 8: Star Trail (Cosmic grid-trail star collector)
 window.MiniGameLab && window.MiniGameLab.registerGame({
   id: "star-trail",
   title: "Star Trail",

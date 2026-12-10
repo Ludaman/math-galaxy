@@ -38,14 +38,14 @@ window.MiniGameLab = (function () {
     const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
     if (cleanScore <= 0) return 0;
     const divisors = {
-      "asteroid-flap": 0.5,
+      "thruster-dash": 0.5,
       "orbit-hopper": 3,
       "star-trail": 4,
       "brick-breaker": 12,
       "pet-jump": 15,
       "comet-catcher": 15,
       "solar-duel": 20,
-      "galactic-invaders": 25
+      "alien-squadron": 25
     };
     const div = divisors[gameId] || 15;
     const scaled = Math.floor(cleanScore / div);

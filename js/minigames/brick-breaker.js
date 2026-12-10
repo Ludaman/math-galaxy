@@ -1,4 +1,4 @@
-// Mini-Game 4: Space Brick Breaker (Arkanoid / Breakout mimic)
+// Mini-Game 4: Space Brick Breaker (Paddle-and-orb asteroid block breaker)
 window.MiniGameLab && window.MiniGameLab.registerGame({
   id: "brick-breaker",
   title: "Space Brick Breaker",

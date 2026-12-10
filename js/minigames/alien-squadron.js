@@ -1,7 +1,7 @@
-// Mini-Game 6: Galactic Invaders (Galaga / Space Invaders mimic)
+// Mini-Game 6: Alien Squadron (Wave-based alien fleet blaster)
 window.MiniGameLab && window.MiniGameLab.registerGame({
-  id: "galactic-invaders",
-  title: "Galactic Invaders",
+  id: "alien-squadron",
+  title: "Alien Squadron",
   icon: "👾",
   tagline: "Slide your Ship and blast descending alien squadrons!",
   controlsHint: "Drag Left/Right • Auto-Fire + Tap/Space Boost • ← →",

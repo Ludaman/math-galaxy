@@ -1,4 +1,4 @@
-// Mini-Game 1: Astro Pet Jump (Doodle Jump mimic on falling small asteroids)
+// Mini-Game 1: Astro Pet Jump (Vertical bouncing on falling small asteroids)
 window.MiniGameLab && window.MiniGameLab.registerGame({
   id: "pet-jump",
   title: "Astro Pet Jump",

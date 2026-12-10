@@ -47,10 +47,10 @@ function loadMiniGamesSandbox() {
   runRepoScript(sandbox, "js/minigames/lab.js");
   runRepoScript(sandbox, "js/minigames/pet-jump.js");
   runRepoScript(sandbox, "js/minigames/solar-duel.js");
-  runRepoScript(sandbox, "js/minigames/asteroid-flap.js");
+  runRepoScript(sandbox, "js/minigames/thruster-dash.js");
   runRepoScript(sandbox, "js/minigames/brick-breaker.js");
   runRepoScript(sandbox, "js/minigames/orbit-hopper.js");
-  runRepoScript(sandbox, "js/minigames/galactic-invaders.js");
+  runRepoScript(sandbox, "js/minigames/alien-squadron.js");
   runRepoScript(sandbox, "js/minigames/comet-catcher.js");
   runRepoScript(sandbox, "js/minigames/star-trail.js");
   return sandbox;
@@ -63,10 +63,10 @@ test("MiniGameLab registers all 8 arcade prototypes cleanly", () => {
   assert.deepEqual(ids, [
     "pet-jump",
     "solar-duel",
-    "asteroid-flap",
+    "thruster-dash",
     "brick-breaker",
     "orbit-hopper",
-    "galactic-invaders",
+    "alien-squadron",
     "comet-catcher",
     "star-trail"
   ]);
@@ -200,18 +200,18 @@ test("One-shot bonus mini-game pass hides restart/retry and returns cleanly on e
   assert.equal(sandbox.document.getElementById("mg-retry-btn").classList.contains("hidden"), false);
 });
 
-test("Mini-game coin earnings cap at 50 coins per match and Galactic Invaders gives fair march time", () => {
+test("Mini-game coin earnings cap at 50 coins per match and Alien Squadron gives fair march time", () => {
   const sandbox = loadMiniGamesSandbox();
   const lab = sandbox.window.MiniGameLab;
 
   assert.equal(lab.calculateCoinsEarned("pet-jump", 0), 0);
-  assert(lab.calculateCoinsEarned("asteroid-flap", 1) >= 1);
+  assert(lab.calculateCoinsEarned("thruster-dash", 1) >= 1);
   assert.equal(lab.calculateCoinsEarned("pet-jump", 99999), 50);
-  assert.equal(lab.calculateCoinsEarned("galactic-invaders", 50000), 50);
+  assert.equal(lab.calculateCoinsEarned("alien-squadron", 50000), 50);
   assert.equal(lab.calculateCoinsEarned("orbit-hopper", 5000), 50);
 
-  const invSpec = lab.getGames().find((g) => g.id === "galactic-invaders");
-  assert(invSpec, "galactic-invaders must be registered");
+  const invSpec = lab.getGames().find((g) => g.id === "alien-squadron");
+  assert(invSpec, "alien-squadron must be registered");
   const ctx = makeMockCanvasCtx();
   let ended = false;
   const api = {
@@ -229,5 +229,5 @@ test("Mini-game coin earnings cap at 50 coins per match and Galactic Invaders gi
   for (let i = 0; i < 180; i++) {
     inv.update(0.016); // ~2.88s simulated
   }
-  assert.equal(ended, false, "Galactic Invaders should not rush past player within first ~3 seconds");
+  assert.equal(ended, false, "Alien Squadron should not rush past player within first ~3 seconds");
 });

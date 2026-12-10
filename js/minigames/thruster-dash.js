@@ -1,7 +1,7 @@
-// Mini-Game 3: Flappy Asteroid Run (Flappy Bird mimic with your Space Ship)
+// Mini-Game 3: Thruster Dash (Tap-to-boost asteroid belt runner)
 window.MiniGameLab && window.MiniGameLab.registerGame({
-  id: "asteroid-flap",
-  title: "Flappy Asteroid Run",
+  id: "thruster-dash",
+  title: "Thruster Dash",
   icon: "☄️",
   tagline: "Tap to boost your Star Ship through flying asteroid-belt gates!",
   controlsHint: "Tap / Click / Space / ↑ to Boost",

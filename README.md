@@ -38,16 +38,16 @@ A free, privacy-first, mobile-friendly space math game built with plain HTML, CS
     ├── sound.js        # Web Audio API sound effects (no external audio files)
     ├── svg-renderer.js # Procedural SVG spaceships, pets, eggs, and bosses
     ├── storage.js      # Sanitized localStorage persistence & MGQ1 export/import
-    ├── minigames/      # Modular HTML5 canvas mini-games (Arcade Test Lab)
-    │   ├── lab.js            # Shared stage host, loop & SVG-to-canvas sprites
-    │   ├── pet-jump.js       # Astro Pet Jump (Doodle Jump mimic)
-    │   ├── solar-duel.js     # Solar System Duel (bouncing ship duel)
-    │   ├── asteroid-flap.js  # Flappy Asteroid Run (Flappy Bird mimic)
-    │   ├── brick-breaker.js  # Space Brick Breaker (Arkanoid mimic)
+    ├── minigames/      # Modular HTML5 canvas mini-games (Parent Test Lab & Bonus Passes)
+    │   ├── lab.js            # Shared stage host, coin rewards & SVG-to-canvas sprites
+    │   ├── pet-jump.js       # Astro Pet Jump (vertical asteroid jumper)
+    │   ├── solar-duel.js     # Solar System Duel (bouncing ship arena)
+    │   ├── thruster-dash.js  # Thruster Dash (tap-to-boost asteroid runner)
+    │   ├── brick-breaker.js  # Space Brick Breaker (paddle & orb block breaker)
     │   ├── orbit-hopper.js   # Orbit Hopper (gravity slingshot)
-    │   ├── galactic-invaders.js # Galactic Invaders (Mini-Galaga)
+    │   ├── alien-squadron.js # Alien Squadron (wave-based fleet blaster)
     │   ├── comet-catcher.js  # Meteor Coin Frenzy (coin & meteor dodge)
-    │   └── star-trail.js     # Star Trail (Space Snake)
+    │   └── star-trail.js     # Star Trail (cosmic trail collector)
     └── app.js          # Game loop, mastery engine, UI rendering & input handling
 ```
 

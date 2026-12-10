@@ -17,7 +17,9 @@ flowchart LR
     SW["sw.js<br/>Service Worker (Cache-First)"]
     Cache[("Cache Storage<br/>math-galaxy-v*")]
     LS[("localStorage<br/>math_galaxy_profiles_v1")]
+    ArcadeLS[("localStorage<br/>math_galaxy_arcade_scores_v1")]
     Audio["Web Audio API"]
+    Tilt["DeviceOrientation API<br/>(HTTPS Tilt Input)"]
 
     subgraph Data["data/ (Static Catalogs)"]
       Lessons["MATH_LESSONS<br/>addition, subtraction,<br/>multiplication, division"]
@@ -56,6 +58,8 @@ flowchart LR
   MiniLab --> Sound
 
   Storage <--> LS
+  MiniLab <--> ArcadeLS
+  Tilt -. "e.gamma (iOS requestPermission)" .-> MiniLab
   Sound --> Audio
   SW <--> Cache
   HTML -. "registers & update check" .-> SW
@@ -100,6 +104,9 @@ classDiagram
     +number[] claimedPassTiers
     +string[] lockedSubLessons
     +string[] seenDefaultLocks
+    +boolean autoPlayBonusGame
+    +number bonusProblemsInterval
+    +number bonusCorrectProgress
   }
 
   class EquippedLoadout {
@@ -168,7 +175,7 @@ classDiagram
 
 ## 3. UI Views & Mission Lifecycle State Machine
 
-Navigation uses top-level tab panels (`#tab-play`, `#tab-hangar`, `#tab-leaderboard`, `#tab-tables`), sub-views inside `#tab-play`, browser History API guards for the Android back button, and viewport height locking (`html.in-mission-lock`, `body.in-mission`, `body.in-arcade`) during active gameplay.
+Navigation uses top-level tab panels (`#tab-play`, `#tab-hangar`, `#tab-leaderboard`, `#tab-tables`, plus `#tab-arcade-lab`), sub-views inside `#tab-play`, browser History API guards for the Android back button, and viewport height locking (`html.in-mission-lock`, `body.in-mission`, `body.in-arcade`, `body.in-minigame`) during active gameplay.
 
 ```mermaid
 stateDiagram-v2
@@ -176,22 +183,25 @@ stateDiagram-v2
 
   state "Main Navigation Tabs" as Tabs {
     PlayHome : Play Home (#mission-select-view)
-    Hangar : Pets & Ships (#tab-hangar)
+    Hangar : Pets & Ships + Store (#tab-hangar)
     Leaderboard : Leaderboard (#tab-leaderboard)
-    Tables : Settings & Lesson Tables (#tab-tables)
+    Tables : Settings, Kid Rules & PIN Gate (#tab-tables)
+    TestLab : Parent Mini-Game Test Lab (#tab-arcade-lab)
 
     PlayHome --> Hangar : switchTab("hangar")
     Hangar --> PlayHome : switchTab("play")
     PlayHome --> Leaderboard : switchTab("leaderboard")
     Leaderboard --> PlayHome : switchTab("play")
     PlayHome --> Tables : Settings icon
+    Tables --> TestLab : Base64 PIN verified
+    TestLab --> Tables : Back / auto-relock on tab leave
     Tables --> PlayHome : Back / tab switch
   }
 
   PlayHome --> MissionPlay : startMission standard / mystery / scanner / boss
   PlayHome --> AsteroidArcade : startMission asteroidAttack
 
-  state "Active Gameplay" as ActivePlay {
+  state "Active Math Gameplay" as ActivePlay {
     MissionPlay : #mission-play-view - Quick Play / Launch / Boss / Pod / Scanner
     AsteroidArcade : #asteroid-arcade-view - Flying Answer Asteroids + Shields
   }
@@ -201,7 +211,7 @@ stateDiagram-v2
   MissionPlay --> PlayHome : exitMissionToMenu()
   AsteroidArcade --> PlayHome : exitMissionToMenu()
 
-  FinishMission --> RevealQueue : Award coins, daily bonus, pass tiers, badges
+  FinishMission --> RevealQueue : Award coins, daily bonus, pass tiers, badges & update bonus meter
 
   state "Post-Mission Reveal Queue" as RevealQueue {
     DailyBonus : Daily Streak Modal
@@ -210,8 +220,23 @@ stateDiagram-v2
   }
 
   RevealQueue --> SummaryView : Reveal queue empty
-  SummaryView : #mission-summary-view<br/>Accuracy, Coins, Question Report, Variety Nudge
+  SummaryView : #mission-summary-view<br/>Score, Bonus Progress Meter & Pass Card
   SummaryView --> PlayHome : Return / Fly Again
+
+  SummaryView --> MiniGameStage : Bonus Pass Earned - manual or autoPlay
+  Hangar --> MiniGameStage : Buy Store Arcade Pass - 50 coins
+  TestLab --> MiniGameStage : Parent Test Run - 0 coins
+
+  state "Canvas Mini-Game Stage" as MiniGameStage {
+    Running : #minigame-stage-view - rAF + Pointer / Keyboard / Tilt
+    GameOver : #mg-gameover-overlay - High Score + up to 50 coins
+    Running --> GameOver : Lose / End Run
+    GameOver --> Running : Replay - Test Lab only
+  }
+
+  MiniGameStage --> PlayHome : One-shot Bonus Exit
+  MiniGameStage --> Hangar : One-shot Store Exit
+  MiniGameStage --> TestLab : Test Lab Exit
 ```
 
 ---
@@ -312,20 +337,59 @@ sequenceDiagram
   Storage-->>UI: { ok: true, importedCount, firstKidId }
 ```
 
+### 4D. Earned Bonus Mini-Game, Store Pass & Coin Payout
+
+```mermaid
+sequenceDiagram
+  autonumber
+  actor Kid
+  participant App as app.js (Controller)
+  participant Lab as MiniGameLab (lab.js)
+  participant Game as Mini-Game Module (Canvas + Tilt)
+  participant Store as GameStorage & Arcade Scores
+
+  alt Earned After Math Mission
+    App->>App: finishMission() adds mission.correct to bonusCorrectProgress
+    App->>App: Beat mission AND progress >= bonusProblemsInterval
+    App->>Lab: pickRandomGame() & reset bonusCorrectProgress = 0
+    alt kid.autoPlayBonusGame == true
+      App->>Lab: launchGame(id, oneShot=true, awardCoins=true)
+    else autoPlayBonusGame == false
+      App-->>Kid: Show #summary-bonus-card button
+      Kid->>Lab: launchPendingBonusGame()
+    end
+  else Purchased in Store
+    Kid->>App: Click Play 50 Coins in Shop
+    App->>Store: Deduct 50 coins & saveRoot()
+    App->>Lab: launchGame(id, oneShot=true, awardCoins=true, isStoreRun=true)
+  end
+
+  Lab->>Game: create(ctx, api) & rAF loop
+  opt Astro Pet Jump (supportsTilt)
+    Kid-->>Lab: DeviceOrientation e.gamma / Touch / Keys
+    Lab->>Game: onTilt(gamma)
+  end
+  Game-->>Lab: endRun(score, msg)
+  Lab->>Store: saveBestScore(gameId, kidId, score)
+  Lab->>App: awardMiniGameCoins(min(50, scaledCoins))
+  App->>Store: Add earned coins <= 50 & saveRoot()
+  Lab-->>Kid: Game Over (one-shot exit back to Math or Shop)
+```
+
 ---
 
 ## 5. Module & Codebase Quick-Index (For Developers & LLMs)
 
 | File | Global / Responsibility | Key Entry Points & Notes |
 | --- | --- | --- |
-| [`index.html`](index.html) | App shell, `<meta>` same-origin CSP, modals & all view containers | Views: `#mission-select-view`, `#mission-play-view`, `#asteroid-arcade-view`, `#mission-summary-view`, `#tab-hangar`, `#tab-leaderboard`, `#tab-tables` |
-| [`styles.css`](styles.css) | Dark space theme, mobile responsive layout, stacked fractions, animations | Active-play viewport locks: `html.in-mission-lock`, `body.in-mission`, `body.in-arcade`, mobile media query (`max-width: 600px`) |
+| [`index.html`](index.html) | App shell, `<meta>` same-origin CSP, modals & all view containers | Views: `#mission-select-view`, `#mission-play-view`, `#asteroid-arcade-view`, `#mission-summary-view`, `#tab-hangar`, `#tab-arcade-lab` (PIN-gated Test Lab + stage), `#tab-leaderboard`, `#tab-tables` |
+| [`styles.css`](styles.css) | Dark space theme, mobile responsive layout, stacked fractions, animations | Active-play viewport locks: `html.in-mission-lock`, `body.in-mission`, `body.in-arcade`, `body.in-minigame`, mobile media query (`max-width: 600px`) |
 | [`sw.js`](sw.js) | Offline cache-first PWA service worker | `CACHE_VERSION`, `CORE_ASSETS`, asset carryover on `install`, cleanup on `activate` |
 | [`data/addition.js`](data/addition.js), [`subtraction.js`](data/subtraction.js), [`multiplication.js`](data/multiplication.js), [`division.js`](data/division.js) | `window.MATH_LESSONS[opKey]` | 4 operations, 54 sub-lessons, 1,096 problems `{ id, q, a, difficulty, bestTime }` |
 | [`data/rewards.js`](data/rewards.js) | `window.GAME_REWARDS` | 20 `ships` + 20 `shopShips`, 20 `pets` + 20 `shopPets`, 27 `shipWeapons`, 24–25 items per customization category, 64 `battlePass` tiers, `pilotRanks`, `badges`, `petTreats`, `hangarToys` |
-| [`js/storage.js`](js/storage.js) | `window.GameStorage` | `loadRoot`, `saveRoot`, `addKid`, `resetActiveKid`, `exportSaveCode`, `importSaveCode`, `sanitizePilotName`, `normalizeKid` |
+| [`js/storage.js`](js/storage.js) | `window.GameStorage` | `loadRoot`, `saveRoot`, `addKid`, `resetActiveKid`, `exportSaveCode`, `importSaveCode`, `sanitizePilotName`, `normalizeKid` (incl. bonus interval & auto-play fields) |
 | [`js/svg-renderer.js`](js/svg-renderer.js) | `window.SVGRenderer` | Procedural SVG markup: `renderShip`, `renderPet`, `renderEgg`, `renderShipCrate`, `renderBoss` (scoped gradient IDs) |
 | [`js/sound.js`](js/sound.js) | `window.SoundFX` | Web Audio API synthesis: `click`, `correct`, `wrong`, `unlock`, `missionComplete`, `setMuted` |
-| [`js/minigames/`](js/minigames/lab.js) | `window.MiniGameLab` | Modular 8-game canvas arcade (`lab.js`, `pet-jump.js`, `solar-duel.js`, `thruster-dash.js`, `brick-breaker.js`, `orbit-hopper.js`, `alien-squadron.js`, `comet-catcher.js`, `star-trail.js`) using equipped Pet/Ship sprites & `localStorage["math_galaxy_arcade_scores_v1"]` |
-| [`js/app.js`](js/app.js) | Main controller, math engine & view renderers | Viewport & ranks (`~1–165`), pass/locks/tabs/play home (`~169–567`), queue/distractors/asteroid weapons (`~568–1482`), boss/parser/mission loop (`~1483–2360`), summary/reveal modals (`~2363–2538`), hangar/kids/tables/leaderboard/events/SW (`~2539–3955`) |
-| [`tests/`](tests/syntax-lint.test.js) | `npm test` (`node --test tests/*.test.js`) | `math-gameplay.test.js`, `rewards-svg.test.js`, `security-transfer.test.js`, `syntax-lint.test.js`, plus VM `helpers/sandbox.js` |
+| [`js/minigames/`](js/minigames/lab.js) | `window.MiniGameLab` | Modular 8-game canvas arcade (`lab.js`, `pet-jump.js` w/ tilt, `solar-duel.js`, `thruster-dash.js`, `brick-breaker.js`, `orbit-hopper.js`, `alien-squadron.js`, `comet-catcher.js`, `star-trail.js`), 50-coin cap (`calculateCoinsEarned`), SVG-to-canvas sprites & `localStorage["math_galaxy_arcade_scores_v1"]` |
+| [`js/app.js`](js/app.js) | Main controller, math engine & view renderers (`4,288` lines) | Viewport & ranks (`~1–175`), pass/locks/tabs (`~176–580`), queue/distractors/asteroid weapons (`~580–1500`), boss/parser/bonus pass/mission loop (`~1500–2480`), summary/reveal modals (`~2480–2640`), hangar/shop passes/kids/tables/PIN gate/leaderboard/events/SW (`~2640–4288`) |
+| [`tests/`](tests/syntax-lint.test.js) | `npm test` (`node --test tests/*.test.js`) | `math-gameplay.test.js`, `minigames.test.js`, `rewards-svg.test.js`, `security-transfer.test.js`, `syntax-lint.test.js`, plus VM `helpers/sandbox.js` |

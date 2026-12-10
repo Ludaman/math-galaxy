@@ -4179,6 +4179,64 @@ body.in-minigame .mg-canvas-wrap {
   width: 100%;
 }
 
+.summary-bonus-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+
+@media (min-width: 560px) {
+  .summary-bonus-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.bonus-game-choice-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 8px 6px;
+  border-radius: 12px;
+  border: 1.5px solid rgba(56, 189, 248, 0.55);
+  background: rgba(15, 23, 42, 0.85);
+  color: #f8fafc;
+  font-weight: 700;
+  font-size: 0.78rem;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease;
+}
+
+.bonus-game-choice-btn:hover,
+.bonus-game-choice-btn:active {
+  transform: translateY(-2px);
+  border-color: #fde047;
+  background: rgba(30, 41, 59, 0.96);
+}
+
+.bonus-choice-ico {
+  font-size: 1.45rem;
+  line-height: 1;
+}
+
+.bonus-choice-name {
+  line-height: 1.15;
+  text-align: center;
+}
+
+.bonus-picker-card {
+  max-width: 540px;
+  width: 100%;
+  max-height: 90vh;
+  overflow-y: auto;
+  text-align: center;
+  margin: 0;
+  border: 2px solid rgba(56, 189, 248, 0.75);
+}
+
 .summary-bonus-progress {
   margin: 12px 0;
   padding: 12px 14px;

@@ -7,7 +7,7 @@
   <title>Math Galaxy Quest</title>
   <link rel="manifest" href="manifest.json?v=1.2.3" />
   <meta name="theme-color" content="#1e1b4b" />
-  <link rel="stylesheet" href="styles.css?v=1.7.4" />
+  <link rel="stylesheet" href="styles.css?v=1.7.5" />
 </head>
 <body>
   <div class="stars-bg" aria-hidden="true"></div>
@@ -331,10 +331,10 @@
           </div>
 
           <div id="summary-bonus-card" class="summary-bonus-card hidden">
-            <div class="summary-bonus-badge">🕹️ BONUS MINI-GAME PASS UNLOCKED!</div>
-            <h3 id="summary-bonus-title">☄️ Random Bonus Game</h3>
-            <p id="summary-bonus-msg" class="muted">Play 1 bonus run until you lose — then beat another math mission to earn the next one!</p>
-            <button id="summary-bonus-play-btn" class="primary-btn" type="button">🕹️ Play Bonus Game ▶</button>
+            <div class="summary-bonus-badge">🎉 YOU EARNED A MINI-GAME!</div>
+            <h3 id="summary-bonus-title">🕹️ Pick a Mini-Game!</h3>
+            <p id="summary-bonus-msg" class="muted">Pick any mini-game below for 1 free run until you lose (win up to 50 🪙) — then beat more math to earn your next pick!</p>
+            <div id="summary-bonus-grid" class="summary-bonus-grid"></div>
           </div>
 
           <div class="summary-actions summary-actions-top">
@@ -706,7 +706,18 @@
           <a href="https://github.com/Ludaman/math-galaxy" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">github.com/Ludaman/math-galaxy</a>
         </div>
       </div>
-      <div class="help-version-footer">App Version <strong id="help-app-version">v1.7.4</strong> • Save Format v1</div>
+      <div class="help-version-footer">App Version <strong id="help-app-version">v1.7.5</strong> • Save Format v1</div>
+    </div>
+  </div>
+
+  <!-- Bonus Mini-Game Picker Modal (Auto-Prompted After Math Mission) -->
+  <div id="bonus-picker-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="bonus-picker-title">
+    <div class="bonus-picker-card card">
+      <div class="summary-bonus-badge">🎉 YOU EARNED A MINI-GAME!</div>
+      <h2 id="bonus-picker-title">🕹️ Pick a Mini-Game!</h2>
+      <p class="muted">Choose your favorite for 1 bonus run until you lose (earn up to 50 🪙)!</p>
+      <div id="bonus-picker-grid" class="summary-bonus-grid"></div>
+      <button id="bonus-picker-later-btn" class="ghost-btn" type="button" style="margin-top: 10px; width: 100%;">Maybe Later (Keep in Summary)</button>
     </div>
   </div>
 
@@ -743,6 +754,6 @@
   <script src="js/minigames/alien-squadron.js?v=1.7.1"></script>
   <script src="js/minigames/comet-catcher.js?v=1.6.1"></script>
   <script src="js/minigames/star-trail.js?v=1.6.1"></script>
-  <script src="js/app.js?v=1.7.4"></script>
+  <script src="js/app.js?v=1.7.5"></script>
 </body>
 </html>

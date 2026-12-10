@@ -16,7 +16,7 @@ A free, privacy-first, mobile-friendly space math game built with plain HTML, CS
 - **Rewards & Multi-Kid Profiles:**
   - Star Coins (`🪙`), Daily Launch Bonus streaks, Pilot Ranks & Badges, Battle Pass progression, Mystery Pet Eggs, ship gear, and Pet Treats & Hangar Toys.
   - **Bonus Mini-Games & Parent Rules:** 8 modular HTML5 `<canvas>` space games (**Astro Pet Jump** with optional phone tilt, **Solar System Duel**, **Thruster Dash**, **Space Brick Breaker**, **Orbit Hopper**, **Alien Squadron**, **Meteor Coin Frenzy**, **Star Trail**) featuring each kid's equipped Ship & Pet.
-  - **Earn After Math or Buy in Shop:** Configure each kid's **Problems per Bonus Game** (default `20`) and **Auto-Play** toggle (default `off`) in **⚙️ Settings**; kids see their bonus progress meter after every match, win 1 run until losing, and earn up to **`50 🪙`** back per match (or buy a pass in **Pets & Ships → Shop** for **`50 🪙`**). Includes a PIN-protected Parent Test Lab inside **⚙️ Settings**.
+  - **Earn After Math or Buy in Shop:** Configure each kid's **Problems per Bonus Game** (default `20`) and **Auto-Open Game Picker** toggle (default `off`) in **⚙️ Settings**; kids see their bonus progress meter after every match, pick **any of the 8 mini-games** once unlocked (1 run until losing), and earn up to **`50 🪙`** back per match (or buy a pass in **Pets & Ships → Shop** for **`50 🪙`**). Includes a PIN-protected Parent Test Lab inside **⚙️ Settings**.
   - Supports multiple local kid profiles and a shared family leaderboard (managed in **⚙️**).
 - **Privacy & Cross-Device Save Transfer (`❓` Help):**
   - Zero server-side storage: all progress stays in browser `localStorage`.

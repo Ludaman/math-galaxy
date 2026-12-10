@@ -26,7 +26,11 @@ function makeStubEl(id = "") {
     addEventListener() {},
     querySelectorAll() { return []; },
     querySelector() { return null; },
-    appendChild() {},
+    appendChild(child) {
+      this.children.push(child);
+      return child;
+    },
+    children: [],
     innerHTML: "",
     textContent: "",
     value: ""

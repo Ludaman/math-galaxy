@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.7.4";
+  const APP_VERSION = "v1.7.5";
   const PARENT_TESTLAB_PIN_B64 = "MTIzNA==";
   const ARCADE_PASS_COST = 50;
   let missionsSinceVarietyNudge = 2;
@@ -80,7 +80,7 @@
 
   // Active mission state
   let mission = null;
-  let pendingBonusGame = null;
+  let bonusPassAvailable = false;
   let timerInterval = null;
   let asteroidInterval = null;
   let bossInterval = null;
@@ -1743,14 +1743,48 @@
     }
   }
 
-  function launchPendingBonusGame() {
+  function renderBonusPickerButtons(containerEl) {
+    if (!containerEl || !window.MiniGameLab) return;
+    const games = window.MiniGameLab.getGames();
+    containerEl.innerHTML = "";
+    games.forEach((g) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bonus-game-choice-btn";
+      btn.innerHTML = `<span class="bonus-choice-ico" aria-hidden="true">${g.icon}</span><span class="bonus-choice-name">${escapeHtml(g.title)}</span>`;
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        window.SoundFX.click();
+        launchBonusGameById(g.id);
+      });
+      containerEl.appendChild(btn);
+    });
+  }
+
+  function openBonusPickerModal() {
+    const modal = $("bonus-picker-modal");
+    const grid = $("bonus-picker-grid");
+    if (!modal || !bonusPassAvailable) return;
+    renderBonusPickerButtons(grid);
+    modal.classList.remove("hidden");
+  }
+
+  function closeBonusPickerModal() {
+    const modal = $("bonus-picker-modal");
+    if (modal) modal.classList.add("hidden");
+  }
+
+  function launchBonusGameById(gameId) {
     clearTimeout(autoLaunchTimerId);
     autoLaunchTimerId = null;
     autoLaunchBonusPending = false;
-    if (!pendingBonusGame || !window.MiniGameLab) return;
-    const game = pendingBonusGame;
-    pendingBonusGame = null;
+    if (!bonusPassAvailable || !window.MiniGameLab) return;
+    const games = window.MiniGameLab.getGames();
+    const game = games.find((g) => g.id === gameId) || window.MiniGameLab.pickRandomGame();
+    if (!game) return;
+    bonusPassAvailable = false;
     if ($("summary-bonus-card")) $("summary-bonus-card").classList.add("hidden");
+    closeBonusPickerModal();
 
     document.querySelectorAll(".tab-panel").forEach((panel) => {
       panel.classList.toggle("active", panel.id === "tab-arcade-lab");
@@ -1780,7 +1814,8 @@
     clearTimeout(autoLaunchTimerId);
     autoLaunchTimerId = null;
     autoLaunchBonusPending = false;
-    pendingBonusGame = null;
+    bonusPassAvailable = false;
+    closeBonusPickerModal();
     if ($("summary-bonus-card")) $("summary-bonus-card").classList.add("hidden");
     if ($("summary-bonus-progress-card")) $("summary-bonus-progress-card").classList.add("hidden");
     window.SoundFX.click();
@@ -2394,15 +2429,15 @@
     state.bonusCorrectProgress = (state.bonusCorrectProgress || 0) + (mission.correct || 0);
     const beatMission = didBeatMission(mission, total);
 
-    pendingBonusGame = null;
+    bonusPassAvailable = false;
     autoLaunchBonusPending = false;
     if (
       beatMission &&
       state.bonusCorrectProgress >= interval &&
       window.MiniGameLab &&
-      typeof window.MiniGameLab.pickRandomGame === "function"
+      window.MiniGameLab.getGames().length > 0
     ) {
-      pendingBonusGame = window.MiniGameLab.pickRandomGame();
+      bonusPassAvailable = true;
       state.bonusCorrectProgress = 0;
     }
 
@@ -2498,27 +2533,28 @@
     renderSummaryVarietyNudge(mission, total, hasModalReveal);
 
     const bonusCard = $("summary-bonus-card");
+    const bonusGrid = $("summary-bonus-grid");
     const progressCard = $("summary-bonus-progress-card");
-    if (bonusCard && pendingBonusGame) {
-      $("summary-bonus-title").textContent = `${pendingBonusGame.icon} ${pendingBonusGame.title}`;
-      $("summary-bonus-play-btn").textContent = `🕹️ Play ${pendingBonusGame.title} (1 Run) ▶`;
+    if (bonusCard && bonusPassAvailable) {
+      $("summary-bonus-title").textContent = "🕹️ Pick a Mini-Game!";
+      renderBonusPickerButtons(bonusGrid);
       if (state.autoPlayBonusGame) {
         $("summary-bonus-msg").textContent =
-          "Auto-play is ON! Launching your bonus mini-game (win up to 50 🪙)...";
+          "Auto-open is ON! Pick your bonus mini-game below (win up to 50 🪙)!";
         bonusCard.classList.remove("hidden");
         if (hasModalReveal) {
           autoLaunchBonusPending = true;
         } else {
           clearTimeout(autoLaunchTimerId);
           autoLaunchTimerId = setTimeout(() => {
-            if (pendingBonusGame && $("mission-summary-view") && !$("mission-summary-view").classList.contains("hidden")) {
-              launchPendingBonusGame();
+            if (bonusPassAvailable && $("mission-summary-view") && !$("mission-summary-view").classList.contains("hidden")) {
+              openBonusPickerModal();
             }
-          }, 500);
+          }, 350);
         }
       } else {
         $("summary-bonus-msg").textContent =
-          "Play 1 bonus run until you lose (earn up to 50 🪙) — then beat more math to earn the next one!";
+          "Pick any mini-game below for 1 free run until you lose (earn up to 50 🪙) — then beat more math to earn your next pick!";
         bonusCard.classList.remove("hidden");
       }
       if (progressCard) progressCard.classList.add("hidden");
@@ -2648,9 +2684,9 @@
 
   function playNextReveal() {
     if (!revealQueue || revealQueue.length === 0) {
-      if (autoLaunchBonusPending && pendingBonusGame) {
+      if (autoLaunchBonusPending && bonusPassAvailable) {
         autoLaunchBonusPending = false;
-        launchPendingBonusGame();
+        openBonusPickerModal();
       }
       return;
     }
@@ -2751,7 +2787,8 @@
     autoLaunchTimerId = null;
     autoLaunchBonusPending = false;
     mission = null;
-    pendingBonusGame = null;
+    bonusPassAvailable = false;
+    closeBonusPickerModal();
     if ($("summary-bonus-card")) $("summary-bonus-card").classList.add("hidden");
     if ($("summary-bonus-progress-card")) $("summary-bonus-progress-card").classList.add("hidden");
     document.documentElement.classList.remove("in-mission-lock");
@@ -4031,17 +4068,17 @@
       $("summary-variety-nudge").classList.add("hidden");
     });
 
-    if ($("summary-bonus-play-btn")) {
-      $("summary-bonus-play-btn").addEventListener("click", (e) => {
+    if ($("bonus-picker-later-btn")) {
+      $("bonus-picker-later-btn").addEventListener("click", (e) => {
         e.stopPropagation();
         window.SoundFX.click();
-        launchPendingBonusGame();
+        closeBonusPickerModal();
       });
     }
 
     $("mission-summary-view").addEventListener("click", (e) => {
       if (e.target && e.target.closest("button, a, .summary-nudge-card, .summary-bonus-card")) return;
-      const blockingOpen = ["daily-bonus-modal", "egg-hatch-modal", "help-modal", "exit-confirm-modal"].some(
+      const blockingOpen = ["daily-bonus-modal", "egg-hatch-modal", "bonus-picker-modal", "help-modal", "exit-confirm-modal"].some(
         (id) => $(id) && !$(id).classList.contains("hidden")
       );
       if (blockingOpen) return;
@@ -4175,6 +4212,13 @@
       const hatchModal = $("egg-hatch-modal");
       if (!hatchModal.classList.contains("hidden")) {
         hatchModal.classList.add("hidden");
+      }
+
+      const bonusModal = $("bonus-picker-modal");
+      if (bonusModal && !bonusModal.classList.contains("hidden")) {
+        closeBonusPickerModal();
+        ensureHomeHistory();
+        return;
       }
 
       const exitModal = $("exit-confirm-modal");

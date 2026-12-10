@@ -29,8 +29,19 @@ function loadAppTestExports(options = {}) {
   runRepoScript(sandbox, path.join("js", "storage.js"));
   runRepoScript(sandbox, path.join("js", "svg-renderer.js"));
   if (options.withMiniGames) {
-    runRepoScript(sandbox, path.join("js", "minigames", "lab.js"));
-    runRepoScript(sandbox, path.join("js", "minigames", "pet-jump.js"));
+    for (const mf of [
+      "lab.js",
+      "pet-jump.js",
+      "solar-duel.js",
+      "thruster-dash.js",
+      "brick-breaker.js",
+      "orbit-hopper.js",
+      "alien-squadron.js",
+      "comet-catcher.js",
+      "star-trail.js"
+    ]) {
+      runRepoScript(sandbox, path.join("js", "minigames", mf));
+    }
   }
 
   let appCode = fs.readFileSync(path.join(ROOT_DIR, "js", "app.js"), "utf8");
@@ -39,7 +50,7 @@ function loadAppTestExports(options = {}) {
   assert(bootIdx !== -1, "Boot marker not found in js/app.js");
   appCode =
     appCode.slice(0, bootIdx) +
-    "\n  window.__testExports = { isAnswerMatch, generateDistractors, buildMysteryPrompt, buildScannerStatement, getPilotRank, syncEarnedBadges, checkAndAwardDailyBonus, renderSummaryVarietyNudge, playNextReveal, isSubLessonLocked, toggleSubLessonLock, syncDefaultLockedSubLessons, getOpMasterySummary, renderWeaponAttackMarkup, getWeaponImpactPlan, syncAppViewportVars, getShowcaseEquipped, startMission, finishMission, getMission: () => mission, getPendingBonusGame: () => pendingBonusGame, setHangarPreview: (p) => { hangarPreview = p; }, getRevealQueue: () => revealQueue, pushRevealQueue: (items) => { revealQueue = items.slice(); }, root, state, setMissionsSinceNudge: (n) => { missionsSinceVarietyNudge = n; }, getSuggestedVarietyOp: () => suggestedVarietyOp };\n})();\n";
+    "\n  window.__testExports = { isAnswerMatch, generateDistractors, buildMysteryPrompt, buildScannerStatement, getPilotRank, syncEarnedBadges, checkAndAwardDailyBonus, renderSummaryVarietyNudge, playNextReveal, isSubLessonLocked, toggleSubLessonLock, syncDefaultLockedSubLessons, getOpMasterySummary, renderWeaponAttackMarkup, getWeaponImpactPlan, syncAppViewportVars, getShowcaseEquipped, startMission, finishMission, launchBonusGameById, getMission: () => mission, hasBonusPassAvailable: () => bonusPassAvailable, setHangarPreview: (p) => { hangarPreview = p; }, getRevealQueue: () => revealQueue, pushRevealQueue: (items) => { revealQueue = items.slice(); }, root, state, setMissionsSinceNudge: (n) => { missionsSinceVarietyNudge = n; }, getSuggestedVarietyOp: () => suggestedVarietyOp };\n})();\n";
   vm.runInContext(appCode, sandbox, { filename: "js/app.js" });
 
   return {
@@ -435,12 +446,14 @@ test("finishMission renders summary view, rewards, bonus meter, and bonus pass c
   assert.equal(sandbox.document.getElementById("mission-play-view").classList.contains("hidden"), true);
   assert.equal(sandbox.document.getElementById("mission-summary-view").classList.contains("hidden"), false);
   assert.equal(exp.state.bonusCorrectProgress, 10);
-  assert.equal(exp.getPendingBonusGame(), null);
+  assert.equal(exp.hasBonusPassAvailable(), false);
   assert.equal(sandbox.document.getElementById("summary-bonus-progress-card").classList.contains("hidden"), false);
   assert.equal(sandbox.document.getElementById("summary-bonus-progress-ratio").textContent, "10 / 20");
   assert.equal(sandbox.document.getElementById("summary-bonus-card").classList.contains("hidden"), true);
 
-  // Mission 2: another 10/10 correct -> hits 20 / 20 -> resets progress & shows bonus mini-game card
+  // Mission 2: another 10/10 correct -> hits 20 / 20 -> resets progress & renders all 8 mini-game choice buttons
+  const bonusGrid = sandbox.document.getElementById("summary-bonus-grid");
+  bonusGrid.children = [];
   exp.startMission("addition", "__adaptive__", { count: 10 });
   const m2 = exp.getMission();
   m2.correct = 10;
@@ -449,6 +462,7 @@ test("finishMission renders summary view, rewards, bonus meter, and bonus pass c
   exp.finishMission();
 
   assert.equal(exp.state.bonusCorrectProgress, 0);
-  assert(exp.getPendingBonusGame() && exp.getPendingBonusGame().id === "pet-jump");
+  assert.equal(exp.hasBonusPassAvailable(), true);
   assert.equal(sandbox.document.getElementById("summary-bonus-card").classList.contains("hidden"), false);
+  assert.equal(bonusGrid.children.length, 8, "Should offer all 8 mini-game choice buttons");
 });

@@ -351,12 +351,13 @@ sequenceDiagram
   alt Earned After Math Mission
     App->>App: finishMission() adds mission.correct to bonusCorrectProgress
     App->>App: Beat mission AND progress >= bonusProblemsInterval
-    App->>Lab: pickRandomGame() & reset bonusCorrectProgress = 0
+    App->>Lab: grant bonusPassAvailable & reset bonusCorrectProgress = 0
     alt kid.autoPlayBonusGame == true
-      App->>Lab: launchGame(id, oneShot=true, awardCoins=true)
+      App-->>Kid: Open #bonus-picker-modal with all 8 games
+      Kid->>Lab: Pick game -> launchBonusGameById(id, oneShot=true, awardCoins=true)
     else autoPlayBonusGame == false
-      App-->>Kid: Show #summary-bonus-card button
-      Kid->>Lab: launchPendingBonusGame()
+      App-->>Kid: Show #summary-bonus-grid with all 8 games
+      Kid->>Lab: Pick game -> launchBonusGameById(id, oneShot=true, awardCoins=true)
     end
   else Purchased in Store
     Kid->>App: Click Play 50 Coins in Shop

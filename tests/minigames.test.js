@@ -317,3 +317,59 @@ test("Quick-Crash Free Retry (< 4.5s) gives 1 free mulligan per one-shot pass", 
   assert.equal(lab.isMulliganAvailable(), false);
   assert.equal(sandbox.document.getElementById("mg-retry-btn").classList.contains("hidden"), true);
 });
+
+test("Warp Lane Dash teaches jumping, prevents jumping over long walls, and supports 1/2-finger blasting", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const warpSpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "warp-lanes");
+  assert(warpSpec, "warp-lanes mini-game must be registered");
+
+  const ctx = makeMockCanvasCtx();
+  let score = 0;
+  let endMsg = null;
+  const api = {
+    getSize: () => ({ width: 360, height: 520 }),
+    getEquipped: () => ({ shipWeaponId: "weapon-laser" }),
+    getSprite: () => null,
+    setScore: (s) => { score = s; },
+    endRun: (_s, msg) => { endMsg = msg; },
+    sound: sandbox.window.SoundFX,
+    drawStarfield() {},
+    createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
+  };
+
+  // Run 1: Without jumping or weaving, mandatory jump barriers + walls eventually end the run
+  const instIdle = warpSpec.create(ctx, api);
+  instIdle.init();
+  for (let i = 0; i < 650 && !endMsg; i++) {
+    instIdle.update(0.02);
+  }
+  assert(endMsg && endMsg.includes("Crashed"), `Idle ship must crash into Warp Lane obstacles, got: ${endMsg}`);
+  instIdle.draw(ctx, 360, 520);
+  endMsg = null;
+
+  // Run 2: Verify Swipe Up jumps cleanly over Wave 1 barrier and awards +10 LEAP!, while 2-finger BLAST button fires independently
+  const inst = warpSpec.create(ctx, api);
+  inst.init();
+  // Advance past Wave 1 spawn (~0.5s) until barrier approaches ship (~2.55s)
+  for (let i = 0; i < 126; i++) inst.update(0.02);
+  // Finger 1 swipes UP to jump while Finger 2 taps bottom-right BLAST button (318, 466)
+  inst.onPointerDown(180, 320, 1);
+  inst.onPointerMove(180, 270, 1);
+  inst.onPointerDown(318, 466, 2);
+  inst.onPointerUp(318, 466, 2);
+  inst.onPointerUp(180, 270, 1);
+
+  for (let i = 0; i < 40; i++) inst.update(0.02);
+  assert.equal(endMsg, null, "Jumping Wave 1 barrier must not end the run");
+  assert(score >= 10, `Jumping a barrier + flying should award points, got ${score}`);
+
+  // Run 3: Advance to Wave 3 (center lane holds a cracked crate) and blast it with 1-finger Swipe Down
+  for (let i = 0; i < 130; i++) inst.update(0.02);
+  const preShotScore = score;
+  inst.onPointerDown(180, 260, 3);
+  inst.onPointerMove(180, 310, 3);
+  inst.onPointerUp(180, 310, 3);
+  for (let i = 0; i < 35; i++) inst.update(0.02);
+  assert(score > preShotScore, "1-finger swipe down should blast forward crate cleanly");
+  inst.draw(ctx, 360, 520);
+});

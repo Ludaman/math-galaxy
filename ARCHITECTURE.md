@@ -302,7 +302,7 @@ sequenceDiagram
   end
   SW->>SW: skipWaiting() -> activate
   SW->>OldCache: delete old math-galaxy-v* caches
-  SW->>Page: clients.claim() + controllerchange toast
+  SW->>Page: clients.claim() + deferred toast (waits if in-mission/in-minigame)
 
   Note over Page,Net: Runtime Requests
   Page->>SW: GET same-origin asset (not sw.js)

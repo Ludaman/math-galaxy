@@ -95,7 +95,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     }
 
     function launchPet() {
-      if (!pet || pet.mode !== "orbit") return;
+      if (!pet || pet.mode !== "orbit" || elapsed < 0.25) return;
       const host = pet.planet;
       const tangentAng = pet.orbitAngle + (host.spinSpeed >= 0 ? Math.PI * 0.5 : -Math.PI * 0.5);
       const launchSpeed = 420;
@@ -130,9 +130,9 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       pet = {
         mode: "orbit",
         planet: startP,
-        orbitAngle: -Math.PI * 0.5,
-        x: startP.x,
-        y: startP.y - startP.orbitR,
+        orbitAngle: -Math.PI * 0.9,
+        x: startP.x + Math.cos(-Math.PI * 0.9) * startP.orbitR,
+        y: startP.y + Math.sin(-Math.PI * 0.9) * startP.orbitR,
         vx: 0,
         vy: 0,
         r: 18,

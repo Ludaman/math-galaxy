@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.7.5";
+  const APP_VERSION = "v1.7.6";
   const PARENT_TESTLAB_PIN_B64 = "MTIzNA==";
   const ARCADE_PASS_COST = 50;
   let missionsSinceVarietyNudge = 2;
@@ -10,6 +10,7 @@
   let testLabUnlocked = false;
   let autoLaunchBonusPending = false;
   let autoLaunchTimerId = null;
+  let swUpdatePending = false;
 
   function getLocalDateKey(dateObj) {
     const d = dateObj || new Date();
@@ -238,6 +239,7 @@
     window.scrollTo(0, 0);
     syncAppViewportVars();
     if (!opts.skipHistory) pushScreenHistory("arcade-lab");
+    flushSwUpdateNotice();
   }
 
   function initHistoryNavigation() {
@@ -2802,6 +2804,7 @@
     $("mission-select-view").classList.remove("hidden");
     if (!opts.skipHistory) ensureHomeHistory();
     renderPlayHome();
+    flushSwUpdateNotice();
   }
 
   // ---------- Hangar & Customization ----------
@@ -4269,10 +4272,21 @@
     });
   }
 
+  function isAnyActivePlay() {
+    return Boolean(mission || (window.MiniGameLab && window.MiniGameLab.isPlaying()));
+  }
+
   function showSwUpdateNotice() {
+    swUpdatePending = true;
     const toast = $("sw-update-toast");
-    if (!toast) return;
+    if (!toast || isAnyActivePlay()) return;
     toast.classList.remove("hidden");
+  }
+
+  function flushSwUpdateNotice() {
+    if (!swUpdatePending || isAnyActivePlay()) return;
+    const toast = $("sw-update-toast");
+    if (toast) toast.classList.remove("hidden");
   }
 
   function initServiceWorker() {
@@ -4283,6 +4297,7 @@
     }
     if ($("sw-dismiss-btn")) {
       $("sw-dismiss-btn").addEventListener("click", () => {
+        swUpdatePending = false;
         const toast = $("sw-update-toast");
         if (toast) toast.classList.add("hidden");
       });

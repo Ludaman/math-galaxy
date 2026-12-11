@@ -150,14 +150,23 @@ test("Orbit Hopper destroys player on side plasma barrier or space obstacles", (
 
   const inst = orbitSpec.create(ctx, api);
   inst.init();
-  // Immediate launch at -PI/2 shoots horizontally toward the side plasma barrier
+  // First 0.25s ignores accidental double-taps right on launch
   inst.onPointerDown();
-  for (let i = 0; i < 60 && !endReason; i++) {
+  inst.update(0.02);
+  assert.equal(endReason, null, "First 0.25s launch tap should be safely ignored");
+
+  // Wait past 0.25s spawn grace, launch and run until hazard or orbit boundary triggers
+  inst.update(0.35);
+  inst.onPointerDown();
+  for (let i = 0; i < 200 && !endReason; i++) {
     inst.update(0.02);
   }
   assert(
-    endReason && (endReason.includes("plasma barrier") || endReason.includes("space mine")),
-    `Expected plasma barrier or space mine crash, got: ${endReason}`
+    endReason &&
+      (endReason.includes("plasma barrier") ||
+        endReason.includes("space mine") ||
+        endReason.includes("orbit lane")),
+    `Expected plasma barrier, space mine, or boundary end, got: ${endReason}`
   );
 });
 
@@ -257,4 +266,47 @@ test("Astro Pet Jump supports device tilt steering cleanly alongside touch/keybo
   inst.onTilt(-20);
   for (let i = 0; i < 10; i++) inst.update(0.016);
   inst.draw(ctx, 360, 520);
+});
+
+test("Quick-Crash Free Retry (< 4.5s) gives 1 free mulligan per one-shot pass", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const lab = sandbox.window.MiniGameLab;
+  const ctx = makeMockCanvasCtx();
+  ctx.setTransform = () => {};
+
+  const wrap = sandbox.document.getElementById("mg-canvas-wrap");
+  wrap.getBoundingClientRect = () => ({ width: 360, height: 520 });
+  const canvas = sandbox.document.getElementById("mg-canvas");
+  canvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 520 });
+  canvas.getContext = () => ctx;
+  canvas.removeEventListener = () => {};
+  sandbox.window.removeEventListener = () => {};
+
+  let triggerEnd = null;
+  lab.registerGame({
+    id: "quick-test",
+    title: "Quick Test",
+    icon: "🧪",
+    tagline: "Test",
+    controlsHint: "Tap",
+    create(_c, api) {
+      return {
+        init() {
+          triggerEnd = () => api.endRun(0, "Instant bump!");
+        }
+      };
+    }
+  });
+
+  lab.launchGame("quick-test", { oneShot: true, awardCoins: true });
+  // Crash immediately (< 4.5s) -> offers 1 free mulligan retry
+  triggerEnd();
+  assert.equal(lab.isMulliganAvailable(), true);
+  assert.equal(sandbox.document.getElementById("mg-retry-btn").classList.contains("hidden"), false);
+
+  // Use the free retry -> 2nd crash does not grant infinite retries
+  lab.triggerSessionRetry();
+  triggerEnd();
+  assert.equal(lab.isMulliganAvailable(), false);
+  assert.equal(sandbox.document.getElementById("mg-retry-btn").classList.contains("hidden"), true);
 });

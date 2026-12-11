@@ -3936,6 +3936,12 @@ button:active {
   border-radius: 999px;
 }
 
+body.in-mission .sw-update-toast,
+body.in-arcade .sw-update-toast,
+body.in-minigame .sw-update-toast {
+  display: none;
+}
+
 /* ---------- Mini-Game Testing Lab & Locked Canvas Stage ---------- */
 .minigame-banner-row {
   display: flex;

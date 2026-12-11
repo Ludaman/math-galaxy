@@ -23,6 +23,7 @@ if (
 window.MiniGameLab = (function () {
   const SCORES_KEY = "math_galaxy_arcade_scores_v1";
   const MAX_MATCH_COINS = 50;
+  const MULLIGAN_WINDOW_SEC = 4.5;
   const registry = [];
 
   let activeSession = null;
@@ -278,9 +279,18 @@ window.MiniGameLab = (function () {
     const kidId = hostContext.getKidId();
     const { best, isNewRecord } = saveBestScore(activeSession.spec.id, kidId, score);
 
+    const wallSec = Math.max(0, (Date.now() - (activeSession.startedAtMs || Date.now())) / 1000);
+    const runSec = Math.max(activeSession.playTimeSec || 0, wallSec);
+    const allowMulligan = isOneShot && !activeSession.mulliganUsed && runSec < MULLIGAN_WINDOW_SEC;
+    activeSession.mulliganAvailable = allowMulligan;
+
     let coinsEarned = 0;
+    let totalEarned = activeSession.priorCoinsAwarded || 0;
     if (activeSession.awardCoins) {
-      coinsEarned = calculateCoinsEarned(activeSession.spec.id, score);
+      const scaledCoins = calculateCoinsEarned(activeSession.spec.id, score);
+      coinsEarned = Math.max(0, Math.min(MAX_MATCH_COINS, scaledCoins) - totalEarned);
+      totalEarned += coinsEarned;
+      activeSession.coinsAwardedSoFar = totalEarned;
       if (coinsEarned > 0 && typeof hostContext.onAwardCoins === "function") {
         hostContext.onAwardCoins(coinsEarned, activeSession.spec);
       }
@@ -290,7 +300,11 @@ window.MiniGameLab = (function () {
     if (bestEl) bestEl.textContent = `Best: ${best}`;
 
     const retryBtn = el("mg-retry-btn");
-    if (retryBtn) retryBtn.classList.toggle("hidden", isOneShot);
+    if (retryBtn) {
+      const showRetry = !isOneShot || allowMulligan;
+      retryBtn.classList.toggle("hidden", !showRetry);
+      retryBtn.textContent = allowMulligan ? "⚡ Quick Save — Try Again ▶" : "Play Again ▶";
+    }
     const backBtn = el("mg-back-btn");
     if (backBtn) {
       backBtn.textContent =
@@ -299,13 +313,19 @@ window.MiniGameLab = (function () {
 
     const overlay = el("mg-gameover-overlay");
     if (overlay) {
-      el("mg-gameover-title").textContent = isNewRecord ? "New High Score! 🏆" : "Run Complete! 🚀";
-      const coinTag = activeSession.awardCoins ? ` • +${coinsEarned} 🪙` : "";
+      el("mg-gameover-title").textContent = allowMulligan
+        ? "⚡ Too Fast — Free Retry!"
+        : isNewRecord
+        ? "New High Score! 🏆"
+        : "Run Complete! 🚀";
+      const coinTag = activeSession.awardCoins ? ` • +${totalEarned} 🪙` : "";
       el("mg-gameover-score").textContent =
         `Score: ${Math.max(0, Math.floor(score))} • Best: ${best}${coinTag}`;
       const baseMsg = summaryText || "Ready for another test run?";
-      el("mg-gameover-sub").textContent = activeSession.isStoreRun
-        ? `${baseMsg}${coinsEarned > 0 ? ` Earned ${coinsEarned} Star Coins!` : ""}`
+      el("mg-gameover-sub").textContent = allowMulligan
+        ? `${baseMsg} Ended in under ${MULLIGAN_WINDOW_SEC}s — grab 1 free retry!`
+        : activeSession.isStoreRun
+        ? `${baseMsg}${totalEarned > 0 ? ` Earned ${totalEarned} Star Coins!` : ""}`
         : isOneShot
         ? `${baseMsg} Complete another math mission to earn your next bonus game!`
         : `${baseMsg} (Test Lab — 0 coins awarded)`;
@@ -375,7 +395,10 @@ window.MiniGameLab = (function () {
     const restartBtn = el("mg-restart-btn");
     if (restartBtn) restartBtn.classList.toggle("hidden", oneShot);
     const retryBtn = el("mg-retry-btn");
-    if (retryBtn) retryBtn.classList.toggle("hidden", oneShot);
+    if (retryBtn) {
+      retryBtn.classList.toggle("hidden", oneShot);
+      retryBtn.textContent = "Play Again ▶";
+    }
     const exitBtn = el("mg-exit-btn");
     if (exitBtn) exitBtn.textContent = exitLabel || (oneShot ? "← Back" : "← Lab");
     const backBtn = el("mg-back-btn");
@@ -404,6 +427,13 @@ window.MiniGameLab = (function () {
       isStoreRun,
       backLabel,
       onComplete,
+      launchOpts: opts,
+      mulliganUsed: Boolean(opts.mulliganUsed),
+      mulliganAvailable: false,
+      priorCoinsAwarded: Math.max(0, Math.floor(Number(opts.priorCoinsAwarded) || 0)),
+      coinsAwardedSoFar: Math.max(0, Math.floor(Number(opts.priorCoinsAwarded) || 0)),
+      startedAtMs: Date.now(),
+      playTimeSec: 0,
       canvas,
       ctx,
       width: 360,
@@ -439,9 +469,14 @@ window.MiniGameLab = (function () {
     const onResize = () => resizeCanvas();
     const onKeyDown = (e) => {
       if (!activeSession || activeSession.ended) {
-        if (e.key === "Enter" && activeSession && activeSession.ended && !activeSession.oneShot) {
+        if (
+          e.key === "Enter" &&
+          activeSession &&
+          activeSession.ended &&
+          (!activeSession.oneShot || activeSession.mulliganAvailable)
+        ) {
           e.preventDefault();
-          launchGame(spec.id, opts);
+          triggerSessionRetry();
         }
         return;
       }
@@ -520,8 +555,11 @@ window.MiniGameLab = (function () {
       if (!activeSession || activeSession !== session) return;
       const dt = session.lastTs ? Math.min(0.05, Math.max(0.001, (ts - session.lastTs) / 1000)) : 0.016;
       session.lastTs = ts;
-      if (!session.ended && typeof session.instance.update === "function") {
-        session.instance.update(dt);
+      if (!session.ended) {
+        session.playTimeSec += dt;
+        if (typeof session.instance.update === "function") {
+          session.instance.update(dt);
+        }
       }
       if (typeof session.instance.draw === "function") {
         session.instance.draw(ctx, session.width, session.height);
@@ -529,6 +567,21 @@ window.MiniGameLab = (function () {
       session.rafId = requestAnimationFrame(frame);
     }
     session.rafId = requestAnimationFrame(frame);
+  }
+
+  function triggerSessionRetry() {
+    if (!activeSession) return;
+    if (!activeSession.oneShot) {
+      launchGame(activeSession.spec.id);
+      return;
+    }
+    if (activeSession.mulliganAvailable) {
+      launchGame(activeSession.spec.id, {
+        ...(activeSession.launchOpts || {}),
+        mulliganUsed: true,
+        priorCoinsAwarded: activeSession.coinsAwardedSoFar || 0
+      });
+    }
   }
 
   function exitToLab(options) {
@@ -548,7 +601,10 @@ window.MiniGameLab = (function () {
     const restartBtn = el("mg-restart-btn");
     if (restartBtn) restartBtn.classList.remove("hidden");
     const retryBtn = el("mg-retry-btn");
-    if (retryBtn) retryBtn.classList.remove("hidden");
+    if (retryBtn) {
+      retryBtn.classList.remove("hidden");
+      retryBtn.textContent = "Play Again ▶";
+    }
     const exitBtn = el("mg-exit-btn");
     if (exitBtn) exitBtn.textContent = "← Lab";
     const backBtn = el("mg-back-btn");
@@ -603,9 +659,10 @@ window.MiniGameLab = (function () {
     }
     if (retryBtn) {
       retryBtn.addEventListener("click", () => {
-        if (!activeSession || activeSession.oneShot) return;
+        if (!activeSession) return;
+        if (activeSession.oneShot && !activeSession.mulliganAvailable) return;
         if (window.SoundFX) window.SoundFX.click();
-        launchGame(activeSession.spec.id);
+        triggerSessionRetry();
       });
     }
     if (backBtn) {
@@ -633,9 +690,11 @@ window.MiniGameLab = (function () {
     renderLabHome,
     launchGame,
     exitToLab,
+    triggerSessionRetry,
     getBestScore,
     saveBestScore,
     isPlaying: () => !!activeSession,
-    isOneShot: () => !!(activeSession && activeSession.oneShot)
+    isOneShot: () => !!(activeSession && activeSession.oneShot),
+    isMulliganAvailable: () => !!(activeSession && activeSession.mulliganAvailable)
   };
 })();

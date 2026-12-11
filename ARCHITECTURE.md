@@ -353,10 +353,10 @@ sequenceDiagram
     App->>App: Beat mission AND progress >= bonusProblemsInterval
     App->>Lab: grant bonusPassAvailable & reset bonusCorrectProgress = 0
     alt kid.autoPlayBonusGame == true
-      App-->>Kid: Open #bonus-picker-modal with all 8 games
+      App-->>Kid: Open #bonus-picker-modal with all 10 games
       Kid->>Lab: Pick game -> launchBonusGameById(id, oneShot=true, awardCoins=true)
     else autoPlayBonusGame == false
-      App-->>Kid: Show #summary-bonus-grid with all 8 games
+      App-->>Kid: Show #summary-bonus-grid with all 10 games
       Kid->>Lab: Pick game -> launchBonusGameById(id, oneShot=true, awardCoins=true)
     end
   else Purchased in Store
@@ -391,6 +391,6 @@ sequenceDiagram
 | [`js/storage.js`](js/storage.js) | `window.GameStorage` | `loadRoot`, `saveRoot`, `addKid`, `resetActiveKid`, `exportSaveCode`, `importSaveCode`, `sanitizePilotName`, `normalizeKid` (incl. bonus interval & auto-play fields) |
 | [`js/svg-renderer.js`](js/svg-renderer.js) | `window.SVGRenderer` | Procedural SVG markup: `renderShip`, `renderPet`, `renderEgg`, `renderShipCrate`, `renderBoss` (scoped gradient IDs) |
 | [`js/sound.js`](js/sound.js) | `window.SoundFX` | Web Audio API synthesis: `click`, `correct`, `wrong`, `unlock`, `missionComplete`, `setMuted` |
-| [`js/minigames/`](js/minigames/lab.js) | `window.MiniGameLab` | Modular 8-game canvas arcade (`lab.js`, `pet-jump.js` w/ tilt, `solar-duel.js`, `thruster-dash.js`, `brick-breaker.js`, `orbit-hopper.js`, `alien-squadron.js`, `comet-catcher.js`, `star-trail.js`), 50-coin cap (`calculateCoinsEarned`), SVG-to-canvas sprites & `localStorage["math_galaxy_arcade_scores_v1"]` |
+| [`js/minigames/`](js/minigames/lab.js) | `window.MiniGameLab` | Modular 10-game canvas arcade (`lab.js`, `pet-jump.js` w/ tilt, `solar-duel.js`, `thruster-dash.js`, `brick-breaker.js`, `orbit-hopper.js`, `alien-squadron.js`, `comet-catcher.js`, `star-trail.js`, `warp-lanes.js`, `black-hole.js`), 4.5s Quick-Crash retry, 50-coin cap (`calculateCoinsEarned`), SVG-to-canvas sprites & `localStorage["math_galaxy_arcade_scores_v1"]` |
 | [`js/app.js`](js/app.js) | Main controller, math engine & view renderers (`4,288` lines) | Viewport & ranks (`~1–175`), pass/locks/tabs (`~176–580`), queue/distractors/asteroid weapons (`~580–1500`), boss/parser/bonus pass/mission loop (`~1500–2480`), summary/reveal modals (`~2480–2640`), hangar/shop passes/kids/tables/PIN gate/leaderboard/events/SW (`~2640–4288`) |
 | [`tests/`](tests/syntax-lint.test.js) | `npm test` (`node --test tests/*.test.js`) | `math-gameplay.test.js`, `minigames.test.js`, `rewards-svg.test.js`, `security-transfer.test.js`, `syntax-lint.test.js`, plus VM `helpers/sandbox.js` |

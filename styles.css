@@ -4194,7 +4194,7 @@ body.in-minigame .mg-canvas-wrap {
 
 @media (min-width: 560px) {
   .summary-bonus-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 }
 

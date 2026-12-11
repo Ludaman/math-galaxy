@@ -90,6 +90,8 @@ window.MiniGameLab = (function () {
       "brick-breaker": 12,
       "pet-jump": 15,
       "comet-catcher": 15,
+      "warp-lanes": 15,
+      "black-hole": 18,
       "solar-duel": 20,
       "alien-squadron": 25
     };

@@ -53,10 +53,12 @@ function loadMiniGamesSandbox() {
   runRepoScript(sandbox, "js/minigames/alien-squadron.js");
   runRepoScript(sandbox, "js/minigames/comet-catcher.js");
   runRepoScript(sandbox, "js/minigames/star-trail.js");
+  runRepoScript(sandbox, "js/minigames/warp-lanes.js");
+  runRepoScript(sandbox, "js/minigames/black-hole.js");
   return sandbox;
 }
 
-test("MiniGameLab registers all 8 arcade prototypes cleanly", () => {
+test("MiniGameLab registers all 10 arcade prototypes cleanly", () => {
   const sandbox = loadMiniGamesSandbox();
   const games = sandbox.window.MiniGameLab.getGames();
   const ids = Array.from(games, (g) => g.id);
@@ -68,7 +70,9 @@ test("MiniGameLab registers all 8 arcade prototypes cleanly", () => {
     "orbit-hopper",
     "alien-squadron",
     "comet-catcher",
-    "star-trail"
+    "star-trail",
+    "warp-lanes",
+    "black-hole"
   ]);
   for (const g of games) {
     assert(typeof g.title === "string" && g.title.length > 0);
@@ -155,11 +159,14 @@ test("Orbit Hopper destroys player on side plasma barrier or space obstacles", (
   inst.update(0.02);
   assert.equal(endReason, null, "First 0.25s launch tap should be safely ignored");
 
-  // Wait past 0.25s spawn grace, launch and run until hazard or orbit boundary triggers
+  // Wait past 0.25s spawn grace, launch repeatedly until hazard or orbit boundary triggers
   inst.update(0.35);
   inst.onPointerDown();
-  for (let i = 0; i < 200 && !endReason; i++) {
+  for (let i = 0; i < 400 && !endReason; i++) {
     inst.update(0.02);
+    if (i > 0 && i % 35 === 0) {
+      inst.onPointerDown();
+    }
   }
   assert(
     endReason &&

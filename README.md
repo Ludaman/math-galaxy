@@ -15,8 +15,8 @@ A free, privacy-first, mobile-friendly space math game built with plain HTML, CS
   - **Alien Scanner:** Fast True/False equation verification.
 - **Rewards & Multi-Kid Profiles:**
   - Star Coins (`🪙`), Daily Launch Bonus streaks, Pilot Ranks & Badges, Battle Pass progression, Mystery Pet Eggs, ship gear, and Pet Treats & Hangar Toys.
-  - **Bonus Mini-Games & Parent Rules:** 8 modular HTML5 `<canvas>` space games (**Astro Pet Jump** with optional phone tilt, **Solar System Duel**, **Thruster Dash**, **Space Brick Breaker**, **Orbit Hopper**, **Alien Squadron**, **Meteor Coin Frenzy**, **Star Trail**) featuring each kid's equipped Ship & Pet.
-  - **Earn After Math or Buy in Shop:** Configure each kid's **Problems per Bonus Game** (default `20`) and **Auto-Open Game Picker** toggle (default `off`) in **⚙️ Settings**; kids see their bonus progress meter after every match, pick **any of the 8 mini-games** once unlocked (1 run until losing), and earn up to **`50 🪙`** back per match (or buy a pass in **Pets & Ships → Shop** for **`50 🪙`**). Includes a PIN-protected Parent Test Lab inside **⚙️ Settings**.
+  - **Bonus Mini-Games & Parent Rules:** 10 modular HTML5 `<canvas>` space games (**Astro Pet Jump** with optional phone tilt, **Solar System Duel**, **Thruster Dash**, **Space Brick Breaker**, **Orbit Hopper**, **Alien Squadron**, **Meteor Coin Frenzy**, **Star Trail**, **Warp Lane Dash**, **Cosmic Black Hole**) featuring each kid's equipped Ship & Pet.
+  - **Earn After Math or Buy in Shop:** Configure each kid's **Problems per Bonus Game** (default `20`) and **Auto-Open Game Picker** toggle (default `off`) in **⚙️ Settings**; kids see their bonus progress meter after every match, pick **any of the 10 mini-games** once unlocked (1 run until losing, with 1 free Quick-Crash retry if lost under 4.5s), and earn up to **`50 🪙`** back per match (or buy a pass in **Pets & Ships → Shop** for **`50 🪙`**). Includes a PIN-protected Parent Test Lab inside **⚙️ Settings**.
   - Supports multiple local kid profiles and a shared family leaderboard (managed in **⚙️**).
 - **Privacy & Cross-Device Save Transfer (`❓` Help):**
   - Zero server-side storage: all progress stays in browser `localStorage`.
@@ -49,7 +49,9 @@ A free, privacy-first, mobile-friendly space math game built with plain HTML, CS
     │   ├── orbit-hopper.js   # Orbit Hopper (gravity slingshot)
     │   ├── alien-squadron.js # Alien Squadron (wave-based fleet blaster)
     │   ├── comet-catcher.js  # Meteor Coin Frenzy (coin & meteor dodge)
-    │   └── star-trail.js     # Star Trail (cosmic trail collector)
+    │   ├── star-trail.js     # Star Trail (cosmic trail collector)
+    │   ├── warp-lanes.js     # Warp Lane Dash (3-lane ship swipe & jump dodger)
+    │   └── black-hole.js     # Cosmic Black Hole (gravity growth swallower)
     └── app.js          # Game loop, mastery engine, UI rendering & input handling
 ```
 

@@ -181,7 +181,7 @@ test("sw.js carries forward unchanged versioned assets and serves cache-first of
   let installPromise;
   listeners.install({ waitUntil: (p) => { installPromise = p; } });
   await installPromise;
-  assert.equal(fetchedUrls.length, 15, `Expected only 15 changed/new/shell fetches, got ${fetchedUrls.length}`);
+  assert.equal(fetchedUrls.length, 17, `Expected only 17 changed/new/shell fetches, got ${fetchedUrls.length}`);
 
   // Run activate -> old v1.3.0 cache deleted
   let activatePromise;

@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.9.1";
+  const APP_VERSION = "v1.9.2";
   const PARENT_TESTLAB_PIN_B64 = "MTIzNA==";
   const ARCADE_PASS_COST = 50;
   let missionsSinceVarietyNudge = 2;
@@ -1747,7 +1747,7 @@
 
   function renderBonusPickerButtons(containerEl) {
     if (!containerEl || !window.MiniGameLab) return;
-    const games = window.MiniGameLab.getGames();
+    const games = window.MiniGameLab.getGames({ excludeLabOnly: true });
     containerEl.innerHTML = "";
     games.forEach((g) => {
       const btn = document.createElement("button");
@@ -1781,7 +1781,7 @@
     autoLaunchTimerId = null;
     autoLaunchBonusPending = false;
     if (!bonusPassAvailable || !window.MiniGameLab) return;
-    const games = window.MiniGameLab.getGames();
+    const games = window.MiniGameLab.getGames({ excludeLabOnly: true });
     const game = games.find((g) => g.id === gameId) || window.MiniGameLab.pickRandomGame();
     if (!game) return;
     bonusPassAvailable = false;
@@ -2437,7 +2437,7 @@
       beatMission &&
       state.bonusCorrectProgress >= interval &&
       window.MiniGameLab &&
-      window.MiniGameLab.getGames().length > 0
+      window.MiniGameLab.getGames({ excludeLabOnly: true }).length > 0
     ) {
       bonusPassAvailable = true;
       state.bonusCorrectProgress = 0;
@@ -3382,7 +3382,7 @@
 
       const arcadeGrid = document.createElement("div");
       arcadeGrid.className = "hangar-grid";
-      const games = window.MiniGameLab.getGames();
+      const games = window.MiniGameLab.getGames({ excludeLabOnly: true });
       games.forEach((g) => {
         const best = window.MiniGameLab.getBestScore(g.id, root.activeKidId);
         const canAfford = (state.coins || 0) >= ARCADE_PASS_COST;

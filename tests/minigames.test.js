@@ -460,4 +460,14 @@ test("Crash Junction 3D enforces curved ramp driving skill and cycles cleanly ac
   }
   inst.destroy();
   assert.deepEqual(Array.from(seenScenarios).sort(), ["building", "roadway", "stack"]);
+
+  // Verify labOnly gating keeps crash-junction in Test Lab but out of kid rotation / pickRandomGame
+  const lab = sandbox.window.MiniGameLab;
+  assert.equal(crashSpec.labOnly, true);
+  assert(typeof crashSpec.tagline === "string" && crashSpec.tagline.length > 0);
+  const kidPool = lab.getGames({ excludeLabOnly: true });
+  assert.equal(kidPool.some((g) => g.id === "crash-junction"), false);
+  for (let k = 0; k < 25; k++) {
+    assert.notEqual(lab.pickRandomGame().id, "crash-junction");
+  }
 });

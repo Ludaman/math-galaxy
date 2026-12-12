@@ -3,10 +3,12 @@
   let nextScenarioIdx = 0;
 
   window.MiniGameLab.registerGame({
-  id: "crash-junction",
-  title: "Crash Junction 3D",
-  icon: "💥",
-  controlsHint: "Steer the Skyway & Aim the Ramp: ←/→ or Drag • Boost: ↑/W • Crashbreaker: Space / 💥",
+    id: "crash-junction",
+    title: "Crash Junction 3D",
+    icon: "💥",
+    labOnly: true,
+    tagline: "Three.js 3D stunt ramp prototype! Steer the curved skyway and smash car stacks, cross traffic, or neon towers.",
+    controlsHint: "Steer the Skyway & Aim the Ramp: ←/→ or Drag • Boost: ↑/W • Crashbreaker: Space / 💥",
   create(ctx, api) {
     const SCENARIOS = [
       { id: "stack", label: "CAR STACK", goalText: "🎯 GOAL: Launch into the 10-Car Pyramid!" },

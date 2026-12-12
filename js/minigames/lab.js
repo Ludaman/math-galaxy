@@ -179,7 +179,10 @@ window.MiniGameLab = (function () {
     else registry.push(spec);
   }
 
-  function getGames() {
+  function getGames(options) {
+    if (options && options.excludeLabOnly) {
+      return registry.filter((g) => !g.labOnly);
+    }
     return registry.slice();
   }
 
@@ -258,6 +261,7 @@ window.MiniGameLab = (function () {
         </div>
         <div class="minigame-meta-row">
           <span class="minigame-badge">🏆 Best: ${best}</span>
+          ${game.labOnly ? '<span class="minigame-badge">🧪 Test Lab Only</span>' : ""}
           <span class="minigame-controls-pill">${game.controlsHint}</span>
         </div>
         <button class="primary-btn minigame-play-btn" type="button">Play Test ▶</button>
@@ -369,8 +373,9 @@ window.MiniGameLab = (function () {
   }
 
   function pickRandomGame() {
-    if (registry.length === 0) return null;
-    return registry[Math.floor(Math.random() * registry.length)];
+    const pool = getGames({ excludeLabOnly: true });
+    if (pool.length === 0) return null;
+    return pool[Math.floor(Math.random() * pool.length)];
   }
 
   function launchGame(gameId, launchOpts) {

@@ -21,10 +21,11 @@
     create(ctx, api, createOpts) {
       const DECK_Y = 3.0;
       const RAMP_TOP_Y = 6.2;
-      const SKYWAY_START_Z = 92;
+      const SKYWAY_START_Z = 108;
+      const CURVE_START_Z = 86;
       const RAMP_START_Z = 26;
       const RAMP_END_Z = 12;
-      const SKYWAY_HALF_W = 5.4;
+      const SKYWAY_HALF_W = 4.6;
       const RAMP_HALF_W = 3.85;
       const ARENA_X = 34;
       const ARENA_Z_MIN = -48;
@@ -94,16 +95,18 @@
       let trainHits = 0;
 
       let steerDrag = 0;
+      let steerSmooth = 0;
       let boostHold = false;
       let hasManualSteered = false;
+      let smokeTimer = 0;
 
-      const camPos = { x: 0, y: 8, z: 102 };
-      const camLook = { x: 0, y: 3, z: 70 };
+      const camPos = { x: 0, y: 8, z: 108 };
+      const camLook = { x: 0, y: 3, z: 74 };
 
       const player = {
-        x: -4.2,
+        x: 0,
         y: DECK_Y + 0.72,
-        z: SKYWAY_START_Z,
+        z: SKYWAY_START_Z - 2,
         vx: 0,
         vy: 0,
         vz: -18,
@@ -118,6 +121,10 @@
         halfL: 2.0,
         fuel: 1.0,
         smashed: false,
+        damagePoints: 0,
+        damageLevel: 0,
+        damageParts: null,
+        baseColor: "#38bdf8",
         mesh: null,
         flameMesh: null
       };
@@ -139,11 +146,11 @@
       const particles = [];
       const popups = [];
 
+      // Dead-straight 22m launch zone (z = 108..86), then smooth sweeping canyon bend (max 12 u/s lateral rate at full boost)
       function roadCenterX(z) {
-        if (z <= RAMP_START_Z) return 0;
-        const t = Math.max(0, Math.min(1, (z - RAMP_START_Z) / (SKYWAY_START_Z - RAMP_START_Z)));
-        const fade = Math.sin(t * Math.PI * 0.5);
-        return -Math.sin(t * Math.PI * 2.0) * 6.5 * fade - Math.sin(t * Math.PI * 0.5) * 2.4;
+        if (z <= RAMP_START_Z || z >= CURVE_START_Z) return 0;
+        const u = (z - RAMP_START_Z) / (CURVE_START_Z - RAMP_START_Z);
+        return Math.pow(Math.sin(u * Math.PI), 2) * 6.2;
       }
 
       function rampSurfaceY(z) {
@@ -321,15 +328,39 @@
           wheel.rotation.z = Math.PI * 0.5;
           wheel.position.set(wx, wy, wz);
           g.add(wheel);
+
+          if (sharedGeos.rim && sharedMats.rim) {
+            const rim = new THREE.Mesh(sharedGeos.rim, sharedMats.rim);
+            rim.rotation.z = Math.PI * 0.5;
+            rim.position.set(wx + (wx > 0 ? 0.04 : -0.04), wy, wz);
+            g.add(rim);
+          }
         }
+
+        // Front bumper bar & headlights
+        const grille = new THREE.Mesh(sharedGeos.unitBox, sharedMats.tire);
+        grille.scale.set(bw * 0.62, 0.24, 0.14);
+        grille.position.set(0, -bh * 0.16, -bl * 0.51);
+        g.add(grille);
 
         const hlL = new THREE.Mesh(sharedGeos.unitBox, sharedMats.headlight);
         hlL.scale.set(0.32, 0.18, 0.08);
-        hlL.position.set(-bw * 0.3, 0.05, -bl * 0.51);
+        hlL.position.set(-bw * 0.3, 0.06, -bl * 0.52);
         g.add(hlL);
         const hlR = hlL.clone();
         hlR.position.x = bw * 0.3;
         g.add(hlR);
+
+        // Rear red brake lights
+        if (sharedMats.taillight) {
+          const tlL = new THREE.Mesh(sharedGeos.unitBox, sharedMats.taillight);
+          tlL.scale.set(0.36, 0.16, 0.08);
+          tlL.position.set(-bw * 0.3, 0.08, bl * 0.51);
+          g.add(tlL);
+          const tlR = tlL.clone();
+          tlR.position.x = bw * 0.3;
+          g.add(tlR);
+        }
 
         return g;
       }
@@ -427,7 +458,8 @@
 
         sharedGeos = {
           unitBox: trackGeo(new THREE.BoxGeometry(1, 1, 1)),
-          wheel: trackGeo(new THREE.CylinderGeometry(0.42, 0.42, 0.3, 10)),
+          wheel: trackGeo(new THREE.CylinderGeometry(0.42, 0.42, 0.32, 12)),
+          rim: trackGeo(new THREE.CylinderGeometry(0.24, 0.24, 0.35, 10)),
           tankCyl: trackGeo(new THREE.CylinderGeometry(1.05, 1.05, 1, 12)),
           barrelCyl: trackGeo(new THREE.CylinderGeometry(0.55, 0.55, 1.45, 10)),
           flameCone: trackGeo(new THREE.ConeGeometry(0.42, 1.6, 8)),
@@ -440,8 +472,10 @@
 
         sharedMats = {
           tire: trackMat(new THREE.MeshLambertMaterial({ color: "#0f172a" })),
-          glass: trackMat(new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.14, metalness: 0.7 })),
+          rim: trackMat(new THREE.MeshStandardMaterial({ color: "#e2e8f0", roughness: 0.2, metalness: 0.85 })),
+          glass: trackMat(new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.12, metalness: 0.78 })),
           headlight: trackMat(new THREE.MeshBasicMaterial({ color: "#fef08a" })),
+          taillight: trackMat(new THREE.MeshBasicMaterial({ color: "#fb7185" })),
           tankerHazard: trackMat(new THREE.MeshStandardMaterial({ color: "#ef4444", roughness: 0.35 })),
           hazardStripe: trackMat(new THREE.MeshBasicMaterial({ color: "#facc15" })),
           barrel: trackMat(new THREE.MeshStandardMaterial({ color: "#dc2626", roughness: 0.4 })),
@@ -494,7 +528,7 @@
         }
 
         const segStep = 3.5;
-        for (let z = 95; z > RAMP_START_Z; z -= segStep) {
+        for (let z = SKYWAY_START_Z + 2; z > RAMP_START_Z; z -= segStep) {
           const zNext = Math.max(RAMP_START_Z, z - segStep);
           const zMid = (z + zNext) * 0.5;
           const x1 = roadCenterX(z);
@@ -562,26 +596,181 @@
         worldGroup.add(pillar);
       }
 
+      function applyVisualDamage(amount) {
+        player.damagePoints = Math.min(6, (player.damagePoints || 0) + (amount || 1));
+        player.damageLevel = Math.min(4, Math.floor(player.damagePoints));
+        const parts = player.damageParts;
+        if (!parts || !window.THREE) return;
+
+        const lvl = player.damageLevel;
+        if (parts.hood) {
+          parts.hood.rotation.x = lvl >= 2 ? 0.22 : lvl >= 1 ? 0.08 : 0;
+          parts.hood.rotation.z = lvl >= 2 ? -0.09 : lvl >= 1 ? 0.04 : 0;
+          parts.hood.position.y = 0.26 + (lvl >= 2 ? 0.08 : 0);
+          parts.hood.position.z = -1.25 + (lvl >= 2 ? 0.14 : lvl >= 1 ? 0.05 : 0);
+        }
+        if (parts.bumper) {
+          parts.bumper.rotation.z = lvl >= 2 ? 0.14 : lvl >= 1 ? -0.05 : 0;
+          parts.bumper.position.y = -0.18 - (lvl >= 2 ? 0.06 : 0);
+          parts.bumper.position.z = -2.06 + (lvl >= 1 ? 0.12 : 0);
+        }
+        if (parts.headlightL) parts.headlightL.visible = lvl < 1;
+        if (parts.headlightR) parts.headlightR.visible = lvl < 2;
+        if (parts.spoiler) {
+          parts.spoiler.visible = lvl < 3;
+          parts.spoiler.rotation.z = lvl >= 2 ? -0.2 : lvl >= 1 ? 0.06 : 0;
+        }
+        if (parts.cabin) {
+          parts.cabin.scale.y = lvl >= 3 ? 0.85 : 1.0;
+          parts.cabin.rotation.z = lvl >= 3 ? 0.08 : 0;
+        }
+        if (parts.bodyMat) {
+          const base = new window.THREE.Color(player.baseColor || "#38bdf8");
+          const char = new window.THREE.Color("#334155");
+          parts.bodyMat.color.copy(base).lerp(char, Math.min(0.72, lvl * 0.17));
+          parts.bodyMat.roughness = Math.min(0.95, 0.28 + lvl * 0.16);
+        }
+      }
+
       function buildPlayerVisuals() {
         if (!window.THREE || !worldGroup) return;
         const THREE = window.THREE;
         const { carHex, accentHex } = parseAccentColor();
-        player.mesh = buildVehicleMesh("car", carHex, accentHex, false);
-        if (player.mesh) {
-          const podMat = trackMat(new THREE.MeshBasicMaterial({ color: accentHex }));
-          const pod = new THREE.Mesh(sharedGeos.unitBox, podMat);
-          pod.scale.set(1.25, 0.42, 0.75);
-          pod.position.set(0, 0.48, 1.55);
-          player.mesh.add(pod);
+        player.baseColor = carHex;
 
-          player.flameMesh = new THREE.Mesh(sharedGeos.flameCone, sharedMats.flame);
-          player.flameMesh.rotation.x = Math.PI * 0.5;
-          player.flameMesh.position.set(0, 0.3, 2.75);
-          player.flameMesh.visible = false;
-          player.mesh.add(player.flameMesh);
+        const carGroup = new THREE.Group();
+        const bodyMat = trackMat(
+          new THREE.MeshStandardMaterial({
+            color: carHex,
+            roughness: 0.28,
+            metalness: 0.42
+          })
+        );
+        const stripeMat = trackMat(new THREE.MeshStandardMaterial({ color: accentHex, roughness: 0.3 }));
+        const darkTrim = sharedMats.tire;
 
-          worldGroup.add(player.mesh);
+        // Lower widebody chassis tub
+        const lowerTub = new THREE.Mesh(sharedGeos.unitBox, bodyMat);
+        lowerTub.scale.set(2.06, 0.56, 4.15);
+        lowerTub.position.set(0, 0.0, 0);
+        carGroup.add(lowerTub);
+
+        // Front aerodynamic splitter & grille (deforms separately on damage!)
+        const bumperGroup = new THREE.Group();
+        bumperGroup.position.set(0, -0.18, -2.06);
+        const splitter = new THREE.Mesh(sharedGeos.unitBox, darkTrim);
+        splitter.scale.set(2.1, 0.24, 0.34);
+        bumperGroup.add(splitter);
+        const grille = new THREE.Mesh(sharedGeos.unitBox, sharedMats.glass);
+        grille.scale.set(1.2, 0.24, 0.24);
+        grille.position.set(0, 0.18, -0.02);
+        bumperGroup.add(grille);
+        carGroup.add(bumperGroup);
+
+        // Sculpted hood + racing stripe + cowl intake (crumples upward on front hits!)
+        const hoodGroup = new THREE.Group();
+        hoodGroup.position.set(0, 0.26, -1.25);
+        const hood = new THREE.Mesh(sharedGeos.unitBox, bodyMat);
+        hood.scale.set(1.88, 0.18, 1.65);
+        hood.rotation.x = 0.06;
+        hoodGroup.add(hood);
+        const stripe = new THREE.Mesh(sharedGeos.unitBox, stripeMat);
+        stripe.scale.set(0.46, 0.2, 1.66);
+        stripe.rotation.x = 0.06;
+        hoodGroup.add(stripe);
+        carGroup.add(hoodGroup);
+
+        // Twin headlights
+        const hlL = new THREE.Mesh(sharedGeos.unitBox, sharedMats.headlight);
+        hlL.scale.set(0.36, 0.16, 0.12);
+        hlL.position.set(-0.68, 0.12, -2.07);
+        carGroup.add(hlL);
+        const hlR = hlL.clone();
+        hlR.position.x = 0.68;
+        carGroup.add(hlR);
+
+        // Raked sports coupe cabin + wraparound tinted glass
+        const cabinGroup = new THREE.Group();
+        cabinGroup.position.set(0, 0.52, 0.25);
+        const cabinRoof = new THREE.Mesh(sharedGeos.unitBox, bodyMat);
+        cabinRoof.scale.set(1.56, 0.44, 1.75);
+        cabinRoof.position.y = 0.08;
+        cabinGroup.add(cabinRoof);
+        const windshield = new THREE.Mesh(sharedGeos.unitBox, sharedMats.glass);
+        windshield.scale.set(1.5, 0.36, 0.85);
+        windshield.position.set(0, 0.04, -0.78);
+        windshield.rotation.x = 0.46;
+        cabinGroup.add(windshield);
+        const sideGlass = new THREE.Mesh(sharedGeos.unitBox, sharedMats.glass);
+        sideGlass.scale.set(1.6, 0.32, 1.4);
+        sideGlass.position.set(0, 0.06, 0.08);
+        cabinGroup.add(sideGlass);
+        carGroup.add(cabinGroup);
+
+        // Rear GT spoiler wing + pylons (tilts and breaks off cleanly at damage level 3!)
+        const spoilerGroup = new THREE.Group();
+        spoilerGroup.position.set(0, 0.62, 1.82);
+        const wingBlade = new THREE.Mesh(sharedGeos.unitBox, stripeMat);
+        wingBlade.scale.set(2.04, 0.1, 0.42);
+        spoilerGroup.add(wingBlade);
+        for (const px of [-0.62, 0.62]) {
+          const pylon = new THREE.Mesh(sharedGeos.unitBox, darkTrim);
+          pylon.scale.set(0.1, 0.36, 0.24);
+          pylon.position.set(px, -0.18, 0);
+          spoilerGroup.add(pylon);
         }
+        carGroup.add(spoilerGroup);
+
+        // Rear taillights & dual chrome exhausts
+        for (const tx of [-0.66, 0.66]) {
+          const tl = new THREE.Mesh(sharedGeos.unitBox, sharedMats.taillight);
+          tl.scale.set(0.42, 0.16, 0.1);
+          tl.position.set(tx, 0.14, 2.09);
+          carGroup.add(tl);
+        }
+        for (const ex of [-0.42, 0.42]) {
+          const pipe = new THREE.Mesh(sharedGeos.wheel, sharedMats.rim);
+          pipe.rotation.x = Math.PI * 0.5;
+          pipe.scale.set(0.28, 0.4, 0.28);
+          pipe.position.set(ex, -0.18, 2.12);
+          carGroup.add(pipe);
+        }
+
+        // 4 wider sports wheels with metallic alloy rims
+        for (const [wx, wy, wz] of [
+          [-0.98, -0.26, -1.32],
+          [0.98, -0.26, -1.32],
+          [-0.98, -0.26, 1.32],
+          [0.98, -0.26, 1.32]
+        ]) {
+          const wheel = new THREE.Mesh(sharedGeos.wheel, darkTrim);
+          wheel.rotation.z = Math.PI * 0.5;
+          wheel.position.set(wx, wy, wz);
+          carGroup.add(wheel);
+          const rim = new THREE.Mesh(sharedGeos.rim, sharedMats.rim);
+          rim.rotation.z = Math.PI * 0.5;
+          rim.position.set(wx + (wx > 0 ? 0.03 : -0.03), wy, wz);
+          carGroup.add(rim);
+        }
+
+        // Nitro afterburner flame
+        player.flameMesh = new THREE.Mesh(sharedGeos.flameCone, sharedMats.flame);
+        player.flameMesh.rotation.x = Math.PI * 0.5;
+        player.flameMesh.position.set(0, -0.12, 2.8);
+        player.flameMesh.visible = false;
+        carGroup.add(player.flameMesh);
+
+        player.mesh = carGroup;
+        player.damageParts = {
+          bodyMat,
+          hood: hoodGroup,
+          bumper: bumperGroup,
+          cabin: cabinGroup,
+          spoiler: spoilerGroup,
+          headlightL: hlL,
+          headlightR: hlR
+        };
+        worldGroup.add(player.mesh);
       }
 
       function spawnActor(opts) {
@@ -713,7 +902,7 @@
       }
 
       function populateApproachCourse() {
-        for (const bz of [72, 46]) {
+        for (const bz of [64, 46]) {
           const pad = { x: roadCenterX(bz), y: DECK_Y + 0.08, z: bz, r: 2.3, used: false, mesh: null };
           if (scenarioGroup && window.THREE && sharedGeos) {
             const m = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.neonGreen);
@@ -726,14 +915,14 @@
         }
 
         for (const [zPos, latOffset] of [
-          [60, -2.1],
-          [37, 2.2]
+          [74, -1.7],
+          [36, 1.7]
         ]) {
           const bx = roadCenterX(zPos) + latOffset;
           const blk = { x: bx, y: DECK_Y + 0.7, z: zPos, hit: false, mesh: null };
           if (scenarioGroup && window.THREE && sharedGeos) {
             const m = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.tankerHazard);
-            m.scale.set(2.2, 1.1, 1.0);
+            m.scale.set(2.0, 1.1, 1.0);
             m.position.set(blk.x, blk.y, blk.z);
             scenarioGroup.add(m);
             blk.mesh = m;
@@ -1192,6 +1381,7 @@
           crashTimer = Math.min(CHAOS_DURATION, crashTimer + 2.0);
         }
         player.vy = Math.max(player.vy, 10.5);
+        applyVisualDamage(2);
         triggerExplosion(player.x, player.y + 0.6, player.z, 22, 23, "💥 CRASHBREAKER!");
         return true;
       }
@@ -1271,9 +1461,9 @@
         train.cooldown = 2.6;
         train.mesh = null;
 
-        player.x = roadCenterX(SKYWAY_START_Z);
+        player.x = 0;
         player.y = DECK_Y + player.halfH;
-        player.z = SKYWAY_START_Z;
+        player.z = SKYWAY_START_Z - 2;
         player.vx = 0;
         player.vy = 0;
         player.vz = -18;
@@ -1285,11 +1475,17 @@
         player.vrZ = 0;
         player.fuel = 1.0;
         player.smashed = false;
+        player.damagePoints = 0;
+        player.damageLevel = 0;
+        player.damageParts = null;
+        steerDrag = 0;
+        steerSmooth = 0;
+        smokeTimer = 0;
 
-        camPos.x = player.x;
+        camPos.x = 0;
         camPos.y = DECK_Y + 4.8;
         camPos.z = player.z + 10.5;
-        camLook.x = player.x;
+        camLook.x = 0;
         camLook.y = DECK_Y + 1.2;
         camLook.z = player.z - 16;
 
@@ -1372,10 +1568,33 @@
           return;
         }
 
+        // Smooth pointer hold + drag steering without snap jumps
+        let holdSteer = 0;
+        for (const p of activePointers.values()) {
+          if (p.mode === "steer") {
+            p.heldSec = (p.heldSec || 0) + dt;
+            if (!p.moved && p.heldSec > 0.09) {
+              holdSteer = p.startX < w * 0.44 ? -0.65 : p.startX > w * 0.56 ? 0.65 : 0;
+            }
+          }
+        }
         const keySteer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-        const steer = Math.max(-1, Math.min(1, keySteer + steerDrag));
-        if (Math.abs(steer) > 0.1) hasManualSteered = true;
+        const rawSteer = Math.max(-1, Math.min(1, keySteer + (steerDrag !== 0 ? steerDrag : holdSteer)));
+        steerSmooth += (rawSteer - steerSmooth) * (1 - Math.exp(-9.5 * Math.max(0.008, dt)));
+        const steer = steerSmooth;
+        if (Math.abs(rawSteer) > 0.08) hasManualSteered = true;
         const isBoosting = (keys.up || keys.boost || boostHold) && player.fuel > 0;
+
+        // Progressive visual engine smoke & sparks as cosmetic damage accrues (zero performance impact!)
+        if (player.damageLevel >= 1 && (phase === "approach" || phase === "airborne" || phase === "crash")) {
+          smokeTimer -= dt;
+          if (smokeTimer <= 0) {
+            smokeTimer = player.damageLevel >= 3 ? 0.08 : 0.14;
+            const smokeCols =
+              player.damageLevel >= 3 ? ["#475569", "#fb923c", "#94a3b8"] : ["#94a3b8", "#64748b"];
+            spawnParticles(player.x, player.y + 0.55, player.z - 1.1, 1, smokeCols);
+          }
+        }
 
         const isBraking = keys.down;
 
@@ -1389,7 +1608,7 @@
             player.fuel = Math.max(0, player.fuel - dt * 0.36);
           }
 
-          const targetVx = steer * 15.5;
+          const targetVx = steer * 17.5;
           player.vx += (targetVx - player.vx) * Math.min(1, dt * 11);
           player.x += player.vx * dt;
           player.z += player.vz * dt;
@@ -1414,6 +1633,7 @@
               if (blk.mesh) blk.mesh.visible = false;
               player.vz *= 0.58;
               shakeMag = Math.max(shakeMag, 0.8);
+              applyVisualDamage(1);
               addPopup("🚧 BARRIER HIT!", blk.x, blk.y + 1.5, blk.z, "#fb7185", 15);
               playSound("wrong");
             }
@@ -1507,15 +1727,16 @@
             }
           }
 
-          if (player.y <= player.halfH && player.z < RAMP_END_Z) {
-            player.y = player.halfH;
-            player.vy = Math.abs(player.vy) * 0.25;
-            phase = "crash";
-            player.smashed = true;
-            shakeMag = Math.max(shakeMag, 0.75);
-            spawnParticles(player.x, 0.8, player.z, 8, ["#fb923c", "#facc15"]);
-            playSound("smash");
-          }
+            if (player.y <= player.halfH && player.z < RAMP_END_Z) {
+              player.y = player.halfH;
+              player.vy = Math.abs(player.vy) * 0.25;
+              phase = "crash";
+              player.smashed = true;
+              applyVisualDamage(1);
+              shakeMag = Math.max(shakeMag, 0.75);
+              spawnParticles(player.x, 0.8, player.z, 8, ["#fb923c", "#facc15"]);
+              playSound("smash");
+            }
         } else if (phase === "crash") {
           crashTimer -= dt;
           const forwardNudge = (keys.up || keys.boost ? -1 : 0) + (keys.down ? 1 : 0);
@@ -1634,6 +1855,7 @@
               }
               const pushX = (a.x - player.x) * 2.1 + player.vx * 0.65;
               const pushZ = (a.z - player.z) * 2.1 + player.vz * 0.65;
+              applyVisualDamage(0.65);
               smashActor(a, pushX, 9.5 + Math.random() * 5, pushZ);
               player.vx *= 0.72;
               player.vz *= 0.72;
@@ -2119,7 +2341,7 @@
         const id = pointerId != null ? pointerId : "mouse";
         const btn = getActionButtonRect();
         if (isInsideRect(px, py, btn)) {
-          activePointers.set(id, { mode: "action", startX: px, lastX: px });
+          activePointers.set(id, { mode: "action", startX: px, lastX: px, heldSec: 0, moved: false });
           if (phase === "approach") {
             boostHold = true;
             playSound("click");
@@ -2128,8 +2350,8 @@
           }
           return;
         }
-        activePointers.set(id, { mode: "steer", startX: px, lastX: px });
-        steerDrag = Math.max(-1, Math.min(1, ((px / Math.max(1, w)) - 0.5) * 1.9));
+        // Start relative drag cleanly with zero sudden steering snap on initial click!
+        activePointers.set(id, { mode: "steer", startX: px, lastX: px, heldSec: 0, moved: false });
         hasManualSteered = true;
       }
 
@@ -2138,7 +2360,13 @@
         const info = activePointers.get(id);
         if (!info || info.mode !== "steer") return;
         const dx = px - info.startX;
-        steerDrag = Math.max(-1, Math.min(1, dx / 48));
+        if (Math.abs(dx) >= 6) {
+          info.moved = true;
+          const adj = dx > 0 ? dx - 6 : dx + 6;
+          steerDrag = Math.max(-1, Math.min(1, adj / 90));
+        } else if (!info.moved) {
+          steerDrag = 0;
+        }
         info.lastX = px;
       }
 
@@ -2204,7 +2432,9 @@
           scenario: currentScenario.id,
           x: player.x,
           z: player.z,
-          roadX: roadCenterX(player.z)
+          roadX: roadCenterX(player.z),
+          steerSmooth,
+          damageLevel: player.damageLevel
         })
       };
     }

@@ -405,13 +405,22 @@ test("Crash Junction 3D enforces curved ramp driving skill, supports 6 selectabl
     createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
   };
 
-  // Run 0 (AFK / no steering): must veer off the curved skyway instead of auto-landing on the ramp
+  // Run 0 (AFK / no steering): starts straight down the runway first (~1s safe zone), then veers off the curve
   const instAfk = crashSpec.create(ctx, api);
   instAfk.init();
+  assert.equal(instAfk.getDebugState().x, 0, "Car must start centered on straight launch zone");
+  assert.equal(instAfk.getDebugState().roadX, 0);
+  instAfk.onPointerDown(60, 260, 99);
+  instAfk.onPointerMove(63, 260, 99);
+  instAfk.update(0.02);
+  assert(Math.abs(instAfk.getDebugState().steerSmooth) < 0.05, "Initial click & micro-drag must not snap steer");
+  instAfk.onPointerUp(63, 260, 99);
+  for (let i = 0; i < 12; i++) instAfk.update(0.03);
+  assert.equal(instAfk.getDebugState().phase, "approach", "Car must survive initial straightaway safely");
   for (let i = 0; i < 200 && !endSummary; i++) instAfk.update(0.03);
   assert(
     endSummary && endSummary.includes("skyway curve"),
-    `Unsteered car must fail the curved skyway skill check, got: ${endSummary}`
+    `Unsteered car must fail once it hits the curve without steering, got: ${endSummary}`
   );
   instAfk.destroy();
 
@@ -457,6 +466,7 @@ test("Crash Junction 3D enforces curved ramp driving skill, supports 6 selectabl
     }
 
     inst.draw(ctx, 360, 520);
+    assert(inst.getDebugState().damageLevel >= 1, `Scenario ${scId} hits should accrue visual damageLevel`);
     inst.destroy();
     assert(score > 0, `Scenario ${scId} should award points, got ${score}`);
     assert(

@@ -249,6 +249,7 @@ window.MiniGameLab = (function () {
     grid.innerHTML = "";
     registry.forEach((game) => {
       const best = getBestScore(game.id, kidId);
+      const scenarios = Array.isArray(game.scenarios) ? game.scenarios : [];
       const card = document.createElement("article");
       card.className = "minigame-card";
       card.innerHTML = `
@@ -264,8 +265,23 @@ window.MiniGameLab = (function () {
           ${game.labOnly ? '<span class="minigame-badge">🧪 Test Lab Only</span>' : ""}
           <span class="minigame-controls-pill">${game.controlsHint}</span>
         </div>
-        <button class="primary-btn minigame-play-btn" type="button">Play Test ▶</button>
+        ${scenarios.length > 0 ? '<div class="minigame-scenario-grid"></div>' : ""}
+        <button class="primary-btn minigame-play-btn" type="button">${scenarios.length > 0 ? "🎲 Random Scenario ▶" : "Play Test ▶"}</button>
       `;
+      if (scenarios.length > 0) {
+        const scGrid = card.querySelector(".minigame-scenario-grid");
+        scenarios.forEach((sc) => {
+          const sBtn = document.createElement("button");
+          sBtn.type = "button";
+          sBtn.className = "ghost-btn minigame-scenario-btn";
+          sBtn.textContent = `${sc.icon || "🎯"} ${sc.label}`;
+          sBtn.addEventListener("click", () => {
+            if (window.SoundFX) window.SoundFX.click();
+            launchGame(game.id, { scenarioId: sc.id, scenarioLabel: sc.label });
+          });
+          scGrid.appendChild(sBtn);
+        });
+      }
       card.querySelector(".minigame-play-btn").addEventListener("click", () => {
         if (window.SoundFX) window.SoundFX.click();
         launchGame(game.id);
@@ -416,7 +432,9 @@ window.MiniGameLab = (function () {
     const equipped = hostContext.getEquipped();
     const best = getBestScore(spec.id, kidId);
 
-    el("mg-hud-title").textContent = `${spec.icon} ${spec.title}`;
+    el("mg-hud-title").textContent = opts.scenarioLabel
+      ? `${spec.icon} ${spec.title} • ${opts.scenarioLabel}`
+      : `${spec.icon} ${spec.title}`;
     el("mg-hud-score").textContent = "Score: 0";
     el("mg-hud-best").textContent = `Best: ${best}`;
     el("mg-controls-hint").textContent = spec.controlsHint;
@@ -459,6 +477,7 @@ window.MiniGameLab = (function () {
     const api = {
       getSize: () => ({ width: session.width, height: session.height }),
       getContainer: () => canvas.parentElement || null,
+      getLaunchOpts: () => ({ ...(session.launchOpts || {}) }),
       getEquipped: () => hostContext.getEquipped(),
       getSprite: (kind) => getEquippedSprite(kind, equipped),
       setScore: (s) => updateHudScore(s),
@@ -473,7 +492,7 @@ window.MiniGameLab = (function () {
       createStars
     };
 
-    session.instance = spec.create(ctx, api);
+    session.instance = spec.create(ctx, api, opts);
 
     const onResize = () => resizeCanvas();
     const onKeyDown = (e) => {
@@ -581,7 +600,7 @@ window.MiniGameLab = (function () {
   function triggerSessionRetry() {
     if (!activeSession) return;
     if (!activeSession.oneShot) {
-      launchGame(activeSession.spec.id);
+      launchGame(activeSession.spec.id, activeSession.launchOpts || {});
       return;
     }
     if (activeSession.mulliganAvailable) {
@@ -663,7 +682,7 @@ window.MiniGameLab = (function () {
       restartBtn.addEventListener("click", () => {
         if (!activeSession || activeSession.oneShot) return;
         if (window.SoundFX) window.SoundFX.click();
-        launchGame(activeSession.spec.id);
+        launchGame(activeSession.spec.id, activeSession.launchOpts || {});
       });
     }
     if (retryBtn) {

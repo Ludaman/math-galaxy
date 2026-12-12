@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.9.2";
+  const APP_VERSION = "v1.9.3";
   const PARENT_TESTLAB_PIN_B64 = "MTIzNA==";
   const ARCADE_PASS_COST = 50;
   let missionsSinceVarietyNudge = 2;

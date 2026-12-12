@@ -378,18 +378,21 @@ test("Warp Lane Dash teaches jumping, prevents jumping over long walls, and supp
   inst.draw(ctx, 360, 520);
 });
 
-test("Crash Junction 3D enforces curved ramp driving skill and cycles cleanly across 3 focused scenarios", () => {
+test("Crash Junction 3D enforces curved ramp driving skill, supports 6 selectable/random scenarios, and gates Lab-only", () => {
   const sandbox = loadMiniGamesSandbox();
   const crashSpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "crash-junction");
   assert(crashSpec, "crash-junction mini-game must be registered");
+  assert.equal(Array.isArray(crashSpec.scenarios) && crashSpec.scenarios.length, 6);
 
   const ctx = makeMockCanvasCtx();
   let score = 0;
   let endSummary = null;
   let endScore = 0;
+  let currentScenarioId = null;
   const api = {
     getSize: () => ({ width: 360, height: 520 }),
     getContainer: () => null,
+    getLaunchOpts: () => (currentScenarioId ? { scenarioId: currentScenarioId } : {}),
     getEquipped: () => ({ shipTrailId: "trail-classic", shipWeaponId: "weapon-laser" }),
     getSprite: () => null,
     setScore: (s) => { score = s; },
@@ -412,19 +415,22 @@ test("Crash Junction 3D enforces curved ramp driving skill and cycles cleanly ac
   );
   instAfk.destroy();
 
-  // Runs 1..3: Steer carefully down the curved path across all 3 scenarios (stack, roadway, building)
-  const inst = crashSpec.create(ctx, api);
+  // Select each of the 6 scenarios explicitly (Password Test Lab individual select) and complete cleanly
+  const expectedIds = ["stack", "roadway", "building", "freeway", "train", "cliff"];
   const seenScenarios = new Set();
-  for (let run = 0; run < 3; run++) {
+  for (const scId of expectedIds) {
+    currentScenarioId = scId;
     score = 0;
     endSummary = null;
     endScore = 0;
+    const inst = crashSpec.create(ctx, api, { scenarioId: scId });
     inst.init();
     const startDbg = inst.getDebugState();
+    assert.equal(startDbg.scenario, scId);
     seenScenarios.add(startDbg.scenario);
 
     inst.onKeyDown("ArrowUp");
-    for (let i = 0; i < 700 && !endSummary; i++) {
+    for (let i = 0; i < 1000 && !endSummary; i++) {
       const st = inst.getDebugState();
       if (st.phase === "approach") {
         const diff = st.roadX - st.x;
@@ -451,17 +457,28 @@ test("Crash Junction 3D enforces curved ramp driving skill and cycles cleanly ac
     }
 
     inst.draw(ctx, 360, 520);
-    assert(score > 0, `Scenario ${startDbg.scenario} should award points, got ${score}`);
+    inst.destroy();
+    assert(score > 0, `Scenario ${scId} should award points, got ${score}`);
     assert(
       endSummary && endSummary.includes("Smashed"),
-      `Scenario ${startDbg.scenario} should complete with Smashed summary, got: ${endSummary}`
+      `Scenario ${scId} should complete with Smashed summary, got: ${endSummary}`
     );
     assert.equal(endScore, score);
   }
-  inst.destroy();
-  assert.deepEqual(Array.from(seenScenarios).sort(), ["building", "roadway", "stack"]);
+  assert.deepEqual(Array.from(seenScenarios).sort(), expectedIds.slice().sort());
 
-  // Verify labOnly gating keeps crash-junction in Test Lab but out of kid rotation / pickRandomGame
+  // Verify random selection when no scenarioId is passed (kid / random mode)
+  currentScenarioId = null;
+  const randomSeen = new Set();
+  for (let r = 0; r < 18; r++) {
+    const rInst = crashSpec.create(ctx, api);
+    rInst.init();
+    randomSeen.add(rInst.getDebugState().scenario);
+    rInst.destroy();
+  }
+  assert(randomSeen.size >= 2, `Expected random scenario draws to vary, got: ${Array.from(randomSeen).join(",")}`);
+
+  // Verify labOnly gating keeps crash-junction in Test Lab (with scenario picker buttons) & out of kid rotation
   const lab = sandbox.window.MiniGameLab;
   assert.equal(crashSpec.labOnly, true);
   assert(typeof crashSpec.tagline === "string" && crashSpec.tagline.length > 0);

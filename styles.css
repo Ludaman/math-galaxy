@@ -4018,6 +4018,21 @@ body.in-minigame .sw-update-toast {
   width: 100%;
 }
 
+.minigame-scenario-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(124px, 1fr));
+  gap: 6px;
+}
+
+.minigame-scenario-btn {
+  padding: 6px 8px;
+  font-size: 0.78rem;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .minigame-stage {
   display: flex;
   flex-direction: column;

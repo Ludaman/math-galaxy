@@ -26,26 +26,29 @@
       const RAMP_END_Z = 12;
       const SKYWAY_HALF_W = 5.4;
       const RAMP_HALF_W = 3.85;
-      const ARENA_X = 32;
-      const ARENA_Z_MIN = -40;
+      const ARENA_X = 34;
+      const ARENA_Z_MIN = -48;
       const ARENA_Z_MAX = 10;
-      const CLIFF_HALF_X = 18;
-      const CLIFF_MIN_Z = -21;
+      const CLIFF_HALF_X = 20;
+      const CLIFF_MIN_Z = -32;
       const CHAOS_DURATION = 11.5;
 
       const ROADWAY_LANES = [
-        { z: -6.0, dir: 1, speed: 12.2 },
-        { z: -17.0, dir: -1, speed: 13.4 }
+        { z: -6.0, dir: 1, speed: 12.0 },
+        { z: -13.0, dir: -1, speed: 13.0 },
+        { z: -20.5, dir: 1, speed: 12.6 },
+        { z: -28.0, dir: -1, speed: 13.8 },
+        { z: -35.0, dir: 1, speed: 12.4 }
       ];
 
       const FREEWAY_LANES = [
-        { z: -3.0, dir: 1, speed: 14.5 },
-        { z: -8.5, dir: 1, speed: 17.0 },
-        { z: -16.5, dir: -1, speed: 17.5 },
-        { z: -22.5, dir: -1, speed: 14.8 }
+        { z: -8.0, dir: 1, speed: 15.0 },
+        { z: -15.0, dir: 1, speed: 17.5 },
+        { z: -24.0, dir: -1, speed: 17.8 },
+        { z: -31.0, dir: -1, speed: 15.2 }
       ];
 
-      const TRAIN_Z = -15.5;
+      const TRAIN_Z = -21.0;
       const MEDAL_THRESHOLDS = [
         { score: 950, icon: "🥇", label: "GOLD" },
         { score: 550, icon: "🥈", label: "SILVER" },
@@ -772,31 +775,53 @@
         if (currentScenario.id === "stack") {
           if (scenarioGroup && window.THREE && sharedGeos) {
             const pad = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
-            pad.scale.set(28, 0.14, 24);
-            pad.position.set(0, 0.05, -13);
+            pad.scale.set(30, 0.14, 34);
+            pad.position.set(0, 0.05, -20);
             scenarioGroup.add(pad);
           }
           const palette = ["#facc15", "#ef4444", "#38bdf8", "#a855f7", "#22c55e", "#f97316"];
-          const rows = [
+          // Giant 5-wide x 6-tall Front Car Wall (reaches y ~ 8.75m so boosted jumps plow straight through the middle!)
+          let idx = 0;
+          for (let tier = 0; tier < 6; tier++) {
+            const cols = tier < 4 ? 5 : 3;
+            const yPos = 0.72 + tier * 1.46;
+            for (let c = 0; c < cols; c++) {
+              const ox = (c - (cols - 1) * 0.5) * 2.25;
+              spawnActor({
+                kind: "stack",
+                x: ox,
+                y: yPos,
+                z: -16.5,
+                ry: Math.PI * 0.5,
+                halfW: 1.85,
+                halfH: 0.7,
+                halfL: 1.0,
+                value: 70 + tier * 12,
+                color: palette[idx % palette.length],
+                roofColor: "#f8fafc"
+              });
+              idx++;
+            }
+          }
+          // Secondary 4->3->2 Pyramid behind the main wall for deep boosted jumps
+          const backRows = [
             { count: 4, y: 0.72 },
             { count: 3, y: 2.18 },
-            { count: 2, y: 3.64 },
-            { count: 1, y: 5.1 }
+            { count: 2, y: 3.64 }
           ];
-          let idx = 0;
-          for (const tier of rows) {
+          for (const tier of backRows) {
             for (let c = 0; c < tier.count; c++) {
               const ox = (c - (tier.count - 1) * 0.5) * 2.35;
               spawnActor({
                 kind: "stack",
                 x: ox,
                 y: tier.y,
-                z: -12.0,
+                z: -26.5,
                 ry: Math.PI * 0.5,
                 halfW: 1.85,
                 halfH: 0.7,
                 halfL: 1.0,
-                value: 75 + idx * 5,
+                value: 80,
                 color: palette[idx % palette.length],
                 roofColor: "#f8fafc"
               });
@@ -804,8 +829,9 @@
             }
           }
           for (const [bx, bz] of [
-            [-6.2, -10.5],
-            [6.2, -10.5]
+            [-7.2, -16.0],
+            [7.2, -16.0],
+            [0, -21.5]
           ]) {
             spawnActor({
               kind: "barrel",
@@ -815,37 +841,40 @@
               halfW: 0.65,
               halfH: 0.75,
               halfL: 0.65,
-              value: 90,
+              value: 95,
               explosive: true
             });
           }
-          addAerialToken({ x: 0, y: 7.6, z: 0.5, label: "🔥 2x SCORE!", mult: 2, color: "#facc15" });
-          addAerialToken({ x: 5.5, y: 8.6, z: -4.5, label: "⚡ 4x MEGA!", mult: 4, color: "#22d3ee" });
-          addAerialToken({ x: -6.2, y: 7.0, z: -2.0, label: "❄️ ICE TRAP ÷2!", isTrap: true, color: "#60a5fa" });
+          addAerialToken({ x: 0, y: 7.4, z: -2.0, label: "🔥 2x SCORE!", mult: 2, color: "#facc15" });
+          addAerialToken({ x: 5.5, y: 8.2, z: -8.0, label: "⚡ 4x MEGA!", mult: 4, color: "#22d3ee" });
+          addAerialToken({ x: -6.2, y: 6.8, z: -4.0, label: "❄️ ICE TRAP ÷2!", isTrap: true, color: "#60a5fa" });
         } else if (currentScenario.id === "roadway") {
           if (scenarioGroup && window.THREE && sharedGeos) {
             for (const lane of ROADWAY_LANES) {
               const road = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
-              road.scale.set(92, 0.14, 7.6);
+              road.scale.set(96, 0.14, 6.2);
               road.position.set(0, 0.04, lane.z);
               scenarioGroup.add(road);
               for (let x = -34; x <= 34; x += 6) {
                 const dash = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.neonGold);
-                dash.scale.set(2.5, 0.05, 0.3);
+                dash.scale.set(2.5, 0.05, 0.28);
                 dash.position.set(x, 0.12, lane.z);
                 scenarioGroup.add(dash);
               }
             }
           }
-          spawnCrossVehicle(ROADWAY_LANES[0], -14);
-          spawnCrossVehicle(ROADWAY_LANES[0], -3);
-          spawnCrossVehicle(ROADWAY_LANES[0], 9);
+          for (let li = 0; li < ROADWAY_LANES.length; li++) {
+            const lane = ROADWAY_LANES[li];
+            spawnCrossVehicle(lane, -16 + (li % 2) * 5);
+            spawnCrossVehicle(lane, -2);
+            spawnCrossVehicle(lane, 14 - (li % 2) * 4);
+          }
           spawnActor({
             kind: "tanker",
-            x: -11,
+            x: -10,
             y: 1.3,
-            z: ROADWAY_LANES[1].z,
-            vx: 10.5,
+            z: ROADWAY_LANES[2].z,
+            vx: 11.2,
             ry: -Math.PI * 0.5,
             halfW: 1.25,
             halfH: 1.3,
@@ -855,45 +884,42 @@
             color: "#f97316",
             despawnX: 46
           });
-          // 1 Gold VIP Rig crossing lane 0
           spawnActor({
             kind: "truck",
-            x: -24,
+            x: 18,
             y: 1.25,
-            z: ROADWAY_LANES[0].z,
-            vx: 11.8,
-            ry: -Math.PI * 0.5,
+            z: ROADWAY_LANES[3].z,
+            vx: -12.0,
+            ry: Math.PI * 0.5,
             halfW: 1.25,
             halfH: 1.25,
             halfL: 3.2,
             value: 250,
             isVip: true,
             color: "#facc15",
-            despawnX: 46
+            despawnX: -46
           });
-          spawnCrossVehicle(ROADWAY_LANES[1], 4);
-          spawnCrossVehicle(ROADWAY_LANES[1], 18);
-          addAerialToken({ x: 0, y: 7.4, z: 2.0, label: "💥 2x PILEUP!", mult: 2, color: "#38bdf8" });
-          addAerialToken({ x: -5.5, y: 8.2, z: -3.5, label: "💥 INSTANT BREAKER!", grantBreaker: true, color: "#f472b6" });
+          addAerialToken({ x: 0, y: 7.2, z: -2.0, label: "💥 2x PILEUP!", mult: 2, color: "#38bdf8" });
+          addAerialToken({ x: -5.5, y: 7.8, z: -8.0, label: "💥 INSTANT BREAKER!", grantBreaker: true, color: "#f472b6" });
         } else if (currentScenario.id === "building") {
           if (scenarioGroup && window.THREE && sharedGeos) {
             const pad = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
-            pad.scale.set(26, 0.14, 24);
-            pad.position.set(0, 0.05, -14);
+            pad.scale.set(28, 0.14, 28);
+            pad.position.set(0, 0.05, -20);
             scenarioGroup.add(pad);
           }
           const palette = ["#ec4899", "#a855f7", "#38bdf8", "#22d3ee"];
           const bw = 1.65;
           const bh = 1.45;
           const bd = 1.65;
-          for (let r = 0; r < 5; r++) {
+          for (let r = 0; r < 6; r++) {
             for (let c = 0; c < 3; c++) {
               const ox = (c - 1) * (bw * 2 + 0.18);
               spawnActor({
                 kind: "building",
                 x: ox,
                 y: bh + r * (bh * 2 + 0.08),
-                z: -13.5,
+                z: -19.0,
                 halfW: bw,
                 halfH: bh,
                 halfL: bd,
@@ -904,20 +930,19 @@
               });
             }
           }
-          addAerialToken({ x: 0, y: 8.2, z: 0.0, label: "🏢 2x DEMOLITION!", mult: 2, color: "#f472b6" });
-          addAerialToken({ x: 6.2, y: 7.4, z: -2.0, label: "❄️ ICE TRAP ÷2!", isTrap: true, color: "#60a5fa" });
+          addAerialToken({ x: 0, y: 7.8, z: -3.0, label: "🏢 2x DEMOLITION!", mult: 2, color: "#f472b6" });
+          addAerialToken({ x: 6.2, y: 7.0, z: -6.0, label: "❄️ ICE TRAP ÷2!", isTrap: true, color: "#60a5fa" });
         } else if (currentScenario.id === "freeway") {
-          // 4-lane Divided High-Speed Highway with center median
           if (scenarioGroup && window.THREE && sharedGeos) {
             for (const lane of FREEWAY_LANES) {
               const road = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
-              road.scale.set(96, 0.14, 5.2);
+              road.scale.set(96, 0.14, 5.4);
               road.position.set(0, 0.04, lane.z);
               scenarioGroup.add(road);
             }
             const median = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.neonGold);
             median.scale.set(96, 0.35, 0.65);
-            median.position.set(0, 0.2, -12.5);
+            median.position.set(0, 0.2, -19.5);
             scenarioGroup.add(median);
           }
           for (const lane of FREEWAY_LANES) {
@@ -925,7 +950,6 @@
             spawnCrossVehicle(lane, -2);
             spawnCrossVehicle(lane, 14 * lane.dir);
           }
-          // Fast Gold VIP Hauler in lane 2
           spawnActor({
             kind: "bus",
             x: 24,
@@ -941,29 +965,30 @@
             color: "#facc15",
             despawnX: -46
           });
-          addAerialToken({ x: 0, y: 7.4, z: 1.0, label: "🔥 2x FREEWAY!", mult: 2, color: "#facc15" });
-          addAerialToken({ x: 5.0, y: 8.4, z: -4.0, label: "💥 INSTANT BREAKER!", grantBreaker: true, color: "#f472b6" });
+          addAerialToken({ x: 0, y: 7.2, z: -2.0, label: "🔥 2x FREEWAY!", mult: 2, color: "#facc15" });
+          addAerialToken({ x: 5.0, y: 8.0, z: -8.0, label: "💥 INSTANT BREAKER!", grantBreaker: true, color: "#f472b6" });
         } else if (currentScenario.id === "train") {
-          // Crossway street + Neon Freight Railroad Tracks + Moving Express Train
           if (scenarioGroup && window.THREE && sharedGeos) {
-            const road = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
-            road.scale.set(92, 0.14, 7.6);
-            road.position.set(0, 0.04, -5.5);
-            scenarioGroup.add(road);
+            for (const rz of [-9.5, -31.5]) {
+              const road = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
+              road.scale.set(92, 0.14, 6.8);
+              road.position.set(0, 0.04, rz);
+              scenarioGroup.add(road);
+            }
 
-            const trackBed = new THREE.Mesh(sharedGeos.unitBox, sharedMats.concrete);
-            trackBed.scale.set(110, 0.2, 5.2);
+            const trackBed = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.concrete);
+            trackBed.scale.set(110, 0.2, 5.4);
             trackBed.position.set(0, 0.08, TRAIN_Z);
             scenarioGroup.add(trackBed);
 
             for (const rz of [TRAIN_Z - 1.2, TRAIN_Z + 1.2]) {
-              const rail = new THREE.Mesh(sharedGeos.unitBox, sharedMats.railSteel);
+              const rail = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.railSteel);
               rail.scale.set(110, 0.2, 0.28);
               rail.position.set(0, 0.24, rz);
               scenarioGroup.add(rail);
             }
             for (const gx of [-14, 14]) {
-              const post = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonRed);
+              const post = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.neonRed);
               post.scale.set(0.5, 4.4, 0.5);
               post.position.set(gx, 2.2, TRAIN_Z + 3.2);
               scenarioGroup.add(post);
@@ -975,11 +1000,14 @@
               scenarioGroup.add(train.mesh);
             }
           }
-          // Cars & trucks along road + stalled convoy near rails ready to be knocked onto tracks!
-          const roadLane = { z: -5.5, dir: 1, speed: 11.8 };
-          spawnCrossVehicle(roadLane, -14);
-          spawnCrossVehicle(roadLane, -1);
-          spawnCrossVehicle(roadLane, 12);
+          for (const roadLane of [
+            { z: -9.5, dir: 1, speed: 11.8 },
+            { z: -31.5, dir: -1, speed: 12.2 }
+          ]) {
+            spawnCrossVehicle(roadLane, -14);
+            spawnCrossVehicle(roadLane, -1);
+            spawnCrossVehicle(roadLane, 12);
+          }
           for (const sx of [-7.5, 0, 7.5]) {
             spawnActor({
               kind: sx === 0 ? "tanker" : "bus",
@@ -996,38 +1024,33 @@
               color: sx === 0 ? "#f97316" : "#eab308"
             });
           }
-          addAerialToken({ x: 0, y: 7.4, z: 0.5, label: "🚂 2x EXPRESS!", mult: 2, color: "#38bdf8" });
+          addAerialToken({ x: 0, y: 7.2, z: -2.0, label: "🚂 2x EXPRESS!", mult: 2, color: "#38bdf8" });
         } else {
-          // SCENARIO 6: CLIFF KNOCK-OFF — Canyon edge overlook plaza with parked RVs/buses & barrels
           if (scenarioGroup && window.THREE && sharedGeos) {
-            // Canyon shelf extending only to CLIFF_HALF_X & CLIFF_MIN_Z
             const cliffTop = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
-            cliffTop.scale.set(CLIFF_HALF_X * 2, 16, 36);
-            cliffTop.position.set(0, -7.95, -3);
+            cliffTop.scale.set(CLIFF_HALF_X * 2, 16, 46);
+            cliffTop.position.set(0, -7.95, -9);
             scenarioGroup.add(cliffTop);
 
-            // Red/gold warning edge strip along cliff brink
-            const brink = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonGold);
+            const brink = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.neonGold);
             brink.scale.set(CLIFF_HALF_X * 2, 0.24, 0.7);
             brink.position.set(0, 0.14, CLIFF_MIN_Z + 0.35);
             scenarioGroup.add(brink);
 
-            // Abyss floor far below
             const abyss = new window.THREE.Mesh(sharedGeos.plane, sharedMats.canyonCliff);
             abyss.rotation.x = -Math.PI * 0.5;
-            abyss.scale.set(170, 170, 1);
-            abyss.position.set(0, -18, -25);
+            abyss.scale.set(180, 180, 1);
+            abyss.position.set(0, -18, -32);
             scenarioGroup.add(abyss);
           }
-          // Line up RVs, vans, buses & barrels near the cliff drop!
           const cliffTargets = [
-            { kind: "bus", x: -9.5, z: -15.5, color: "#eab308", val: 150 },
-            { kind: "truck", x: -3.2, z: -16.5, color: "#38bdf8", val: 130 },
-            { kind: "tanker", x: 3.2, z: -15.0, color: "#f97316", val: 200, exp: true },
-            { kind: "bus", x: 10.0, z: -16.0, color: "#facc15", val: 240, vip: true },
-            { kind: "car", x: -6.2, z: -9.5, color: "#ec4899", val: 95 },
-            { kind: "car", x: 0.0, z: -10.5, color: "#4ade80", val: 95 },
-            { kind: "car", x: 6.4, z: -9.5, color: "#22d3ee", val: 95 }
+            { kind: "bus", x: -10.5, z: -25.5, color: "#eab308", val: 150 },
+            { kind: "truck", x: -3.5, z: -27.0, color: "#38bdf8", val: 130 },
+            { kind: "tanker", x: 3.5, z: -25.0, color: "#f97316", val: 200, exp: true },
+            { kind: "bus", x: 10.5, z: -26.5, color: "#facc15", val: 240, vip: true },
+            { kind: "car", x: -7.0, z: -15.5, color: "#ec4899", val: 95 },
+            { kind: "car", x: 0.0, z: -16.5, color: "#4ade80", val: 95 },
+            { kind: "car", x: 7.0, z: -15.5, color: "#22d3ee", val: 95 }
           ];
           for (const t of cliffTargets) {
             spawnActor({
@@ -1045,8 +1068,8 @@
               color: t.color
             });
           }
-          addAerialToken({ x: 0, y: 7.4, z: 0.5, label: "🏔️ 2x CLIFF!", mult: 2, color: "#facc15" });
-          addAerialToken({ x: -5.5, y: 8.2, z: -3.5, label: "💥 INSTANT BREAKER!", grantBreaker: true, color: "#f472b6" });
+          addAerialToken({ x: 0, y: 7.2, z: -2.0, label: "🏔️ 2x CLIFF!", mult: 2, color: "#facc15" });
+          addAerialToken({ x: -5.5, y: 7.8, z: -8.0, label: "💥 INSTANT BREAKER!", grantBreaker: true, color: "#f472b6" });
         }
       }
 
@@ -1354,9 +1377,11 @@
         if (Math.abs(steer) > 0.1) hasManualSteered = true;
         const isBoosting = (keys.up || keys.boost || boostHold) && player.fuel > 0;
 
+        const isBraking = keys.down;
+
         if (phase === "approach") {
-          const targetForward = isBoosting ? 38 : 23;
-          const accel = isBoosting ? 24 : 11;
+          const targetForward = isBoosting ? 37 : isBraking ? 15 : 23;
+          const accel = isBoosting ? 24 : 12;
           const curSpeed = -player.vz;
           const nextSpeed = curSpeed + (targetForward - curSpeed) * Math.min(1, accel * dt * 0.28);
           player.vz = -nextSpeed;
@@ -1424,10 +1449,11 @@
           } else {
             phase = "airborne";
             const launchSpeed = -player.vz;
-            player.vy = launchSpeed * 0.36;
+            // Flatter stunt arc (0.22 instead of 0.36) so boosted jumps plow straight through traffic & car walls
+            player.vy = launchSpeed * 0.22;
             player.y = RAMP_TOP_Y + player.halfH;
-            player.rx = 0.34;
-            player.vrX = -0.25;
+            player.rx = 0.24;
+            player.vrX = -0.2;
             score += 40;
             api.setScore(score);
             addPopup("🚀 RAMP LAUNCH! +40", player.x, player.y + 2.0, player.z, "#38bdf8", 16);
@@ -1448,7 +1474,7 @@
         } else if (phase === "airborne") {
           player.vx += steer * 11 * dt;
           player.vx *= Math.max(0, 1 - 1.0 * dt);
-          player.vy -= 21 * dt;
+          player.vy -= 23 * dt;
           player.x = Math.max(-ARENA_X, Math.min(ARENA_X, player.x + player.vx * dt));
           player.y += player.vy * dt;
           player.z += player.vz * dt;
@@ -1558,9 +1584,19 @@
               currentScenario.id === "freeway"
                 ? FREEWAY_LANES
                 : currentScenario.id === "train"
-                ? [{ z: -5.5, dir: 1, speed: 12.0 }]
+                ? [
+                    { z: -9.5, dir: 1, speed: 12.0 },
+                    { z: -31.5, dir: -1, speed: 12.4 }
+                  ]
                 : ROADWAY_LANES;
-            trafficSpawnTimer = currentScenario.id === "freeway" ? 0.55 : phase === "crash" ? 0.85 : 1.15;
+            trafficSpawnTimer =
+              currentScenario.id === "freeway"
+                ? 0.52
+                : currentScenario.id === "roadway"
+                ? 0.58
+                : phase === "crash"
+                ? 0.85
+                : 1.15;
             const lane = laneList[Math.floor(Math.random() * laneList.length)];
             spawnCrossVehicle(lane);
           }

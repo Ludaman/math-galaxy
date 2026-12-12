@@ -378,7 +378,7 @@ test("Warp Lane Dash teaches jumping, prevents jumping over long walls, and supp
   inst.draw(ctx, 360, 520);
 });
 
-test("Crash Junction 3D launches off ramp, smashes traffic & buildings, charges Crashbreaker, and finishes cleanly", () => {
+test("Crash Junction 3D enforces curved ramp driving skill and cycles cleanly across 3 focused scenarios", () => {
   const sandbox = loadMiniGamesSandbox();
   const crashSpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "crash-junction");
   assert(crashSpec, "crash-junction mini-game must be registered");
@@ -402,28 +402,62 @@ test("Crash Junction 3D launches off ramp, smashes traffic & buildings, charges 
     createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
   };
 
+  // Run 0 (AFK / no steering): must veer off the curved skyway instead of auto-landing on the ramp
+  const instAfk = crashSpec.create(ctx, api);
+  instAfk.init();
+  for (let i = 0; i < 200 && !endSummary; i++) instAfk.update(0.03);
+  assert(
+    endSummary && endSummary.includes("skyway curve"),
+    `Unsteered car must fail the curved skyway skill check, got: ${endSummary}`
+  );
+  instAfk.destroy();
+
+  // Runs 1..3: Steer carefully down the curved path across all 3 scenarios (stack, roadway, building)
   const inst = crashSpec.create(ctx, api);
-  inst.init();
+  const seenScenarios = new Set();
+  for (let run = 0; run < 3; run++) {
+    score = 0;
+    endSummary = null;
+    endScore = 0;
+    inst.init();
+    const startDbg = inst.getDebugState();
+    seenScenarios.add(startDbg.scenario);
 
-  // Boost down the runway & steer slightly toward tanker/car stack
-  inst.onKeyDown("ArrowUp");
-  inst.onKeyDown("ArrowLeft");
-  for (let i = 0; i < 45; i++) inst.update(0.03);
-  inst.onKeyUp("ArrowLeft");
-  inst.onKeyUp("ArrowUp");
-
-  // Simulate ramp launch + impact + chaos timer + Crashbreaker press
-  for (let i = 0; i < 620 && !endSummary; i++) {
-    if (i === 180 || i === 260) {
-      inst.onKeyDown(" ");
-      inst.onKeyUp(" ");
+    inst.onKeyDown("ArrowUp");
+    for (let i = 0; i < 700 && !endSummary; i++) {
+      const st = inst.getDebugState();
+      if (st.phase === "approach") {
+        const diff = st.roadX - st.x;
+        if (diff > 0.35) {
+          inst.onKeyUp("ArrowLeft");
+          inst.onKeyDown("ArrowRight");
+        } else if (diff < -0.35) {
+          inst.onKeyUp("ArrowRight");
+          inst.onKeyDown("ArrowLeft");
+        } else {
+          inst.onKeyUp("ArrowLeft");
+          inst.onKeyUp("ArrowRight");
+        }
+      } else {
+        inst.onKeyUp("ArrowUp");
+        inst.onKeyUp("ArrowLeft");
+        inst.onKeyUp("ArrowRight");
+      }
+      if (i % 60 === 0 && st.phase === "crash") {
+        inst.onKeyDown(" ");
+        inst.onKeyUp(" ");
+      }
+      inst.update(0.035);
     }
-    inst.update(0.04);
-  }
 
-  inst.draw(ctx, 360, 520);
+    inst.draw(ctx, 360, 520);
+    assert(score > 0, `Scenario ${startDbg.scenario} should award points, got ${score}`);
+    assert(
+      endSummary && endSummary.includes("Smashed"),
+      `Scenario ${startDbg.scenario} should complete with Smashed summary, got: ${endSummary}`
+    );
+    assert.equal(endScore, score);
+  }
   inst.destroy();
-  assert(score > 0, `Expected ramp jump & intersection collisions to score points, got ${score}`);
-  assert(endSummary && endSummary.includes("Smashed"), `Expected crash run summary at end of chaos timer, got: ${endSummary}`);
-  assert.equal(endScore, score);
+  assert.deepEqual(Array.from(seenScenarios).sort(), ["building", "roadway", "stack"]);
 });

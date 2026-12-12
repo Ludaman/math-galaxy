@@ -1,23 +1,34 @@
-// Cosmic Crash Junction 3D (Three.js Burnout-style Ramp & Chain-Reaction Stunt Prototype)
-window.MiniGameLab.registerGame({
+// Cosmic Crash Junction 3D (Three.js Burnout-style Ramp & Single-Concept Stunt Demo)
+(function () {
+  let nextScenarioIdx = 0;
+
+  window.MiniGameLab.registerGame({
   id: "crash-junction",
   title: "Crash Junction 3D",
   icon: "💥",
-  controlsHint: "Steer: ←/→ or Drag • Boost Ramp: ↑/W • Crashbreaker: Space / 💥 Button",
+  controlsHint: "Steer the Skyway & Aim the Ramp: ←/→ or Drag • Boost: ↑/W • Crashbreaker: Space / 💥",
   create(ctx, api) {
-    const MAX_SIM_ACTORS = 85;
-    const CHAOS_DURATION = 13.5;
+    const SCENARIOS = [
+      { id: "stack", label: "CAR STACK", goalText: "🎯 GOAL: Launch into the 10-Car Pyramid!" },
+      { id: "roadway", label: "RUSH HOUR", goalText: "🎯 GOAL: T-Bone Moving Cross Traffic!" },
+      { id: "building", label: "NEON TOWER", goalText: "🎯 GOAL: Smash & Topple the Skyscraper!" }
+    ];
+
+    const DECK_Y = 3.0;
+    const RAMP_TOP_Y = 6.2;
+    const SKYWAY_START_Z = 92;
     const RAMP_START_Z = 26;
     const RAMP_END_Z = 12;
-    const RAMP_HEIGHT = 4.6;
-    const ARENA_X = 33;
-    const ARENA_Z_MIN = -43;
-    const ARENA_Z_MAX = 11;
+    const SKYWAY_HALF_W = 5.4;
+    const RAMP_HALF_W = 3.85;
+    const ARENA_X = 32;
+    const ARENA_Z_MIN = -40;
+    const ARENA_Z_MAX = 10;
+    const CHAOS_DURATION = 11.5;
 
-    const CROSS_LANES = [
-      { z: 2.2, dir: 1, speed: 12.5 },
-      { z: -12.0, dir: -1, speed: 14.0 },
-      { z: -24.5, dir: 1, speed: 13.0 }
+    const ROADWAY_LANES = [
+      { z: -6.0, dir: 1, speed: 12.2 },
+      { z: -17.0, dir: -1, speed: 13.4 }
     ];
 
     const keys = { left: false, right: false, up: false, down: false, boost: false };
@@ -25,45 +36,48 @@ window.MiniGameLab.registerGame({
 
     let w = 360;
     let h = 520;
+    let currentScenario = SCENARIOS[0];
+
     let renderer = null;
     let scene = null;
     let camera = null;
     let explosionLight = null;
     let worldGroup = null;
+    let scenarioGroup = null;
 
-    // Resource tracking for clean disposal
     const createdGeometries = [];
     const createdMaterials = [];
     let sharedGeos = null;
     let sharedMats = null;
 
-    let phase = "approach"; // "approach" | "airborne" | "crash" | "done"
+    let phase = "approach"; // "approach" | "airborne" | "crash" | "offtrack" | "done"
     let score = 0;
     let multiplier = 1;
     let crashTimer = CHAOS_DURATION;
     let settleTimer = 0;
+    let offtrackTimer = 0;
+    let failReason = "";
     let elapsed = 0;
-    let trafficSpawnTimer = 0.5;
+    let trafficSpawnTimer = 0.7;
     let sfxCooldown = 0;
+    let hitStopTimer = 0;
     let shakeMag = 0;
     let screenFlash = 0;
     let breakerCharge = 0;
     let breakerCount = 0;
     let smashCount = 0;
-    let buildingsHit = 0;
-    let maxCombo = 1;
-    let hitStreak = 0;
-    let streakTimer = 0;
-    let camYawOffset = 0;
 
     let steerDrag = 0;
     let boostHold = false;
     let hasManualSteered = false;
 
+    const camPos = { x: 0, y: 8, z: 102 };
+    const camLook = { x: 0, y: 3, z: 70 };
+
     const player = {
-      x: 0,
-      y: 0.72,
-      z: 60,
+      x: -4.2,
+      y: DECK_Y + 0.72,
+      z: SKYWAY_START_Z,
       vx: 0,
       vy: 0,
       vz: -18,
@@ -75,7 +89,7 @@ window.MiniGameLab.registerGame({
       vrZ: 0,
       halfW: 1.05,
       halfH: 0.72,
-      halfL: 2.05,
+      halfL: 2.0,
       fuel: 1.0,
       smashed: false,
       mesh: null,
@@ -83,10 +97,28 @@ window.MiniGameLab.registerGame({
     };
 
     const actors = [];
+    const boostPads = [];
+    const pathBlockers = [];
     const rings = [];
     const shockwaves = [];
     const particles = [];
     const popups = [];
+
+    // Smooth S-curve skyway path leading cleanly into centered stunt ramp (x=0 at z=26..12)
+    function roadCenterX(z) {
+      if (z <= RAMP_START_Z) return 0;
+      const t = Math.max(0, Math.min(1, (z - RAMP_START_Z) / (SKYWAY_START_Z - RAMP_START_Z)));
+      // Smooth blend from sinuous S-bend into centered ramp straightaway
+      const fade = Math.sin(t * Math.PI * 0.5);
+      return -Math.sin(t * Math.PI * 2.0) * 6.5 * fade - Math.sin(t * Math.PI * 0.5) * 2.4;
+    }
+
+    function rampSurfaceY(z) {
+      if (z >= RAMP_START_Z) return DECK_Y;
+      if (z <= RAMP_END_Z) return RAMP_TOP_Y;
+      const t = (RAMP_START_Z - z) / (RAMP_START_Z - RAMP_END_Z);
+      return DECK_Y + t * (RAMP_TOP_Y - DECK_Y);
+    }
 
     function trackGeo(geo) {
       createdGeometries.push(geo);
@@ -134,23 +166,18 @@ window.MiniGameLab.registerGame({
         wx: worldX,
         wy: worldY,
         wz: worldZ,
-        life: 1.25,
-        maxLife: 1.25,
+        life: 1.2,
+        maxLife: 1.2,
         color: color || "#fde047",
-        size: size || 16
+        size: size || 15
       });
-      if (popups.length > 26) popups.shift();
+      if (popups.length > 20) popups.shift();
     }
 
     function getActionButtonRect() {
-      const bw = Math.min(182, Math.max(138, w * 0.44));
+      const bw = Math.min(184, Math.max(140, w * 0.44));
       const bh = 48;
-      return {
-        x: w - bw - 14,
-        y: h - bh - 14,
-        w: bw,
-        h: bh
-      };
+      return { x: w - bw - 14, y: h - bh - 14, w: bw, h: bh };
     }
 
     function buildVehicleMesh(kind, bodyColorHex, roofColorHex) {
@@ -160,7 +187,7 @@ window.MiniGameLab.registerGame({
       const bodyMat = trackMat(
         new THREE.MeshStandardMaterial({
           color: bodyColorHex,
-          roughness: 0.38,
+          roughness: 0.36,
           metalness: 0.25
         })
       );
@@ -170,21 +197,20 @@ window.MiniGameLab.registerGame({
       let bl = 4.0;
       if (kind === "bus") {
         bw = 2.4;
-        bh = 1.95;
-        bl = 7.6;
+        bh = 1.9;
+        bl = 7.4;
       } else if (kind === "truck" || kind === "tanker") {
         bw = 2.45;
         bh = 1.1;
-        bl = 6.6;
+        bl = 6.5;
       } else if (kind === "stack") {
-        bw = 1.95;
-        bh = 0.72;
-        bl = 3.6;
+        bw = 2.05;
+        bh = 0.74;
+        bl = 3.7;
       }
 
       const chassis = new THREE.Mesh(sharedGeos.unitBox, bodyMat);
       chassis.scale.set(bw, bh, bl);
-      chassis.position.y = 0;
       g.add(chassis);
 
       if (kind === "bus") {
@@ -235,24 +261,21 @@ window.MiniGameLab.registerGame({
         g.add(glass);
       }
 
-      // 4 Wheels
       const wheelX = bw * 0.48;
       const wheelZ = bl * 0.32;
       const wheelY = -bh * 0.38;
-      const positions = [
+      for (const [wx, wy, wz] of [
         [-wheelX, wheelY, -wheelZ],
         [wheelX, wheelY, -wheelZ],
         [-wheelX, wheelY, wheelZ],
         [wheelX, wheelY, wheelZ]
-      ];
-      for (const [wx, wy, wz] of positions) {
+      ]) {
         const wheel = new THREE.Mesh(sharedGeos.wheel, sharedMats.tire);
         wheel.rotation.z = Math.PI * 0.5;
         wheel.position.set(wx, wy, wz);
         g.add(wheel);
       }
 
-      // Headlights
       const hlL = new THREE.Mesh(sharedGeos.unitBox, sharedMats.headlight);
       hlL.scale.set(0.32, 0.18, 0.08);
       hlL.position.set(-bw * 0.3, 0.05, -bl * 0.51);
@@ -270,7 +293,6 @@ window.MiniGameLab.registerGame({
       const container = api.getContainer ? api.getContainer() : null;
       if (!container) return;
 
-      // Guard WebGL creation for restricted environments
       let testCanvas = null;
       let gl = null;
       try {
@@ -310,23 +332,23 @@ window.MiniGameLab.registerGame({
       }
 
       scene = new THREE.Scene();
-      scene.background = new THREE.Color("#0b1029");
-      scene.fog = new THREE.FogExp2("#0b1029", 0.0068);
+      scene.background = new THREE.Color("#090d24");
+      scene.fog = new THREE.FogExp2("#090d24", 0.0055);
 
-      camera = new THREE.PerspectiveCamera(62, Math.max(0.4, w / Math.max(1, h)), 0.5, 220);
-      camera.position.set(0, 7, 72);
+      camera = new THREE.PerspectiveCamera(62, Math.max(0.4, w / Math.max(1, h)), 0.5, 240);
+      camera.position.set(camPos.x, camPos.y, camPos.z);
 
-      const hemi = new THREE.HemisphereLight("#bae6fd", "#1e1b4b", 0.95);
+      const hemi = new THREE.HemisphereLight("#bae6fd", "#1e1b4b", 1.0);
       scene.add(hemi);
       const sun = new THREE.DirectionalLight("#fff7ed", 1.25);
-      sun.position.set(22, 42, 26);
+      sun.position.set(22, 46, 28);
       scene.add(sun);
-      const neonFill = new THREE.DirectionalLight("#38bdf8", 0.55);
-      neonFill.position.set(-28, 18, -20);
-      scene.add(neonFill);
+      const rim = new THREE.DirectionalLight("#38bdf8", 0.5);
+      rim.position.set(-28, 16, -24);
+      scene.add(rim);
 
-      explosionLight = new THREE.PointLight("#fb923c", 0, 48, 1.5);
-      explosionLight.position.set(0, 4, -10);
+      explosionLight = new THREE.PointLight("#fb923c", 0, 52, 1.4);
+      explosionLight.position.set(0, 5, -12);
       scene.add(explosionLight);
 
       sharedGeos = {
@@ -335,7 +357,7 @@ window.MiniGameLab.registerGame({
         tankCyl: trackGeo(new THREE.CylinderGeometry(1.05, 1.05, 1, 12)),
         barrelCyl: trackGeo(new THREE.CylinderGeometry(0.55, 0.55, 1.45, 10)),
         flameCone: trackGeo(new THREE.ConeGeometry(0.42, 1.6, 8)),
-        ringTorus: trackGeo(new THREE.TorusGeometry(2.5, 0.24, 10, 28)),
+        ringTorus: trackGeo(new THREE.TorusGeometry(2.6, 0.25, 10, 28)),
         shockSphere: trackGeo(new THREE.SphereGeometry(1, 18, 14)),
         particleBox: trackGeo(new THREE.BoxGeometry(0.55, 0.55, 0.55)),
         plane: trackGeo(new THREE.PlaneGeometry(1, 1))
@@ -343,24 +365,26 @@ window.MiniGameLab.registerGame({
 
       sharedMats = {
         tire: trackMat(new THREE.MeshLambertMaterial({ color: "#0f172a" })),
-        glass: trackMat(new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.12, metalness: 0.7 })),
+        glass: trackMat(new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.14, metalness: 0.7 })),
         headlight: trackMat(new THREE.MeshBasicMaterial({ color: "#fef08a" })),
         tankerHazard: trackMat(new THREE.MeshStandardMaterial({ color: "#ef4444", roughness: 0.35 })),
         hazardStripe: trackMat(new THREE.MeshBasicMaterial({ color: "#facc15" })),
         barrel: trackMat(new THREE.MeshStandardMaterial({ color: "#dc2626", roughness: 0.4 })),
         asphalt: trackMat(new THREE.MeshStandardMaterial({ color: "#1e293b", roughness: 0.88 })),
-        plaza: trackMat(new THREE.MeshStandardMaterial({ color: "#0f172a", roughness: 0.92 })),
-        rampDeck: trackMat(new THREE.MeshStandardMaterial({ color: "#312e81", roughness: 0.45, metalness: 0.2 })),
+        plaza: trackMat(new THREE.MeshStandardMaterial({ color: "#0b1120", roughness: 0.94 })),
+        rampDeck: trackMat(new THREE.MeshStandardMaterial({ color: "#312e81", roughness: 0.4, metalness: 0.2 })),
+        concrete: trackMat(new THREE.MeshStandardMaterial({ color: "#64748b", roughness: 0.75 })),
         neonCyan: trackMat(new THREE.MeshBasicMaterial({ color: "#22d3ee" })),
         neonPink: trackMat(new THREE.MeshBasicMaterial({ color: "#f472b6" })),
         neonGold: trackMat(new THREE.MeshBasicMaterial({ color: "#facc15" })),
+        neonGreen: trackMat(new THREE.MeshBasicMaterial({ color: "#4ade80" })),
         laneDash: trackMat(new THREE.MeshBasicMaterial({ color: "#e2e8f0" })),
         flame: trackMat(new THREE.MeshBasicMaterial({ color: "#fb923c" })),
         shock: trackMat(
           new THREE.MeshBasicMaterial({
             color: "#fb923c",
             transparent: true,
-            opacity: 0.65,
+            opacity: 0.68,
             side: THREE.DoubleSide
           })
         )
@@ -368,109 +392,97 @@ window.MiniGameLab.registerGame({
 
       worldGroup = new THREE.Group();
       scene.add(worldGroup);
+      scenarioGroup = new THREE.Group();
+      scene.add(scenarioGroup);
 
-      buildStaticEnvironment();
+      buildStaticSkyway();
       buildPlayerVisuals();
     }
 
-    function buildStaticEnvironment() {
+    function buildStaticSkyway() {
       if (!window.THREE || !worldGroup) return;
       const THREE = window.THREE;
 
-      // Ground plane beneath entire junction
+      // Deep lower canyon plaza floor (y = 0)
       const ground = new THREE.Mesh(sharedGeos.plane, sharedMats.plaza);
       ground.rotation.x = -Math.PI * 0.5;
-      ground.scale.set(160, 180, 1);
-      ground.position.set(0, -0.02, -5);
+      ground.scale.set(170, 210, 1);
+      ground.position.set(0, -0.04, 15);
       worldGroup.add(ground);
 
-      // Approach Runway (z = +68 -> +26)
-      const approachRoad = new THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
-      approachRoad.scale.set(15.5, 0.2, 44);
-      approachRoad.position.set(0, -0.1, 47);
-      worldGroup.add(approachRoad);
+      // Build curved elevated Skyway segments from z=95 down to z=26
+      const segStep = 3.5;
+      for (let z = 95; z > RAMP_START_Z; z -= segStep) {
+        const zNext = Math.max(RAMP_START_Z, z - segStep);
+        const zMid = (z + zNext) * 0.5;
+        const x1 = roadCenterX(z);
+        const x2 = roadCenterX(zNext);
+        const xMid = (x1 + x2) * 0.5;
+        const yaw = Math.atan2(x1 - x2, z - zNext);
+        const segLen = Math.hypot(x1 - x2, z - zNext) + 0.35;
 
-      // Approach lane neon rails & center dashes
-      for (const side of [-7.7, 7.7]) {
-        const rail = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonCyan);
-        rail.scale.set(0.32, 0.45, 58);
-        rail.position.set(side, 0.3, 41);
-        worldGroup.add(rail);
-      }
-      for (let z = 62; z >= 28; z -= 5) {
-        const dash = new THREE.Mesh(sharedGeos.unitBox, sharedMats.laneDash);
-        dash.scale.set(0.36, 0.05, 2.2);
-        dash.position.set(0, 0.03, z);
-        worldGroup.add(dash);
-      }
+        const deck = new THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
+        deck.scale.set(SKYWAY_HALF_W * 2, 0.5, segLen);
+        deck.position.set(xMid, DECK_Y - 0.25, zMid);
+        deck.rotation.y = yaw;
+        worldGroup.add(deck);
 
-      // Sloped Stunt Ramp (z = +26 -> +12, y = 0 -> 4.6)
-      const rampLen = Math.hypot(RAMP_START_Z - RAMP_END_Z, RAMP_HEIGHT);
-      const rampSlope = Math.atan2(RAMP_HEIGHT, RAMP_START_Z - RAMP_END_Z);
-      const rampDeck = new THREE.Mesh(sharedGeos.unitBox, sharedMats.rampDeck);
-      rampDeck.scale.set(15.5, 0.6, rampLen);
-      rampDeck.position.set(0, RAMP_HEIGHT * 0.5 - 0.22, (RAMP_START_Z + RAMP_END_Z) * 0.5);
-      rampDeck.rotation.x = rampSlope;
-      worldGroup.add(rampDeck);
+        // Glowing neon edge strips (no guard walls—steer carefully!)
+        for (const side of [-SKYWAY_HALF_W, SKYWAY_HALF_W]) {
+          const edge = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonCyan);
+          edge.scale.set(0.24, 0.22, segLen);
+          edge.position.set(xMid + Math.cos(yaw) * side, DECK_Y + 0.08, zMid - Math.sin(yaw) * side);
+          edge.rotation.y = yaw;
+          worldGroup.add(edge);
+        }
 
-      // Glowing chevron boost strips on ramp
-      for (let i = 0; i < 4; i++) {
-        const t = (i + 0.5) / 4;
-        const cz = RAMP_START_Z - t * (RAMP_START_Z - RAMP_END_Z);
-        const cy = t * RAMP_HEIGHT + 0.1;
-        const strip = new THREE.Mesh(sharedGeos.unitBox, i % 2 === 0 ? sharedMats.neonGold : sharedMats.neonPink);
-        strip.scale.set(10.5, 0.08, 0.85);
-        strip.position.set(0, cy, cz);
-        strip.rotation.x = rampSlope;
-        worldGroup.add(strip);
-      }
-
-      // Ramp support wedge wall
-      const rampBase = new THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
-      rampBase.scale.set(15.4, RAMP_HEIGHT, 1.4);
-      rampBase.position.set(0, RAMP_HEIGHT * 0.5, RAMP_END_Z + 0.7);
-      worldGroup.add(rampBase);
-
-      // 3 Cross-Traffic Highways in the Crash Zone
-      for (const lane of CROSS_LANES) {
-        const road = new THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
-        road.scale.set(92, 0.12, 7.2);
-        road.position.set(0, 0.01, lane.z);
-        worldGroup.add(road);
-
-        for (let x = -36; x <= 36; x += 6) {
-          const dash = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonGold);
-          dash.scale.set(2.4, 0.04, 0.28);
-          dash.position.set(x, 0.08, lane.z);
+        // Center dashed line
+        if (Math.round(z) % 7 === 0) {
+          const dash = new THREE.Mesh(sharedGeos.unitBox, sharedMats.laneDash);
+          dash.scale.set(0.32, 0.04, 1.9);
+          dash.position.set(xMid, DECK_Y + 0.04, zMid);
+          dash.rotation.y = yaw;
           worldGroup.add(dash);
         }
       }
 
-      // Northbound center stunt strip across intersection
-      const midStrip = new THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
-      midStrip.scale.set(14, 0.1, 56);
-      midStrip.position.set(0, 0.0, -16);
-      worldGroup.add(midStrip);
+      // Launch Ramp Deck (narrower centered stunt wedge at x=0, z=26..12, y=3.0..6.2)
+      const rampLen = Math.hypot(RAMP_START_Z - RAMP_END_Z, RAMP_TOP_Y - DECK_Y);
+      const rampSlope = Math.atan2(RAMP_TOP_Y - DECK_Y, RAMP_START_Z - RAMP_END_Z);
+      const rampDeck = new THREE.Mesh(sharedGeos.unitBox, sharedMats.rampDeck);
+      rampDeck.scale.set(RAMP_HALF_W * 2, 0.55, rampLen);
+      rampDeck.position.set(0, (DECK_Y + RAMP_TOP_Y) * 0.5 - 0.2, (RAMP_START_Z + RAMP_END_Z) * 0.5);
+      rampDeck.rotation.x = rampSlope;
+      worldGroup.add(rampDeck);
 
-      // Perimeter skyline silhouette buildings (beyond playable bounds)
-      const skyMat = trackMat(new THREE.MeshLambertMaterial({ color: "#1e1b4b" }));
-      const skyConfigs = [
-        [-38, 12, -52, 9, 24, 9],
-        [-22, 16, -54, 11, 32, 10],
-        [-4, 11, -55, 13, 22, 10],
-        [15, 18, -53, 10, 36, 10],
-        [34, 13, -51, 9, 26, 9]
-      ];
-      for (const [bx, by, bz, bw, bh, bd] of skyConfigs) {
-        const tower = new THREE.Mesh(sharedGeos.unitBox, skyMat);
-        tower.scale.set(bw, bh, bd);
-        tower.position.set(bx, by, bz);
-        worldGroup.add(tower);
-        const cap = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonCyan);
-        cap.scale.set(bw + 0.2, 0.5, bd + 0.2);
-        cap.position.set(bx, bh - 0.5, bz);
+      for (let i = 0; i < 4; i++) {
+        const t = (i + 0.5) / 4;
+        const cz = RAMP_START_Z - t * (RAMP_START_Z - RAMP_END_Z);
+        const cy = DECK_Y + t * (RAMP_TOP_Y - DECK_Y) + 0.08;
+        const chevron = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonGold);
+        chevron.scale.set(RAMP_HALF_W * 1.45, 0.08, 0.75);
+        chevron.position.set(0, cy, cz);
+        chevron.rotation.x = rampSlope;
+        worldGroup.add(chevron);
+      }
+
+      // Flanking Hazard Concrete Abutments next to Ramp Lip (punishes missing the ramp!)
+      for (const side of [-1, 1]) {
+        const wall = new THREE.Mesh(sharedGeos.unitBox, sharedMats.concrete);
+        wall.scale.set(2.4, 1.8, 2.2);
+        wall.position.set(side * (RAMP_HALF_W + 1.3), DECK_Y + 0.9, RAMP_END_Z + 1.0);
+        worldGroup.add(wall);
+        const cap = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonPink);
+        cap.scale.set(2.5, 0.3, 2.3);
+        cap.position.set(side * (RAMP_HALF_W + 1.3), DECK_Y + 1.9, RAMP_END_Z + 1.0);
         worldGroup.add(cap);
       }
+
+      // Ramp support pillar down to plaza
+      const pillar = new THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
+      pillar.scale.set(RAMP_HALF_W * 1.9, RAMP_TOP_Y, 1.6);
+      pillar.position.set(0, RAMP_TOP_Y * 0.5, RAMP_END_Z + 0.8);
+      worldGroup.add(pillar);
     }
 
     function buildPlayerVisuals() {
@@ -479,7 +491,6 @@ window.MiniGameLab.registerGame({
       const { carHex, accentHex } = parseAccentColor();
       player.mesh = buildVehicleMesh("car", carHex, accentHex);
       if (player.mesh) {
-        // Turbo booster pods on rear
         const podMat = trackMat(new THREE.MeshBasicMaterial({ color: accentHex }));
         const pod = new THREE.Mesh(sharedGeos.unitBox, podMat);
         pod.scale.set(1.25, 0.42, 0.75);
@@ -497,7 +508,6 @@ window.MiniGameLab.registerGame({
     }
 
     function spawnActor(opts) {
-      if (actors.length >= MAX_SIM_ACTORS) return null;
       const a = {
         id: opts.id || actors.length + 1,
         kind: opts.kind || "car",
@@ -516,8 +526,7 @@ window.MiniGameLab.registerGame({
         halfW: opts.halfW || 1.0,
         halfH: opts.halfH || 0.72,
         halfL: opts.halfL || 1.9,
-        mass: opts.mass || 1.0,
-        value: opts.value || 60,
+        value: opts.value || 65,
         explosive: Boolean(opts.explosive),
         smashed: false,
         color: opts.color || "#38bdf8",
@@ -527,32 +536,32 @@ window.MiniGameLab.registerGame({
         mesh: null
       };
 
-      if (worldGroup && window.THREE) {
+      if (scenarioGroup && window.THREE) {
         const THREE = window.THREE;
         if (a.kind === "barrel") {
           const m = new THREE.Mesh(sharedGeos.barrelCyl, sharedMats.barrel);
           m.position.set(a.x, a.y, a.z);
-          worldGroup.add(m);
+          scenarioGroup.add(m);
           a.mesh = m;
         } else if (a.kind === "building") {
           const mat = trackMat(
             new THREE.MeshStandardMaterial({
               color: a.color,
-              roughness: 0.48,
-              metalness: 0.15
+              roughness: 0.42,
+              metalness: 0.18
             })
           );
           const m = new THREE.Mesh(sharedGeos.unitBox, mat);
           m.scale.set(a.halfW * 2, a.halfH * 2, a.halfL * 2);
           m.position.set(a.x, a.y, a.z);
-          worldGroup.add(m);
+          scenarioGroup.add(m);
           a.mesh = m;
         } else {
           const m = buildVehicleMesh(a.kind, a.color, opts.roofColor);
           if (m) {
             m.position.set(a.x, a.y, a.z);
             m.rotation.y = a.ry;
-            worldGroup.add(m);
+            scenarioGroup.add(m);
             a.mesh = m;
           }
         }
@@ -562,224 +571,256 @@ window.MiniGameLab.registerGame({
       return a;
     }
 
-    function spawnBuildingTower(centerX, centerZ, cols, rows, palette, groupId) {
-      const bw = 1.65;
-      const bh = 1.45;
-      const bd = 1.65;
-      for (let r = 0; r < rows; r++) {
-        for (let c = 0; c < cols; c++) {
-          const offsetX = (c - (cols - 1) * 0.5) * (bw * 2 + 0.18);
-          spawnActor({
-            kind: "building",
-            x: centerX + offsetX,
-            y: bh + r * (bh * 2 + 0.08),
-            z: centerZ,
-            halfW: bw,
-            halfH: bh,
-            halfL: bd,
-            mass: 1.15,
-            value: 45 + r * 12,
-            color: palette[(r + c) % palette.length],
-            buildingGroupId: groupId,
-            row: r
-          });
-        }
-      }
-    }
-
-    function spawnCarStack(centerX, centerZ) {
-      const stackColors = ["#facc15", "#ef4444", "#38bdf8", "#a855f7", "#22c55e", "#f97316"];
-      const rows = [
-        { count: 3, y: 0.72 },
-        { count: 2, y: 2.18 },
-        { count: 1, y: 3.64 }
-      ];
-      let idx = 0;
-      for (const tier of rows) {
-        for (let c = 0; c < tier.count; c++) {
-          const offsetX = (c - (tier.count - 1) * 0.5) * 2.25;
-          spawnActor({
-            kind: "stack",
-            x: centerX + offsetX,
-            y: tier.y,
-            z: centerZ,
-            ry: ((c % 2) * 2 - 1) * 0.14,
-            halfW: 1.0,
-            halfH: 0.7,
-            halfL: 1.85,
-            mass: 0.9,
-            value: 50,
-            color: stackColors[idx % stackColors.length],
-            roofColor: "#f8fafc"
-          });
-          idx++;
-        }
-      }
-    }
-
     function spawnCrossVehicle(lane, xOverride) {
       const roll = Math.random();
       let kind = "car";
       let halfW = 1.05;
       let halfH = 0.72;
       let halfL = 2.0;
-      let mass = 1.0;
-      let value = 60;
+      let value = 75;
       let explosive = false;
       let color = "#facc15";
-      let roofColor = "#e2e8f0";
+      let roofColor = "#f1f5f9";
 
-      if (roll < 0.22) {
+      if (roll < 0.2) {
         kind = "tanker";
         halfW = 1.25;
         halfH = 1.3;
         halfL = 3.35;
-        mass = 1.9;
-        value = 180;
+        value = 210;
         explosive = true;
         color = "#f97316";
-      } else if (roll < 0.45) {
+      } else if (roll < 0.46) {
         kind = "bus";
         halfW = 1.22;
         halfH = 1.35;
-        halfL = 3.85;
-        mass = 1.75;
-        value = 115;
+        halfL = 3.75;
+        value = 135;
         color = "#eab308";
-      } else if (roll < 0.68) {
+      } else if (roll < 0.7) {
         kind = "truck";
         halfW = 1.25;
         halfH = 1.25;
-        halfL = 3.25;
-        mass = 1.5;
-        value = 95;
+        halfL = 3.2;
+        value = 110;
         color = "#3b82f6";
-        roofColor = "#f1f5f9";
       } else {
         const carColors = ["#facc15", "#ec4899", "#22d3ee", "#4ade80", "#f87171"];
         color = carColors[Math.floor(Math.random() * carColors.length)];
       }
 
-      const startX = typeof xOverride === "number" ? xOverride : lane.dir > 0 ? -42 : 42;
-      const speedJitter = lane.speed * (0.88 + Math.random() * 0.28);
+      const startX = typeof xOverride === "number" ? xOverride : lane.dir > 0 ? -40 : 40;
       spawnActor({
         kind,
         x: startX,
         y: halfH,
         z: lane.z,
-        vx: lane.dir * speedJitter,
+        vx: lane.dir * lane.speed * (0.9 + Math.random() * 0.2),
         ry: lane.dir > 0 ? -Math.PI * 0.5 : Math.PI * 0.5,
         halfW,
         halfH,
         halfL,
-        mass,
         value,
         explosive,
         color,
         roofColor,
-        despawnX: lane.dir > 0 ? 48 : -48
+        despawnX: lane.dir > 0 ? 44 : -44
       });
     }
 
+    function populateApproachCourse() {
+      // 2 Curved Apex Speed Boost Pads on the winding approach path
+      for (const bz of [72, 46]) {
+        const pad = { x: roadCenterX(bz), y: DECK_Y + 0.08, z: bz, r: 2.3, used: false, mesh: null };
+        if (scenarioGroup && window.THREE && sharedGeos) {
+          const m = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.neonGreen);
+          m.scale.set(3.2, 0.08, 3.0);
+          m.position.set(pad.x, pad.y, pad.z);
+          scenarioGroup.add(m);
+          pad.mesh = m;
+        }
+        boostPads.push(pad);
+      }
+
+      // 2 Skyway Obstacle Cones / Barricades encouraging clean steering weave
+      for (const [zPos, latOffset] of [
+        [60, -2.1],
+        [37, 2.2]
+      ]) {
+        const bx = roadCenterX(zPos) + latOffset;
+        const blk = { x: bx, y: DECK_Y + 0.7, z: zPos, hit: false, mesh: null };
+        if (scenarioGroup && window.THREE && sharedGeos) {
+          const m = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.tankerHazard);
+          m.scale.set(2.2, 1.1, 1.0);
+          m.position.set(blk.x, blk.y, blk.z);
+          scenarioGroup.add(m);
+          blk.mesh = m;
+        }
+        pathBlockers.push(blk);
+      }
+    }
+
+    function populateSingleScenario() {
+      populateApproachCourse();
+
+      if (currentScenario.id === "stack") {
+        // SCENARIO 1: Dedicated 10-Car Pyramid Arena (4 -> 3 -> 2 -> 1) + flanking drums
+        if (scenarioGroup && window.THREE && sharedGeos) {
+          const pad = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
+          pad.scale.set(28, 0.14, 24);
+          pad.position.set(0, 0.05, -13);
+          scenarioGroup.add(pad);
+        }
+        const palette = ["#facc15", "#ef4444", "#38bdf8", "#a855f7", "#22c55e", "#f97316"];
+        const rows = [
+          { count: 4, y: 0.72 },
+          { count: 3, y: 2.18 },
+          { count: 2, y: 3.64 },
+          { count: 1, y: 5.10 }
+        ];
+        let idx = 0;
+        for (const tier of rows) {
+          for (let c = 0; c < tier.count; c++) {
+            const ox = (c - (tier.count - 1) * 0.5) * 2.35;
+            spawnActor({
+              kind: "stack",
+              x: ox,
+              y: tier.y,
+              z: -12.0,
+              ry: Math.PI * 0.5,
+              halfW: 1.85,
+              halfH: 0.7,
+              halfL: 1.0,
+              value: 75 + idx * 5,
+              color: palette[idx % palette.length],
+              roofColor: "#f8fafc"
+            });
+            idx++;
+          }
+        }
+        for (const [bx, bz] of [
+          [-6.2, -10.5],
+          [6.2, -10.5]
+        ]) {
+          spawnActor({
+            kind: "barrel",
+            x: bx,
+            y: 0.75,
+            z: bz,
+            halfW: 0.65,
+            halfH: 0.75,
+            halfL: 0.65,
+            value: 90,
+            explosive: true
+          });
+        }
+        addAerialRing(0, 7.6, 0.5, "🔥 2x SCORE!", 2, false, "#facc15");
+      } else if (currentScenario.id === "roadway") {
+        // SCENARIO 2: Dedicated 2-Lane Rush-Hour Crossway Intersection
+        if (scenarioGroup && window.THREE && sharedGeos) {
+          for (const lane of ROADWAY_LANES) {
+            const road = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
+            road.scale.set(92, 0.14, 7.6);
+            road.position.set(0, 0.04, lane.z);
+            scenarioGroup.add(road);
+            for (let x = -34; x <= 34; x += 6) {
+              const dash = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.neonGold);
+              dash.scale.set(2.5, 0.05, 0.3);
+              dash.position.set(x, 0.12, lane.z);
+              scenarioGroup.add(dash);
+            }
+          }
+        }
+        // Populate moving cross vehicles + guaranteed central Fuel Tanker
+        spawnCrossVehicle(ROADWAY_LANES[0], -14);
+        spawnCrossVehicle(ROADWAY_LANES[0], -3);
+        spawnCrossVehicle(ROADWAY_LANES[0], 9);
+        spawnActor({
+          kind: "tanker",
+          x: -11,
+          y: 1.3,
+          z: ROADWAY_LANES[1].z,
+          vx: 10.5,
+          ry: -Math.PI * 0.5,
+          halfW: 1.25,
+          halfH: 1.3,
+          halfL: 3.35,
+          value: 210,
+          explosive: true,
+          color: "#f97316",
+          despawnX: 44
+        });
+        spawnCrossVehicle(ROADWAY_LANES[1], 4);
+        spawnCrossVehicle(ROADWAY_LANES[1], 18);
+        addAerialRing(0, 7.4, 2.0, "💥 2x PILEUP!", 2, false, "#38bdf8");
+      } else {
+        // SCENARIO 3: Dedicated Destructible Neon Skyscraper Tower (3x6 = 18 blocks)
+        if (scenarioGroup && window.THREE && sharedGeos) {
+          const pad = new window.THREE.Mesh(sharedGeos.unitBox, sharedMats.asphalt);
+          pad.scale.set(26, 0.14, 24);
+          pad.position.set(0, 0.05, -14);
+          scenarioGroup.add(pad);
+        }
+        const palette = ["#ec4899", "#a855f7", "#38bdf8", "#22d3ee"];
+        const bw = 1.65;
+        const bh = 1.45;
+        const bd = 1.65;
+        for (let r = 0; r < 5; r++) {
+          for (let c = 0; c < 3; c++) {
+            const ox = (c - 1) * (bw * 2 + 0.18);
+            spawnActor({
+              kind: "building",
+              x: ox,
+              y: bh + r * (bh * 2 + 0.08),
+              z: -13.5,
+              halfW: bw,
+              halfH: bh,
+              halfL: bd,
+              value: 60 + r * 15,
+              color: palette[(r + c) % palette.length],
+              buildingGroupId: "neon-skyscraper",
+              row: r
+            });
+          }
+        }
+        addAerialRing(0, 8.2, 0.0, "🏢 2x DEMOLITION!", 2, false, "#f472b6");
+      }
+    }
+
+    function addAerialRing(x, y, z, label, mult, grantBreaker, color) {
+      const ring = { x, y, z, label, mult, grantBreaker, collected: false, color, mesh: null };
+      if (scenarioGroup && window.THREE && sharedGeos) {
+        const mat = trackMat(new window.THREE.MeshBasicMaterial({ color }));
+        const m = new window.THREE.Mesh(sharedGeos.ringTorus, mat);
+        m.position.set(x, y, z);
+        scenarioGroup.add(m);
+        ring.mesh = m;
+      }
+      rings.push(ring);
+    }
+
     function spawnParticles(x, y, z, count, colors) {
-      if (!worldGroup || !sharedGeos) return;
+      if (!scenarioGroup || !sharedGeos) return;
       const THREE = window.THREE;
       for (let i = 0; i < count; i++) {
-        if (particles.length >= 110) break;
+        if (particles.length >= 90) break;
         const c = colors[i % colors.length];
         const mat = trackMat(new THREE.MeshBasicMaterial({ color: c }));
         const mesh = new THREE.Mesh(sharedGeos.particleBox, mat);
         mesh.position.set(x, y, z);
-        const s = 0.45 + Math.random() * 0.75;
+        const s = 0.45 + Math.random() * 0.65;
         mesh.scale.set(s, s, s);
-        worldGroup.add(mesh);
+        scenarioGroup.add(mesh);
         particles.push({
           x,
           y,
           z,
-          vx: (Math.random() - 0.5) * 26,
-          vy: 6 + Math.random() * 18,
-          vz: (Math.random() - 0.5) * 26,
-          life: 0.7 + Math.random() * 0.55,
+          vx: (Math.random() - 0.5) * 24,
+          vy: 5 + Math.random() * 16,
+          vz: (Math.random() - 0.5) * 24,
+          life: 0.65 + Math.random() * 0.45,
           mesh
         });
-      }
-    }
-
-    function populateJunction() {
-      // Initial cross-traffic vehicles placed nicely across all 3 lanes so intersection is lively immediately
-      spawnCrossVehicle(CROSS_LANES[0], -12);
-      spawnCrossVehicle(CROSS_LANES[0], 6);
-      spawnCrossVehicle(CROSS_LANES[1], 14);
-      spawnCrossVehicle(CROSS_LANES[1], -4);
-      spawnCrossVehicle(CROSS_LANES[2], -18);
-      spawnCrossVehicle(CROSS_LANES[2], 3);
-
-      // Guarantee a high-value Fuel Tanker crossing near the ramp landing zone early
-      spawnActor({
-        kind: "tanker",
-        x: -16,
-        y: 1.3,
-        z: CROSS_LANES[1].z,
-        vx: 10.5,
-        ry: -Math.PI * 0.5,
-        halfW: 1.25,
-        halfH: 1.3,
-        halfL: 3.35,
-        mass: 1.9,
-        value: 180,
-        explosive: true,
-        color: "#f97316",
-        despawnX: 48
-      });
-
-      // 2 Stacked Car Pyramids
-      spawnCarStack(-11.5, -5.5);
-      spawnCarStack(11.5, -18.5);
-
-      // Explosive Fuel Drum Clusters
-      for (const [bx, bz] of [
-        [-7.5, -5.2],
-        [-6.4, -4.4],
-        [8.0, -17.5],
-        [0, -6.2],
-        [-15.5, -16.2]
-      ]) {
-        spawnActor({
-          kind: "barrel",
-          x: bx,
-          y: 0.75,
-          z: bz,
-          halfW: 0.6,
-          halfH: 0.75,
-          halfL: 0.6,
-          mass: 0.55,
-          value: 75,
-          explosive: true
-        });
-      }
-
-      // 3 Destructible 3D Building Towers
-      spawnBuildingTower(-19.5, -18.5, 2, 3, ["#ec4899", "#a855f7", "#38bdf8"], "bldg-west");
-      spawnBuildingTower(19.5, -6.0, 2, 3, ["#38bdf8", "#22d3ee", "#818cf8"], "bldg-east");
-      spawnBuildingTower(18.5, -28.0, 2, 2, ["#f59e0b", "#fb7185"], "bldg-north");
-
-      // Mid-air Multiplier & Bonus Hoops past the ramp lip
-      const ringSpecs = [
-        { x: -4.8, y: 6.3, z: 3.0, label: "2x SCORE!", mult: 2, grantBreaker: false, color: "#facc15" },
-        { x: 4.8, y: 7.0, z: -2.0, label: "💥 BREAKER!", mult: 1, grantBreaker: true, color: "#f472b6" },
-        { x: 0.0, y: 7.6, z: -9.5, label: "3x MEGA!", mult: 3, grantBreaker: false, color: "#22d3ee" }
-      ];
-      for (const spec of ringSpecs) {
-        const ring = { ...spec, collected: false, mesh: null };
-        if (worldGroup && window.THREE && sharedGeos) {
-          const mat = trackMat(new window.THREE.MeshBasicMaterial({ color: spec.color }));
-          const m = new window.THREE.Mesh(sharedGeos.ringTorus, mat);
-          m.position.set(spec.x, spec.y, spec.z);
-          worldGroup.add(m);
-          ring.mesh = m;
-        }
-        rings.push(ring);
       }
     }
 
@@ -789,22 +830,16 @@ window.MiniGameLab.registerGame({
       target.vx = impVx;
       target.vy = Math.max(4.5, impVy);
       target.vz = impVz;
-      target.vrX = (Math.random() - 0.5) * 9;
-      target.vrY = (Math.random() - 0.5) * 10;
-      target.vrZ = (Math.random() - 0.5) * 9;
+      target.vrX = (Math.random() - 0.5) * 5.2;
+      target.vrY = (Math.random() - 0.5) * 5.5;
+      target.vrZ = (Math.random() - 0.5) * 5.2;
 
       smashCount++;
-      hitStreak++;
-      streakTimer = 2.4;
-      if (hitStreak > maxCombo) maxCombo = hitStreak;
-
-      if (target.kind === "building") buildingsHit++;
-
       const pts = Math.round(target.value * multiplier);
       score += pts;
       api.setScore(score);
 
-      breakerCharge = Math.min(100, breakerCharge + (target.explosive ? 30 : 20));
+      breakerCharge = Math.min(100, breakerCharge + (target.explosive ? 35 : 25));
 
       const tag =
         labelOverride ||
@@ -813,23 +848,24 @@ window.MiniGameLab.registerGame({
           : target.kind === "bus"
           ? "BUS SMASH!"
           : target.kind === "building"
-          ? "TOWER CRASH!"
+          ? "FLOOR SHATTER!"
           : target.kind === "stack"
           ? "CAR STACK!"
           : "SMASH!");
       addPopup(`${tag} +${pts}`, target.x, target.y + 1.8, target.z, "#fde047", 15);
-      spawnParticles(target.x, target.y + 0.6, target.z, 6, ["#fb923c", "#facc15", "#f8fafc"]);
+      spawnParticles(target.x, target.y + 0.6, target.z, 5, ["#fb923c", "#facc15", "#f8fafc"]);
 
       if (target.explosive) {
-        triggerExplosion(target.x, target.y + 0.5, target.z, 14.5, 19, "🔥 TANKER CHAIN!");
+        triggerExplosion(target.x, target.y + 0.5, target.z, 15.0, 18, "🔥 FUEL BOOM!");
       } else {
         playSound("smash");
       }
     }
 
     function triggerExplosion(cx, cy, cz, radius, force, title) {
-      shakeMag = Math.max(shakeMag, 1.35);
-      screenFlash = Math.max(screenFlash, 0.45);
+      shakeMag = Math.max(shakeMag, 1.15);
+      screenFlash = Math.max(screenFlash, 0.42);
+      hitStopTimer = Math.max(hitStopTimer, 0.08);
       playSound("boom");
 
       if (explosionLight) {
@@ -838,30 +874,17 @@ window.MiniGameLab.registerGame({
       }
 
       let mesh = null;
-      if (worldGroup && window.THREE && sharedGeos) {
+      if (scenarioGroup && window.THREE && sharedGeos) {
         const mat = sharedMats.shock.clone();
         trackMat(mat);
         mesh = new window.THREE.Mesh(sharedGeos.shockSphere, mat);
         mesh.position.set(cx, Math.max(0.5, cy), cz);
-        worldGroup.add(mesh);
+        scenarioGroup.add(mesh);
       }
-      shockwaves.push({
-        x: cx,
-        y: cy,
-        z: cz,
-        r: 1.5,
-        maxR: radius,
-        life: 0.55,
-        maxLife: 0.55,
-        mesh,
-        hitIds: new Set()
-      });
-      spawnParticles(cx, cy + 1, cz, 16, ["#fb923c", "#ef4444", "#fef08a", "#ffffff"]);
-      if (title) {
-        addPopup(title, cx, cy + 3.2, cz, "#fb7185", 19);
-      }
+      shockwaves.push({ x: cx, y: cy, z: cz, r: 1.5, maxR: radius, life: 0.52, maxLife: 0.52, mesh });
+      spawnParticles(cx, cy + 1, cz, 14, ["#fb923c", "#ef4444", "#fef08a", "#ffffff"]);
+      if (title) addPopup(title, cx, cy + 3.0, cz, "#fb7185", 18);
 
-      // Immediate blast impulse against intact targets in blast core
       for (const a of actors) {
         if (a.smashed) continue;
         const dx = a.x - cx;
@@ -873,9 +896,9 @@ window.MiniGameLab.registerGame({
           const falloff = Math.max(0.35, 1 - dist / (radius * 1.1));
           smashActor(
             a,
-            dx * inv * force * falloff + (Math.random() - 0.5) * 4,
-            force * 0.72 * falloff + 4,
-            dz * inv * force * falloff + (Math.random() - 0.5) * 4
+            dx * inv * force * falloff + (Math.random() - 0.5) * 3,
+            force * 0.65 * falloff + 3.5,
+            dz * inv * force * falloff + (Math.random() - 0.5) * 3
           );
         }
       }
@@ -888,19 +911,10 @@ window.MiniGameLab.registerGame({
       multiplier = Math.min(5, multiplier + 1);
       score += 120;
       api.setScore(score);
-      // Extend chaos clock slightly on Crashbreaker detonation so players watch the mayhem
       crashTimer = Math.min(CHAOS_DURATION, crashTimer + 2.5);
-      // Launch player stunt car upward too for extra mid-air Aftertouch fun!
-      player.vy = Math.max(player.vy, 11);
-      triggerExplosion(player.x, player.y + 0.6, player.z, 22, 24, "💥 CRASHBREAKER!");
+      player.vy = Math.max(player.vy, 10.5);
+      triggerExplosion(player.x, player.y + 0.6, player.z, 22, 23, "💥 CRASHBREAKER!");
       return true;
-    }
-
-    function rampSurfaceY(z) {
-      if (z <= RAMP_END_Z) return RAMP_HEIGHT;
-      if (z >= RAMP_START_Z) return 0;
-      const t = (RAMP_START_Z - z) / (RAMP_START_Z - RAMP_END_Z);
-      return t * RAMP_HEIGHT;
     }
 
     function checkAABB(ax, ay, az, aw, ah, al, bx, by, bz, bw, bh, bl) {
@@ -914,16 +928,24 @@ window.MiniGameLab.registerGame({
     function finishCrashRun() {
       if (phase === "done") return;
       phase = "done";
-      const summary = `Smashed ${smashCount} targets • ${buildingsHit} building blocks • Max ${multiplier}x (${breakerCount} Crashbreakers)`;
+      const summary = failReason
+        ? `${failReason} • Mode: ${currentScenario.label}`
+        : `${currentScenario.label}: Smashed ${smashCount} targets • Max ${multiplier}x (${breakerCount} Crashbreakers)`;
       api.endRun(score, summary);
     }
 
     function init() {
+      destroy();
       const sz = api.getSize();
       w = sz.width || 360;
       h = sz.height || 520;
 
+      currentScenario = SCENARIOS[nextScenarioIdx % SCENARIOS.length];
+      nextScenarioIdx++;
+
       actors.length = 0;
+      boostPads.length = 0;
+      pathBlockers.length = 0;
       rings.length = 0;
       shockwaves.length = 0;
       particles.length = 0;
@@ -934,26 +956,24 @@ window.MiniGameLab.registerGame({
       multiplier = 1;
       crashTimer = CHAOS_DURATION;
       settleTimer = 0;
+      offtrackTimer = 0;
+      failReason = "";
       elapsed = 0;
-      trafficSpawnTimer = 0.8;
+      trafficSpawnTimer = 0.7;
       sfxCooldown = 0;
+      hitStopTimer = 0;
       shakeMag = 0;
       screenFlash = 0;
       breakerCharge = 0;
       breakerCount = 0;
       smashCount = 0;
-      buildingsHit = 0;
-      maxCombo = 1;
-      hitStreak = 0;
-      streakTimer = 0;
-      camYawOffset = 0;
 
-      player.x = 0;
-      player.y = 0.72;
-      player.z = 60;
+      player.x = roadCenterX(SKYWAY_START_Z);
+      player.y = DECK_Y + player.halfH;
+      player.z = SKYWAY_START_Z;
       player.vx = 0;
       player.vy = 0;
-      player.vz = -19;
+      player.vz = -18;
       player.rx = 0;
       player.ry = 0;
       player.rz = 0;
@@ -963,8 +983,15 @@ window.MiniGameLab.registerGame({
       player.fuel = 1.0;
       player.smashed = false;
 
+      camPos.x = player.x;
+      camPos.y = DECK_Y + 4.8;
+      camPos.z = player.z + 10.5;
+      camLook.x = player.x;
+      camLook.y = DECK_Y + 1.2;
+      camLook.z = player.z - 16;
+
       initThreeScene();
-      populateJunction();
+      populateSingleScenario();
       api.setScore(0);
     }
 
@@ -973,13 +1000,15 @@ window.MiniGameLab.registerGame({
       elapsed += dt;
       if (sfxCooldown > 0) sfxCooldown = Math.max(0, sfxCooldown - dt);
       if (shakeMag > 0) shakeMag = Math.max(0, shakeMag - dt * 2.8);
-      if (screenFlash > 0) screenFlash = Math.max(0, screenFlash - dt * 1.9);
-      if (streakTimer > 0) {
-        streakTimer -= dt;
-        if (streakTimer <= 0) hitStreak = 0;
-      }
+      if (screenFlash > 0) screenFlash = Math.max(0, screenFlash - dt * 2.1);
       if (explosionLight && explosionLight.intensity > 0) {
         explosionLight.intensity = Math.max(0, explosionLight.intensity - dt * 22);
+      }
+
+      if (hitStopTimer > 0) {
+        hitStopTimer -= dt;
+        syncThreeTransforms(dt, false);
+        return;
       }
 
       const keySteer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
@@ -987,66 +1016,121 @@ window.MiniGameLab.registerGame({
       if (Math.abs(steer) > 0.1) hasManualSteered = true;
       const isBoosting = (keys.up || keys.boost || boostHold) && player.fuel > 0;
 
-      // 1. Player update by phase
       if (phase === "approach") {
-        const targetForward = isBoosting ? 42 : 25;
-        const accel = isBoosting ? 28 : 11;
+        const targetForward = isBoosting ? 38 : 23;
+        const accel = isBoosting ? 24 : 11;
         const curSpeed = -player.vz;
-        const nextSpeed = curSpeed + (targetForward - curSpeed) * Math.min(1, accel * dt * 0.25);
+        const nextSpeed = curSpeed + (targetForward - curSpeed) * Math.min(1, accel * dt * 0.28);
         player.vz = -nextSpeed;
         if (isBoosting) {
-          player.fuel = Math.max(0, player.fuel - dt * 0.42);
-          screenFlash = Math.max(screenFlash, 0.06);
+          player.fuel = Math.max(0, player.fuel - dt * 0.36);
         }
-        player.vx = steer * 12.5;
-        player.x = Math.max(-6.4, Math.min(6.4, player.x + player.vx * dt));
-        player.z += player.vz * dt;
-        player.ry = -steer * 0.16;
 
-        if (player.z <= RAMP_START_Z && player.z > RAMP_END_Z) {
-          player.y = rampSurfaceY(player.z) + player.halfH;
-          player.rx = 0.31;
-        } else if (player.z <= RAMP_END_Z) {
+        // Real car lateral steering along the curved skyway (no invisible edge rails!)
+        const targetVx = steer * 15.5;
+        player.vx += (targetVx - player.vx) * Math.min(1, dt * 11);
+        player.x += player.vx * dt;
+        player.z += player.vz * dt;
+        player.ry = -steer * 0.2;
+        player.rz = -steer * 0.08;
+
+        // Check Speed Boost Pads on apexes
+        for (const pad of boostPads) {
+          if (!pad.used && Math.hypot(player.x - pad.x, player.z - pad.z) < pad.r) {
+            pad.used = true;
+            player.vz = Math.min(player.vz, -40);
+            player.fuel = Math.min(1.0, player.fuel + 0.35);
+            score += 35;
+            api.setScore(score);
+            addPopup("⚡ TURBO PAD! +35", player.x, player.y + 1.8, player.z, "#4ade80", 15);
+            playSound("smash");
+          }
+        }
+
+        // Check Skyway Obstacles (clipping one slows you & shakes, punishing sloppy driving)
+        for (const blk of pathBlockers) {
+          if (!blk.hit && Math.abs(player.x - blk.x) < 1.9 && Math.abs(player.z - blk.z) < 1.4) {
+            blk.hit = true;
+            if (blk.mesh) blk.mesh.visible = false;
+            player.vz *= 0.58;
+            shakeMag = Math.max(shakeMag, 0.8);
+            addPopup("🚧 BARRIER HIT!", blk.x, blk.y + 1.5, blk.z, "#fb7185", 15);
+            playSound("wrong");
+          }
+        }
+
+        if (player.z > RAMP_START_Z) {
+          player.y = DECK_Y + player.halfH;
+          player.rx = 0;
+          // Driving off the curved road edge plunges off the skyway!
+          if (Math.abs(player.x - roadCenterX(player.z)) > SKYWAY_HALF_W + 0.35) {
+            phase = "offtrack";
+            player.smashed = true;
+            player.vrZ = player.x > roadCenterX(player.z) ? -3.0 : 3.0;
+            player.vrX = 2.0;
+            failReason = "Drove off the skyway curve";
+            addPopup("😱 OFF THE SKYWAY!", player.x, player.y + 1.8, player.z, "#fb7185", 17);
+            playSound("wrong");
+          }
+        } else if (player.z > RAMP_END_Z) {
+          // On Ramp Zone: must line up inside RAMP_HALF_W!
+          if (Math.abs(player.x) > RAMP_HALF_W + 0.25) {
+            phase = "offtrack";
+            player.smashed = true;
+            player.vz *= 0.25;
+            player.vy = 4.0;
+            player.vrY = 5.0;
+            shakeMag = 1.0;
+            failReason = "Missed the launch ramp wall";
+            addPopup("🧱 HIT RAMP WALL!", player.x, player.y + 1.8, player.z, "#fb7185", 17);
+            playSound("wrong");
+          } else {
+            player.y = rampSurfaceY(player.z) + player.halfH;
+            player.rx = 0.24;
+          }
+        } else {
           // LAUNCH OFF THE RAMP!
           phase = "airborne";
           const launchSpeed = -player.vz;
-          player.vy = launchSpeed * 0.41;
-          player.y = RAMP_HEIGHT + player.halfH;
-          player.rx = 0.38;
-          player.vrX = -0.35;
-          score += 25;
+          player.vy = launchSpeed * 0.36;
+          player.y = RAMP_TOP_Y + player.halfH;
+          player.rx = 0.34;
+          player.vrX = -0.25;
+          score += 40;
           api.setScore(score);
-          addPopup("🚀 STUNT LAUNCH! +25", player.x, player.y + 1.8, player.z, "#38bdf8", 16);
+          addPopup("🚀 RAMP LAUNCH! +40", player.x, player.y + 2.0, player.z, "#38bdf8", 16);
           playSound("smash");
-        } else {
-          player.y = player.halfH;
-          player.rx = 0;
+        }
+      } else if (phase === "offtrack") {
+        offtrackTimer += dt;
+        player.vy -= 24 * dt;
+        player.x += player.vx * dt;
+        player.y = Math.max(player.halfH, player.y + player.vy * dt);
+        player.z += player.vz * dt;
+        player.rx += player.vrX * dt;
+        player.ry += player.vrY * dt;
+        player.rz += player.vrZ * dt;
+        if (offtrackTimer >= 1.05) {
+          finishCrashRun();
         }
       } else if (phase === "airborne") {
-        // Subtle mid-air Aftertouch nudging toward Multiplier Rings & Traffic
-        player.vx += steer * 13 * dt;
-        player.vx *= Math.max(0, 1 - 1.1 * dt);
+        player.vx += steer * 11 * dt;
+        player.vx *= Math.max(0, 1 - 1.0 * dt);
         player.vy -= 21 * dt;
         player.x = Math.max(-ARENA_X, Math.min(ARENA_X, player.x + player.vx * dt));
         player.y += player.vy * dt;
         player.z += player.vz * dt;
         player.rx += player.vrX * dt;
-        player.ry = -steer * 0.25;
+        player.ry = -steer * 0.22;
 
-        // Collect Mid-Air Multiplier & Breaker Rings
         for (const r of rings) {
           if (r.collected) continue;
-          const dist = Math.hypot(player.x - r.x, player.y - r.y, player.z - r.z);
-          if (dist < 4.0) {
+          if (Math.hypot(player.x - r.x, player.y - r.y, player.z - r.z) < 4.2) {
             r.collected = true;
             if (r.mesh) r.mesh.visible = false;
             if (r.mult > 1) {
               multiplier = Math.min(6, multiplier * r.mult);
               score += 50 * r.mult;
-            }
-            if (r.grantBreaker) {
-              breakerCharge = 100;
-              score += 80;
             }
             api.setScore(score);
             addPopup(r.label, r.x, r.y + 1.5, r.z, r.color, 18);
@@ -1054,10 +1138,9 @@ window.MiniGameLab.registerGame({
           }
         }
 
-        // Ground landing triggers active crash phase
         if (player.y <= player.halfH && player.z < RAMP_END_Z) {
           player.y = player.halfH;
-          player.vy = Math.abs(player.vy) * 0.28;
+          player.vy = Math.abs(player.vy) * 0.25;
           phase = "crash";
           player.smashed = true;
           shakeMag = Math.max(shakeMag, 0.75);
@@ -1066,11 +1149,8 @@ window.MiniGameLab.registerGame({
         }
       } else if (phase === "crash") {
         crashTimer -= dt;
-        camYawOffset += dt * 0.16;
-
-        // Aftertouch Steering while wreck slides or flies!
         const forwardNudge = (keys.up || keys.boost ? -1 : 0) + (keys.down ? 1 : 0);
-        player.vx += steer * 18 * dt;
+        player.vx += steer * 17 * dt;
         player.vz += forwardNudge * 15 * dt;
         player.vy -= 23 * dt;
 
@@ -1083,19 +1163,20 @@ window.MiniGameLab.registerGame({
 
         if (player.y <= player.halfH) {
           player.y = player.halfH;
-          player.vy = Math.abs(player.vy) > 3.2 ? Math.abs(player.vy) * 0.35 : 0;
-          player.vx *= Math.max(0, 1 - 1.55 * dt);
-          player.vz *= Math.max(0, 1 - 1.55 * dt);
-          player.vrX *= 0.88;
-          player.vrZ *= 0.88;
+          player.vy = Math.abs(player.vy) > 3.5 ? Math.abs(player.vy) * 0.3 : 0;
+          player.vx *= Math.max(0, 1 - 2.0 * dt);
+          player.vz *= Math.max(0, 1 - 2.0 * dt);
+          player.vrX *= 0.8;
+          player.vrY *= 0.85;
+          player.vrZ *= 0.8;
         }
         if (player.x < -ARENA_X || player.x > ARENA_X) {
           player.x = Math.max(-ARENA_X, Math.min(ARENA_X, player.x));
-          player.vx *= -0.55;
+          player.vx *= -0.5;
         }
         if (player.z < ARENA_Z_MIN || player.z > ARENA_Z_MAX) {
           player.z = Math.max(ARENA_Z_MIN, Math.min(ARENA_Z_MAX, player.z));
-          player.vz *= -0.55;
+          player.vz *= -0.5;
         }
 
         if (crashTimer <= 0) {
@@ -1106,24 +1187,24 @@ window.MiniGameLab.registerGame({
         }
       }
 
-      // Rotate floating rings for visual sparkle
       for (const r of rings) {
-        if (!r.collected && r.mesh) {
-          r.mesh.rotation.y += dt * 1.4;
-        }
+        if (!r.collected && r.mesh) r.mesh.rotation.y += dt * 1.4;
       }
 
-      // 2. Spawn continuous cross-traffic into the pileup!
-      if (phase === "approach" || phase === "airborne" || (phase === "crash" && crashTimer > 1.5)) {
+      // Live traffic spawns ONLY in Roadway scenario
+      if (
+        currentScenario.id === "roadway" &&
+        (phase === "approach" || phase === "airborne" || (phase === "crash" && crashTimer > 1.5))
+      ) {
         trafficSpawnTimer -= dt;
         if (trafficSpawnTimer <= 0) {
-          trafficSpawnTimer = phase === "crash" ? 0.95 : 1.35;
-          const lane = CROSS_LANES[Math.floor(Math.random() * CROSS_LANES.length)];
+          trafficSpawnTimer = phase === "crash" ? 0.85 : 1.15;
+          const lane = ROADWAY_LANES[Math.floor(Math.random() * ROADWAY_LANES.length)];
           spawnCrossVehicle(lane);
         }
       }
 
-      // 3. Check player collisions against intact actors (both airborne direct hits & crash slides)
+      // Player hits scenario targets
       if (phase === "airborne" || phase === "crash") {
         for (const a of actors) {
           if (a.smashed) continue;
@@ -1132,9 +1213,9 @@ window.MiniGameLab.registerGame({
               player.x,
               player.y,
               player.z,
-              player.halfW + 0.25,
-              player.halfH + 0.25,
-              player.halfL + 0.25,
+              player.halfW + 0.3,
+              player.halfH + 0.3,
+              player.halfL + 0.3,
               a.x,
               a.y,
               a.z,
@@ -1146,21 +1227,22 @@ window.MiniGameLab.registerGame({
             if (phase === "airborne") {
               phase = "crash";
               player.smashed = true;
-              player.vrX = 3.5;
-              player.vrY = 2.8;
+              player.vrX = 2.4;
+              player.vrY = 2.1;
+              hitStopTimer = 0.06;
               shakeMag = Math.max(shakeMag, 1.0);
             }
-            const pushX = (a.x - player.x) * 2.2 + player.vx * 0.65;
-            const pushZ = (a.z - player.z) * 2.2 + player.vz * 0.65;
-            smashActor(a, pushX, 9.5 + Math.random() * 6, pushZ);
+            const pushX = (a.x - player.x) * 2.1 + player.vx * 0.65;
+            const pushZ = (a.z - player.z) * 2.1 + player.vz * 0.65;
+            smashActor(a, pushX, 9.5 + Math.random() * 5, pushZ);
             player.vx *= 0.72;
             player.vz *= 0.72;
-            player.vy = Math.max(player.vy, 3.5);
+            player.vy = Math.max(player.vy, 3.0);
           }
         }
       }
 
-      // 4. Update actors (live moving cross-traffic + flying smashed wreckage + building gravity)
+      // Update scenario actors & chain reactions
       const buildingBlocks = [];
       for (let i = actors.length - 1; i >= 0; i--) {
         const a = actors[i];
@@ -1168,14 +1250,12 @@ window.MiniGameLab.registerGame({
           if (a.vx !== 0) {
             a.x += a.vx * dt;
             if ((a.despawnX > 0 && a.x > a.despawnX) || (a.despawnX < 0 && a.x < a.despawnX)) {
-              if (a.mesh && worldGroup) worldGroup.remove(a.mesh);
+              if (a.mesh && scenarioGroup) scenarioGroup.remove(a.mesh);
               actors.splice(i, 1);
               continue;
             }
           }
-          if (a.kind === "building" && a.row > 0) {
-            buildingBlocks.push(a);
-          }
+          if (a.kind === "building" && a.row > 0) buildingBlocks.push(a);
         } else {
           a.vy -= 22 * dt;
           a.x += a.vx * dt;
@@ -1187,24 +1267,24 @@ window.MiniGameLab.registerGame({
 
           if (a.y <= a.halfH) {
             a.y = a.halfH;
-            a.vy = Math.abs(a.vy) > 3.5 ? Math.abs(a.vy) * 0.36 : 0;
-            a.vx *= Math.max(0, 1 - 2.4 * dt);
-            a.vz *= Math.max(0, 1 - 2.4 * dt);
-            a.vrX *= 0.85;
-            a.vrZ *= 0.85;
+            a.vy = Math.abs(a.vy) > 3.5 ? Math.abs(a.vy) * 0.3 : 0;
+            a.vx *= Math.max(0, 1 - 2.6 * dt);
+            a.vz *= Math.max(0, 1 - 2.6 * dt);
+            a.vrX *= 0.78;
+            a.vrY *= 0.82;
+            a.vrZ *= 0.78;
           }
           if (a.x < -ARENA_X || a.x > ARENA_X) {
             a.x = Math.max(-ARENA_X, Math.min(ARENA_X, a.x));
-            a.vx *= -0.5;
+            a.vx *= -0.45;
           }
           if (a.z < ARENA_Z_MIN || a.z > ARENA_Z_MAX) {
             a.z = Math.max(ARENA_Z_MIN, Math.min(ARENA_Z_MAX, a.z));
-            a.vz *= -0.5;
+            a.vz *= -0.45;
           }
 
-          // Chain-reaction: moving smashed vehicles/chunks smash into intact cross-traffic, stacks, & buildings!
           const speedSq = a.vx * a.vx + a.vy * a.vy + a.vz * a.vz;
-          if (speedSq > 20) {
+          if (speedSq > 16) {
             for (const other of actors) {
               if (other === a || other.smashed) continue;
               if (
@@ -1225,9 +1305,9 @@ window.MiniGameLab.registerGame({
               ) {
                 smashActor(
                   other,
-                  a.vx * 0.65 + (other.x - a.x) * 2.4,
-                  6.5 + Math.random() * 5,
-                  a.vz * 0.65 + (other.z - a.z) * 2.4,
+                  a.vx * 0.65 + (other.x - a.x) * 2.2,
+                  6.5 + Math.random() * 4.5,
+                  a.vz * 0.65 + (other.z - a.z) * 2.2,
                   other.vx !== 0 ? "PILEUP!" : null
                 );
               }
@@ -1235,7 +1315,7 @@ window.MiniGameLab.registerGame({
           }
         }
 
-        // Also check incoming live cross-traffic crashing directly into stationary smashed pileups ("Traffic Check!")
+        // Moving cross traffic crashes directly into stationary wreckage pileups
         if (!a.smashed && a.vx !== 0) {
           for (const pile of actors) {
             if (!pile.smashed) continue;
@@ -1255,14 +1335,14 @@ window.MiniGameLab.registerGame({
                 pile.halfL
               )
             ) {
-              smashActor(a, -a.vx * 0.45, 7.5, (Math.random() - 0.5) * 8, "🚦 PILEUP!");
+              smashActor(a, -a.vx * 0.4, 7.5, (Math.random() - 0.5) * 8, "🚦 PILEUP!");
               break;
             }
           }
         }
       }
 
-      // Upper building blocks collapse when base support blocks are knocked away
+      // Upper building blocks collapse when lower support blocks are knocked out
       for (const blk of buildingBlocks) {
         if (blk.smashed) continue;
         const hasSupport = actors.some(
@@ -1277,7 +1357,6 @@ window.MiniGameLab.registerGame({
         }
       }
 
-      // 5. Update shockwaves
       for (let i = shockwaves.length - 1; i >= 0; i--) {
         const sw = shockwaves[i];
         sw.life -= dt;
@@ -1288,12 +1367,11 @@ window.MiniGameLab.registerGame({
           sw.mesh.material.opacity = Math.max(0, (1 - prog) * 0.72);
         }
         if (sw.life <= 0) {
-          if (sw.mesh && worldGroup) worldGroup.remove(sw.mesh);
+          if (sw.mesh && scenarioGroup) scenarioGroup.remove(sw.mesh);
           shockwaves.splice(i, 1);
         }
       }
 
-      // 6. Update particles
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.life -= dt;
@@ -1308,20 +1386,22 @@ window.MiniGameLab.registerGame({
           p.mesh.scale.setScalar(Math.max(0.05, p.life));
         }
         if (p.life <= 0) {
-          if (p.mesh && worldGroup) worldGroup.remove(p.mesh);
+          if (p.mesh && scenarioGroup) scenarioGroup.remove(p.mesh);
           particles.splice(i, 1);
         }
       }
 
-      // 7. Update floating score popups
       for (let i = popups.length - 1; i >= 0; i--) {
         popups[i].life -= dt;
         popups[i].wy += dt * 2.2;
         if (popups[i].life <= 0) popups.splice(i, 1);
       }
 
-      // 8. Sync 3D transforms & camera
       syncThreeTransforms(dt, isBoosting);
+    }
+
+    function lerp(a, b, alpha) {
+      return a + (b - a) * alpha;
     }
 
     function syncThreeTransforms(dt, isBoosting) {
@@ -1343,28 +1423,63 @@ window.MiniGameLab.registerGame({
         a.mesh.rotation.set(a.rx, a.ry, a.rz);
       }
 
-      const sx = (Math.random() - 0.5) * shakeMag * 1.4;
-      const sy = (Math.random() - 0.5) * shakeMag * 1.1;
+      let targetCamX = 0;
+      let targetCamY = 8;
+      let targetCamZ = 70;
+      let targetLookX = 0;
+      let targetLookY = 3;
+      let targetLookZ = 0;
+      let targetFov = 62;
 
       if (phase === "approach") {
-        camera.fov += ((isBoosting ? 71 : 62) - camera.fov) * Math.min(1, dt * 6);
-        camera.updateProjectionMatrix();
-        camera.position.set(player.x * 0.55 + sx, player.y + 4.4 + sy, player.z + 10.2);
-        camera.lookAt(player.x * 0.4, player.y + 1.2, player.z - 16);
+        targetFov = isBoosting ? 70 : 62;
+        targetCamX = player.x * 0.78;
+        targetCamY = player.y + 4.3;
+        targetCamZ = player.z + 10.6;
+        targetLookX = roadCenterX(Math.max(RAMP_END_Z, player.z - 16)) * 0.6 + player.x * 0.4;
+        targetLookY = player.y + 0.9;
+        targetLookZ = player.z - 16;
       } else if (phase === "airborne") {
-        camera.fov += (66 - camera.fov) * Math.min(1, dt * 5);
-        camera.updateProjectionMatrix();
-        camera.position.set(player.x * 0.7 + 4.5 + sx, Math.max(9.5, player.y + 5.2) + sy, player.z + 13.5);
-        camera.lookAt(player.x * 0.4, 2.2, player.z - 14);
+        targetFov = 65;
+        targetCamX = player.x * 0.55 + 4.5;
+        targetCamY = Math.max(10.5, player.y + 5.0);
+        targetCamZ = player.z + 13.5;
+        targetLookX = player.x * 0.35;
+        targetLookY = 2.6;
+        targetLookZ = -12;
+      } else if (phase === "offtrack") {
+        targetCamX = player.x + 6;
+        targetCamY = player.y + 6;
+        targetCamZ = player.z + 10;
+        targetLookX = player.x;
+        targetLookY = player.y;
+        targetLookZ = player.z;
       } else {
-        camera.fov += (60 - camera.fov) * Math.min(1, dt * 4);
-        camera.updateProjectionMatrix();
-        const orbitR = 23;
-        const cx = player.x * 0.5 + Math.sin(camYawOffset) * orbitR;
-        const cz = Math.max(-18, player.z * 0.5) + Math.cos(camYawOffset) * orbitR;
-        camera.position.set(cx + sx, 16.5 + sy, cz);
-        camera.lookAt(player.x * 0.45, 2.5, Math.min(0, player.z * 0.65 - 6));
+        // Steady high 3/4 Crash Junction overview (zero dizzy orbiting!)
+        targetFov = 58;
+        targetCamX = 11.5 + player.x * 0.2;
+        targetCamY = 17.5;
+        targetCamZ = 8.5;
+        targetLookX = player.x * 0.25;
+        targetLookY = 2.4;
+        targetLookZ = -13.0;
       }
+
+      const camFollow = 1 - Math.exp(-8.5 * Math.max(0.008, dt));
+      camPos.x = lerp(camPos.x, targetCamX, camFollow);
+      camPos.y = lerp(camPos.y, targetCamY, camFollow);
+      camPos.z = lerp(camPos.z, targetCamZ, camFollow);
+      camLook.x = lerp(camLook.x, targetLookX, camFollow);
+      camLook.y = lerp(camLook.y, targetLookY, camFollow);
+      camLook.z = lerp(camLook.z, targetLookZ, camFollow);
+
+      camera.fov += (targetFov - camera.fov) * Math.min(1, dt * 6);
+      camera.updateProjectionMatrix();
+
+      const sx = (Math.random() - 0.5) * shakeMag * 1.1;
+      const sy = (Math.random() - 0.5) * shakeMag * 0.9;
+      camera.position.set(camPos.x + sx, camPos.y + sy, camPos.z);
+      camera.lookAt(camLook.x, camLook.y, camLook.z);
     }
 
     function projectToScreen(wx, wy, wz) {
@@ -1376,7 +1491,6 @@ window.MiniGameLab.registerGame({
           visible: v.z <= 1
         };
       }
-      // Headless / 2D fallback projection
       return {
         x: w * 0.5 + wx * 6,
         y: h * 0.58 - wy * 10 + (wz + 12) * 3,
@@ -1386,7 +1500,7 @@ window.MiniGameLab.registerGame({
 
     function drawFallbackScene(targetCtx) {
       const grad = targetCtx.createLinearGradient(0, 0, 0, h);
-      grad.addColorStop(0, "#0b1029");
+      grad.addColorStop(0, "#090d24");
       grad.addColorStop(1, "#1e1b4b");
       targetCtx.fillStyle = grad;
       targetCtx.fillRect(0, 0, w, h);
@@ -1410,15 +1524,12 @@ window.MiniGameLab.registerGame({
       h = height;
 
       if (renderer && scene && camera) {
-        if (targetCtx.clearRect) {
-          targetCtx.clearRect(0, 0, w, h);
-        }
+        if (targetCtx.clearRect) targetCtx.clearRect(0, 0, w, h);
         renderer.render(scene, camera);
       } else {
         drawFallbackScene(targetCtx);
       }
 
-      // Flash tint on big explosion
       if (screenFlash > 0.02) {
         targetCtx.save();
         targetCtx.globalAlpha = Math.min(0.45, screenFlash);
@@ -1427,12 +1538,11 @@ window.MiniGameLab.registerGame({
         targetCtx.restore();
       }
 
-      // Top HUD pill row: Dollar Damage & Multiplier + Chaos Clock / Ramp Speed
       targetCtx.save();
       const dollarDamage = score * 1000;
-      targetCtx.fillStyle = "rgba(15, 23, 42, 0.78)";
+      targetCtx.fillStyle = "rgba(15, 23, 42, 0.8)";
       targetCtx.beginPath();
-      targetCtx.roundRect(10, 10, Math.min(w - 20, 224), 46, 12);
+      targetCtx.roundRect(10, 10, Math.min(w - 20, 224), 48, 12);
       targetCtx.fill();
       targetCtx.strokeStyle = multiplier > 1 ? "#facc15" : "rgba(56, 189, 248, 0.55)";
       targetCtx.lineWidth = 1.6;
@@ -1443,21 +1553,22 @@ window.MiniGameLab.registerGame({
       targetCtx.textAlign = "left";
       targetCtx.fillText(`💥 $${dollarDamage.toLocaleString()} DAMAGE`, 20, 31);
       targetCtx.fillStyle = "#cbd5e1";
-      targetCtx.font = "700 12px system-ui, sans-serif";
+      targetCtx.font = "700 11.5px system-ui, sans-serif";
       const phaseLabel =
         phase === "approach"
-          ? `SPEED ${Math.round(-player.vz * 3.1)} MPH • NITRO ${Math.round(player.fuel * 100)}%`
+          ? `${currentScenario.label} • ${Math.round(-player.vz * 3)} MPH`
           : phase === "airborne"
-          ? `STUNT AIR! AIM FOR RINGS & TRAFFIC!`
-          : `CHAOS TIME: ${Math.max(0, crashTimer).toFixed(1)}s • ${multiplier}x MULT`;
-      targetCtx.fillText(phaseLabel, 20, 48);
+          ? `${currentScenario.label} • AIR LAUNCH!`
+          : phase === "offtrack"
+          ? `WIPEOUT!`
+          : `CHAOS: ${Math.max(0, crashTimer).toFixed(1)}s • ${multiplier}x MULT`;
+      targetCtx.fillText(phaseLabel, 20, 49);
 
-      // Crashbreaker Meter Bar (top right)
       const meterW = Math.min(126, w * 0.34);
       const meterX = w - meterW - 10;
-      targetCtx.fillStyle = "rgba(15, 23, 42, 0.78)";
+      targetCtx.fillStyle = "rgba(15, 23, 42, 0.8)";
       targetCtx.beginPath();
-      targetCtx.roundRect(meterX, 10, meterW, 46, 12);
+      targetCtx.roundRect(meterX, 10, meterW, 48, 12);
       targetCtx.fill();
 
       targetCtx.fillStyle = breakerCharge >= 100 ? "#fb7185" : "#94a3b8";
@@ -1466,31 +1577,38 @@ window.MiniGameLab.registerGame({
       targetCtx.fillText(
         breakerCharge >= 100 ? "💥 BREAKER READY!" : `BREAKER ${Math.floor(breakerCharge)}%`,
         meterX + meterW * 0.5,
-        26
+        27
       );
       targetCtx.fillStyle = "rgba(30, 41, 59, 0.9)";
-      targetCtx.fillRect(meterX + 10, 34, meterW - 20, 10);
+      targetCtx.fillRect(meterX + 10, 35, meterW - 20, 10);
       targetCtx.fillStyle = breakerCharge >= 100 ? "#f43f5e" : "#f97316";
-      targetCtx.fillRect(meterX + 10, 34, ((meterW - 20) * Math.min(100, breakerCharge)) / 100, 10);
+      targetCtx.fillRect(meterX + 10, 35, ((meterW - 20) * Math.min(100, breakerCharge)) / 100, 10);
 
-      // Onboarding hint during ramp approach
-      if (phase === "approach" && !hasManualSteered && elapsed < 3.2) {
-        targetCtx.fillStyle = "rgba(15, 23, 42, 0.85)";
+      // Show single-concept Goal Banner on ramp approach
+      if (phase === "approach" && elapsed < 3.6) {
+        const bannerW = Math.min(w - 28, 300);
+        targetCtx.fillStyle = "rgba(15, 23, 42, 0.88)";
         targetCtx.beginPath();
-        targetCtx.roundRect(w * 0.5 - 135, 68, 270, 36, 12);
+        targetCtx.roundRect(w * 0.5 - bannerW * 0.5, 68, bannerW, 40, 12);
         targetCtx.fill();
-        targetCtx.fillStyle = "#f8fafc";
-        targetCtx.font = "700 13px system-ui, sans-serif";
+        targetCtx.fillStyle = "#38bdf8";
+        targetCtx.font = "800 13px system-ui, sans-serif";
         targetCtx.textAlign = "center";
-        targetCtx.fillText("⬅️ DRAG TO STEER • HOLD 🔥 BOOST! ➡️", w * 0.5, 91);
+        targetCtx.fillText(currentScenario.goalText, w * 0.5, 86);
+        targetCtx.fillStyle = "#f8fafc";
+        targetCtx.font = "700 11px system-ui, sans-serif";
+        targetCtx.fillText(
+          hasManualSteered ? "Line up the Gold Ramp at the end!" : "Steer the curve & hit the Gold Ramp!",
+          w * 0.5,
+          101
+        );
       } else if (phase === "crash" && breakerCharge >= 100) {
         targetCtx.fillStyle = "#fef08a";
-        targetCtx.font = "900 15px system-ui, sans-serif";
+        targetCtx.font = "900 14px system-ui, sans-serif";
         targetCtx.textAlign = "center";
         targetCtx.fillText("🔥 TAP 💥 CRASHBREAKER OR PRESS SPACE! 🔥", w * 0.5, 78);
       }
 
-      // Floating 3D-projected score popups
       for (const p of popups) {
         const pt = projectToScreen(p.wx, p.wy, p.wz);
         if (!pt.visible) continue;
@@ -1505,21 +1623,20 @@ window.MiniGameLab.registerGame({
       }
       targetCtx.globalAlpha = 1;
 
-      // Bottom-left mini control hint pill (Aftertouch / Steer)
-      targetCtx.fillStyle = "rgba(15, 23, 42, 0.72)";
+      const leftW = Math.min(165, w * 0.42);
+      targetCtx.fillStyle = "rgba(15, 23, 42, 0.74)";
       targetCtx.beginPath();
-      targetCtx.roundRect(14, h - 54, Math.min(165, w * 0.42), 40, 12);
+      targetCtx.roundRect(14, h - 54, leftW, 40, 12);
       targetCtx.fill();
       targetCtx.fillStyle = "#cbd5e1";
       targetCtx.font = "700 12px system-ui, sans-serif";
       targetCtx.textAlign = "center";
       targetCtx.fillText(
-        phase === "crash" ? "◀▶ DRAG: AFTERTOUCH" : "◀▶ DRAG TO AIM RAMP",
-        14 + Math.min(165, w * 0.42) * 0.5,
+        phase === "crash" ? "◀▶ DRAG: AFTERTOUCH" : "◀▶ STEER THE CURVE",
+        14 + leftW * 0.5,
         h - 30
       );
 
-      // Bottom-right ergonomic Action Button (BOOST during Approach, CRASHBREAKER during Crash)
       const btn = getActionButtonRect();
       const canBreaker = phase === "crash" && breakerCharge >= 100;
       const isBoostMode = phase === "approach";
@@ -1547,7 +1664,7 @@ window.MiniGameLab.registerGame({
       const btnText = isBoostMode
         ? "🔥 HOLD BOOST"
         : phase === "airborne"
-        ? "🛸 STUNT AIR!"
+        ? "🛸 AIRBOUND!"
         : canBreaker
         ? "💥 CRASHBREAKER!"
         : `⚡ CHARGE ${Math.floor(breakerCharge)}%`;
@@ -1604,7 +1721,7 @@ window.MiniGameLab.registerGame({
       const info = activePointers.get(id);
       if (!info || info.mode !== "steer") return;
       const dx = px - info.startX;
-      steerDrag = Math.max(-1, Math.min(1, dx / 52));
+      steerDrag = Math.max(-1, Math.min(1, dx / 48));
       info.lastX = px;
     }
 
@@ -1648,6 +1765,7 @@ window.MiniGameLab.registerGame({
       scene = null;
       camera = null;
       worldGroup = null;
+      scenarioGroup = null;
       sharedGeos = null;
       sharedMats = null;
       activePointers.clear();
@@ -1663,7 +1781,15 @@ window.MiniGameLab.registerGame({
       onPointerMove,
       onPointerUp,
       onResize,
-      destroy
+      destroy,
+      getDebugState: () => ({
+        phase,
+        scenario: currentScenario.id,
+        x: player.x,
+        z: player.z,
+        roadX: roadCenterX(player.z)
+      })
     };
   }
-});
+  });
+})();

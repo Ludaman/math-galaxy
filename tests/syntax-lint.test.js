@@ -53,7 +53,7 @@ test("index.html has unique IDs, valid local asset paths, and matching version c
 
   // Check local script/stylesheet references exist and use current ?v= query
   const localRefs = [
-    ...html.matchAll(/(?:src|href)="(styles\.css[^"]*|data\/[^"]*|js\/[^"]*|manifest\.json)"/g)
+    ...html.matchAll(/(?:src|href)="(styles\.css[^"]*|data\/[^"]*|js\/[^"]*|vendor\/[^"]*|manifest\.json)"/g)
   ].map((m) => m[1]);
   assert(localRefs.length >= 10, "Expected local stylesheet, manifest, data, and js references");
   for (const ref of localRefs) {

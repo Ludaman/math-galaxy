@@ -15,6 +15,7 @@ function makeMockCanvasCtx() {
     createLinearGradient: () => grad,
     createRadialGradient: () => grad,
     fillRect() {},
+    clearRect() {},
     strokeRect() {},
     beginPath() {},
     closePath() {},
@@ -27,6 +28,7 @@ function makeMockCanvasCtx() {
     stroke() {},
     setLineDash() {},
     fillText() {},
+    strokeText() {},
     save() {},
     restore() {},
     translate() {},
@@ -55,10 +57,11 @@ function loadMiniGamesSandbox() {
   runRepoScript(sandbox, "js/minigames/star-trail.js");
   runRepoScript(sandbox, "js/minigames/warp-lanes.js");
   runRepoScript(sandbox, "js/minigames/black-hole.js");
+  runRepoScript(sandbox, "js/minigames/crash-junction.js");
   return sandbox;
 }
 
-test("MiniGameLab registers all 10 arcade prototypes cleanly", () => {
+test("MiniGameLab registers all 11 arcade prototypes cleanly", () => {
   const sandbox = loadMiniGamesSandbox();
   const games = sandbox.window.MiniGameLab.getGames();
   const ids = Array.from(games, (g) => g.id);
@@ -72,7 +75,8 @@ test("MiniGameLab registers all 10 arcade prototypes cleanly", () => {
     "comet-catcher",
     "star-trail",
     "warp-lanes",
-    "black-hole"
+    "black-hole",
+    "crash-junction"
   ]);
   for (const g of games) {
     assert(typeof g.title === "string" && g.title.length > 0);
@@ -372,4 +376,54 @@ test("Warp Lane Dash teaches jumping, prevents jumping over long walls, and supp
   for (let i = 0; i < 35; i++) inst.update(0.02);
   assert(score > preShotScore, "1-finger swipe down should blast forward crate cleanly");
   inst.draw(ctx, 360, 520);
+});
+
+test("Crash Junction 3D launches off ramp, smashes traffic & buildings, charges Crashbreaker, and finishes cleanly", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const crashSpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "crash-junction");
+  assert(crashSpec, "crash-junction mini-game must be registered");
+
+  const ctx = makeMockCanvasCtx();
+  let score = 0;
+  let endSummary = null;
+  let endScore = 0;
+  const api = {
+    getSize: () => ({ width: 360, height: 520 }),
+    getContainer: () => null,
+    getEquipped: () => ({ shipTrailId: "trail-classic", shipWeaponId: "weapon-laser" }),
+    getSprite: () => null,
+    setScore: (s) => { score = s; },
+    endRun: (s, msg) => {
+      endScore = s;
+      endSummary = msg;
+    },
+    sound: sandbox.window.SoundFX,
+    drawStarfield() {},
+    createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
+  };
+
+  const inst = crashSpec.create(ctx, api);
+  inst.init();
+
+  // Boost down the runway & steer slightly toward tanker/car stack
+  inst.onKeyDown("ArrowUp");
+  inst.onKeyDown("ArrowLeft");
+  for (let i = 0; i < 45; i++) inst.update(0.03);
+  inst.onKeyUp("ArrowLeft");
+  inst.onKeyUp("ArrowUp");
+
+  // Simulate ramp launch + impact + chaos timer + Crashbreaker press
+  for (let i = 0; i < 620 && !endSummary; i++) {
+    if (i === 180 || i === 260) {
+      inst.onKeyDown(" ");
+      inst.onKeyUp(" ");
+    }
+    inst.update(0.04);
+  }
+
+  inst.draw(ctx, 360, 520);
+  inst.destroy();
+  assert(score > 0, `Expected ramp jump & intersection collisions to score points, got ${score}`);
+  assert(endSummary && endSummary.includes("Smashed"), `Expected crash run summary at end of chaos timer, got: ${endSummary}`);
+  assert.equal(endScore, score);
 });

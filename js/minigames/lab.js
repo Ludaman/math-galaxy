@@ -93,6 +93,7 @@ window.MiniGameLab = (function () {
       "warp-lanes": 15,
       "black-hole": 18,
       "solar-duel": 20,
+      "crash-junction": 20,
       "alien-squadron": 25
     };
     const div = divisors[gameId] || 15;
@@ -452,6 +453,7 @@ window.MiniGameLab = (function () {
 
     const api = {
       getSize: () => ({ width: session.width, height: session.height }),
+      getContainer: () => canvas.parentElement || null,
       getEquipped: () => hostContext.getEquipped(),
       getSprite: (kind) => getEquippedSprite(kind, equipped),
       setScore: (s) => updateHudScore(s),

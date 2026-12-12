@@ -40,7 +40,8 @@ function loadAppTestExports(options = {}) {
       "comet-catcher.js",
       "star-trail.js",
       "warp-lanes.js",
-      "black-hole.js"
+      "black-hole.js",
+      "crash-junction.js"
     ]) {
       runRepoScript(sandbox, path.join("js", "minigames", mf));
     }
@@ -466,5 +467,5 @@ test("finishMission renders summary view, rewards, bonus meter, and bonus pass c
   assert.equal(exp.state.bonusCorrectProgress, 0);
   assert.equal(exp.hasBonusPassAvailable(), true);
   assert.equal(sandbox.document.getElementById("summary-bonus-card").classList.contains("hidden"), false);
-  assert.equal(bonusGrid.children.length, 10, "Should offer all 10 mini-game choice buttons");
+  assert.equal(bonusGrid.children.length, 11, "Should offer all 11 mini-game choice buttons");
 });

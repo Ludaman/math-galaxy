@@ -872,6 +872,11 @@ test("Demolition Derby 3D resolves 2D OBB SAT impulses, 5 wall-ride arenas, Spac
   ramInst.update(0.03);
   assert(rp.onWall && rp.y >= 2.0, `Fast car on outer banked wall must ride elevated bowl with traction (onWall=${rp.onWall}, y=${rp.y})`);
 
+  // Permissive pillar/wall glance deflection prevents nose pinning/staring at obstacles
+  rp.x = -22; rp.z = -10.2; rp.y = 0; rp.vx = 0; rp.vz = -14; rp.yaw = 0.15; rp.omega = 0;
+  ramInst.update(0.03);
+  assert(Math.abs(rp.omega) > 0.2, `Hitting pillar slightly angled should glance nose smoothly around obstacle (omega=${rp.omega.toFixed(2)})`);
+
   rp.x = 0; rp.z = 0; rp.y = 0; rp.vx = 0; rp.vz = 0; rp.yaw = 0;
   ramInst.onPointerDown(78, 490, 9); // Pull down on left thumb circle -> reverse (+Z when yaw=0)
   for (let i = 0; i < 12; i++) ramInst.update(0.03);

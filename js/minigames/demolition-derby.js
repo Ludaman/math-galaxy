@@ -1667,9 +1667,16 @@
           const nz = gz / gm;
           const vn = car.vx * nx + car.vz * nz;
           if (vn > 0) {
-            // Preserve tangential speed around the banked bowl & gently nudge inward so cars never pin!
+            // Permissive wall deflection: preserve tangential race speed + glance nose cleanly along wall instead of dead-stopping
             car.vx -= (1 + WALL_BOUNCE) * vn * nx;
             car.vz -= (1 + WALL_BOUNCE) * vn * nz;
+            const tx = -nz;
+            const tz = nx;
+            const noseOut = nAx.fx * nx + nAx.fz * nz;
+            if (noseOut > 0.35 && throttle > 0.05) {
+              const turnDir = nAx.fx * tx + nAx.fz * tz >= 0 ? -1 : 1;
+              car.omega += turnDir * 2.4 * dt * 15;
+            }
             if (car.isPlayer && vn > 9) playSound("hit");
           }
         }
@@ -1709,7 +1716,7 @@
           car.y = floorH;
         }
 
-        // Steel Crush Pillars bounce
+        // Permissive Steel Crush Pillars glance-around (preserve slide momentum & gently steer nose past center)
         for (const p of PILLARS) {
           const dx = car.x - p.x;
           const dz = car.z - p.z;
@@ -1722,8 +1729,12 @@
             car.z = p.z + nz * minR;
             const vn = car.vx * nx + car.vz * nz;
             if (vn < 0) {
-              car.vx -= (1 + WALL_BOUNCE) * vn * nx;
-              car.vz -= (1 + WALL_BOUNCE) * vn * nz;
+              car.vx -= (1 + WALL_BOUNCE * 0.65) * vn * nx;
+              car.vz -= (1 + WALL_BOUNCE * 0.65) * vn * nz;
+              const tx = -nz;
+              const tz = nx;
+              const steerAround = nAx.fx * tx + nAx.fz * tz >= 0 ? -1 : 1;
+              car.omega += steerAround * 1.4;
               if (car.isPlayer && Math.abs(vn) > 7) playSound("hit");
             }
           }
@@ -2055,14 +2066,37 @@
         if (!scene || !camera || !p) return;
         const ax = getObbAxes(p.yaw);
         const alpha = 1 - Math.exp(-7.0 * Math.max(0.008, dt));
-        const desiredCamX = p.x - ax.fx * 16.0;
-        const desiredCamZ = p.z - ax.fz * 16.0;
+        let desiredCamX = p.x - ax.fx * 16.0;
+        let desiredCamZ = p.z - ax.fz * 16.0;
+        let desiredCamY = 12.6 + p.y * 0.85;
+        let desiredLookX = p.x + ax.fx * 5.2;
+        let desiredLookZ = p.z + ax.fz * 5.2;
+
+        // Prevent camera clipping outside perimeter walls ("staring at walls"): keep inside bowl & raise view overhead
+        const camU = desiredCamX / Math.max(10, ARENA_RX - 2.5);
+        const camV = desiredCamZ / Math.max(10, ARENA_RZ - 2.5);
+        const camR = Math.hypot(camU, camV);
+        if (camR > 0.92) {
+          const clampScale = 0.92 / camR;
+          desiredCamX *= clampScale;
+          desiredCamZ *= clampScale;
+          desiredCamY += Math.min(8.5, (camR - 0.85) * 14);
+        }
+
+        const pBowl = getBowlElevation(p.x, p.z);
+        if (pBowl.rNorm > 0.88 && (ax.fx * pBowl.nx + ax.fz * pBowl.nz) > 0.4) {
+          // If car nose is pressed toward outer wall, lift boom & shift look point slightly back toward arena center
+          desiredCamY += 4.2;
+          desiredLookX = lerp(desiredLookX, p.x * 0.65, 0.55);
+          desiredLookZ = lerp(desiredLookZ, p.z * 0.65, 0.55);
+        }
+
         camPos.x = lerp(camPos.x, desiredCamX, alpha);
-        camPos.y = lerp(camPos.y, 12.6 + p.y * 0.45, alpha);
+        camPos.y = lerp(camPos.y, desiredCamY, alpha);
         camPos.z = lerp(camPos.z, desiredCamZ, alpha);
-        camLook.x = lerp(camLook.x, p.x + ax.fx * 5.2, alpha);
+        camLook.x = lerp(camLook.x, desiredLookX, alpha);
         camLook.y = 1.0 + p.y * 0.4;
-        camLook.z = lerp(camLook.z, p.z + ax.fz * 5.2, alpha);
+        camLook.z = lerp(camLook.z, desiredLookZ, alpha);
 
         const sx = (Math.random() - 0.5) * shakeMag * 0.9;
         const sy = (Math.random() - 0.5) * shakeMag * 0.7;

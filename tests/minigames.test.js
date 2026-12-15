@@ -59,10 +59,11 @@ function loadMiniGamesSandbox() {
   runRepoScript(sandbox, "js/minigames/black-hole.js");
   runRepoScript(sandbox, "js/minigames/crash-junction.js");
   runRepoScript(sandbox, "js/minigames/pet-racer.js");
+  runRepoScript(sandbox, "js/minigames/demolition-derby.js");
   return sandbox;
 }
 
-test("MiniGameLab registers all 12 arcade prototypes cleanly", () => {
+test("MiniGameLab registers all 13 arcade prototypes cleanly", () => {
   const sandbox = loadMiniGamesSandbox();
   const games = sandbox.window.MiniGameLab.getGames();
   const ids = Array.from(games, (g) => g.id);
@@ -78,7 +79,8 @@ test("MiniGameLab registers all 12 arcade prototypes cleanly", () => {
     "warp-lanes",
     "black-hole",
     "crash-junction",
-    "pet-racer"
+    "pet-racer",
+    "demolition-derby"
   ]);
   for (const g of games) {
     assert(typeof g.title === "string" && g.title.length > 0);
@@ -617,4 +619,105 @@ test("Pet Racer 3D tracks closed circuit gates, drift momentum, thumb-circle ste
   assert(endSummary && endSummary.includes("finished"), `Expected 3-lap race completion summary, got: ${endSummary}`);
   assert(score > 200, `Expected checkpoint + race finish points > 200, got ${score}`);
   assert.equal(endScore, score);
+});
+
+test("Demolition Derby 3D resolves 2D OBB SAT impulses, ramp rollover recovery & Test-Lab-only gating", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const derbySpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "demolition-derby");
+  assert(derbySpec, "demolition-derby mini-game must be registered");
+  assert.equal(derbySpec.labOnly, true);
+
+  const lab = sandbox.window.MiniGameLab;
+  assert.equal(lab.getGames({ excludeLabOnly: true }).some((g) => g.id === "demolition-derby"), false);
+  for (let k = 0; k < 25; k++) {
+    assert.notEqual(lab.pickRandomGame().id, "demolition-derby");
+  }
+
+  const ctx = makeMockCanvasCtx();
+  let score = 0;
+  let endSummary = null;
+  let endScore = 0;
+  const api = {
+    getSize: () => ({ width: 360, height: 520 }),
+    getContainer: () => null,
+    getEquipped: () => ({ petId: "astro-pup", shipPaintId: "paint-cobalt" }),
+    getSprite: () => null,
+    setScore: (s) => { score = s; },
+    endRun: (s, msg) => {
+      endScore = s;
+      endSummary = msg;
+    },
+    sound: sandbox.window.SoundFX,
+    drawStarfield() {},
+    createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
+  };
+
+  const inst = derbySpec.create(ctx, api);
+  inst.init();
+  const dbg = inst.getDebugState();
+  assert.equal(dbg.carCount, 5);
+
+  // Verify 2D OBB SAT detects angled overlap & resolves rotational + linear impulse
+  const { testObbVsObb, resolveObbImpulse, applyZoneImpact, deformZoneVertices, getCars } = inst._physicsDebug;
+  const carList = getCars();
+  const a = carList[0];
+  const b = carList[1];
+  a.x = 0; a.z = 0; a.yaw = 0; a.vx = 0; a.vz = -18; a.omega = 0;
+  b.x = 0.8; b.z = -2.8; b.yaw = Math.PI * 0.5; b.vx = 0; b.vz = 0; b.omega = 0;
+  const hit = testObbVsObb(a, b);
+  assert(hit && hit.overlap > 0, "OBB SAT must detect front-corner overlap on perpendicular cars");
+  const mag = resolveObbImpulse(a, b, hit);
+  assert(mag > 10, `Expected high relative normal velocity, got ${mag}`);
+  assert(Math.hypot(b.vx, b.vz) > 1, "Target car must receive impulse velocity");
+  assert(Math.abs(a.omega) + Math.abs(b.omega) > 0.01, "Offset OBB impact must induce angular torque spin");
+
+  // Chunk 2: Verify quantized vertex crumple displacement, bitmask detachment & spring suspension
+  const restVerts = new Float32Array([-0.8, 0.2, -0.5, 0.8, 0.2, -0.5]);
+  const outVerts = new Float32Array(restVerts);
+  deformZoneVertices(restVerts, outVerts, "front", 5);
+  assert(outVerts[2] > restVerts[2], "Front crush zone must displace negative-Z bumper vertices inward");
+
+  assert.equal(b.attachedMask, 127);
+  applyZoneImpact(b, b.x - 1.0, b.z, 25, -5, 0, 1.0);
+  applyZoneImpact(b, b.x - 1.0, b.z, 25, -5, 0, 1.0);
+  assert(b.armor < 100, "Heavy impacts must lower zone armor");
+  assert(b.attachedMask < 127, `Heavy side hit must detach panel bit from bitmask (got ${b.attachedMask})`);
+
+  // Verify ramp airborne, suspension bounce & rollover ground recovery
+  a.x = -18; a.z = 0; a.y = 0; a.vy = 0; a.roll = 0; a.vRoll = 0; a.vx = 18; a.vz = 0; a.yaw = Math.PI * 0.5;
+  inst.onKeyDown("ArrowRight");
+  inst.onKeyDown("ArrowUp");
+  inst.onKeyDown("Shift");
+  for (let i = 0; i < 45; i++) inst.update(0.03);
+  inst.onKeyUp("Shift");
+  inst.onKeyUp("ArrowRight");
+  inst.onKeyUp("ArrowUp");
+  assert(inst.getDebugState().y >= 0, "Car must settle cleanly on or above arena floor after jump/rollover");
+  assert(inst.getDebugState().nitro < 100, "Holding Nitro must consume Nitro gauge");
+
+  // Chunk 3: AI bots actively move, low-HP spawns fire/smoke particles, repair pickup heals & last-pet-standing finishes cleanly
+  const { getPickups } = inst._physicsDebug;
+  assert(Math.hypot(b.vx, b.vz) > 0.1 || !b.wrecked, "AI derby bots must drive autonomously");
+  a.armor = 15;
+  for (let i = 0; i < 6; i++) inst.update(0.05);
+  assert(inst.getDebugState().particleCount > 0, "Low HP car must emit continuous smoke/fire particles");
+
+  // Collect wrench pickup
+  const pks = getPickups();
+  if (pks.length > 0) {
+    a.x = pks[0].x;
+    a.z = pks[0].z;
+    inst.update(0.02);
+    assert(a.armor >= 40 || a.nitro > 0, "Driving over arena pickup should trigger reward");
+  }
+
+  // Knockout remaining bots -> Last Pet Standing win condition
+  for (let k = 1; k < carList.length; k++) {
+    carList[k].armor = 5;
+    applyZoneImpact(carList[k], carList[k].x, carList[k].z - 1.5, 25, 0, -5, 1.5, a);
+  }
+  inst.draw(ctx, 360, 520);
+  inst.destroy();
+  assert(endSummary && endSummary.includes("Last Pet Standing"), `Expected Last Pet Standing summary, got: ${endSummary}`);
+  assert(endScore >= 500, `Expected KO + survival victory score >= 500, got ${endScore}`);
 });

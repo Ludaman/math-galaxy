@@ -34,6 +34,9 @@ window.SoundFX = (function () {
   }
 
   return {
+    getAudioContext() {
+      return ensureCtx();
+    },
     setMuted(val) {
       muted = !!val;
     },

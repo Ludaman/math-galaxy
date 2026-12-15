@@ -1,0 +1,1849 @@
+// Demolition Derby 3D (Three.js OBB SAT Collision, Crush Zones & Arena Brawl — Test Lab Only)
+(function () {
+  const DEFAULT_PETS = [
+    { id: "astro-pup", name: "Astro Pup" },
+    { id: "cosmo-cat", name: "Cosmo Cat" },
+    { id: "byte-bunny", name: "Byte Bunny" },
+    { id: "star-fox", name: "Star Fox" },
+    { id: "luna-panda", name: "Luna Panda" },
+    { id: "nebula-dino", name: "Nebula Dino" }
+  ];
+
+  const DERBY_LIVERIES = [
+    { body: "#38bdf8", accent: "#fde047" },
+    { body: "#ef4444", accent: "#ffffff" },
+    { body: "#22c55e", accent: "#fde047" },
+    { body: "#a855f7", accent: "#67e8f9" },
+    { body: "#f97316", accent: "#0f172a" }
+  ];
+
+  window.MiniGameLab.registerGame({
+    id: "demolition-derby",
+    title: "Demolition Derby 3D",
+    icon: "🛡️",
+    labOnly: true,
+    tagline:
+      "Old-school Three.js demolition derby! Custom 2D OBB physics, rollover ramps, crush zones & Math Galaxy pet drivers.",
+    controlsHint:
+      "Desktop: WASD/Arrows + Space Spin/Brake • Mobile: Left Thumb Circle + Right Handbrake/Drive",
+    create(ctx, api) {
+      const ARENA_RX = 38;
+      const ARENA_RZ = 30;
+      const WALL_BOUNCE = 0.58;
+      const CAR_HALF_W = 1.1;
+      const CAR_HALF_L = 2.05;
+      const CAR_MASS = 1.0;
+      const CAR_INERTIA = 2.1;
+
+      const BIT_FRONT_BUMPER = 1;
+      const BIT_REAR_BUMPER = 2;
+      const BIT_LEFT_PANEL = 4;
+      const BIT_RIGHT_PANEL = 8;
+      const BIT_SPOILER = 16;
+      const BIT_WHEEL_FL = 32;
+      const BIT_WHEEL_FR = 64;
+      const FULL_PARTS_MASK = 127;
+      const MAX_DEBRIS = 28;
+
+      const PILLARS = [
+        { x: 0, z: -11.5, r: 2.5 },
+        { x: 0, z: 11.5, r: 2.5 }
+      ];
+      const RAMPS = [
+        { x: -18, z: 0, halfW: 3.4, halfL: 4.4, dirX: 1 },
+        { x: 18, z: 0, halfW: 3.4, halfL: 4.4, dirX: -1 }
+      ];
+
+      const keys = { left: false, right: false, up: false, down: false, brake: false, boost: false };
+      const activePointers = new Map();
+
+      let w = 360;
+      let h = 520;
+      let renderer = null;
+      let scene = null;
+      let camera = null;
+      let worldGroup = null;
+
+      const createdGeometries = [];
+      const createdMaterials = [];
+      const createdTextures = [];
+      let sharedGeos = null;
+      let sharedMats = null;
+
+      const cars = [];
+      const debrisPool = [];
+      const pickups = [];
+      const particlePool = [];
+      let playerIdx = 0;
+      let phase = "brawl"; // "brawl" | "done"
+      let score = 0;
+      let elapsed = 0;
+      let hitCount = 0;
+      let koCount = 0;
+      let combo = 1;
+      let comboTimer = 0;
+      let pickupSpawnTimer = 1.5;
+      let sfxCooldown = 0;
+      let shakeMag = 0;
+
+      // Web Audio synthesized engine hum & noise crunch buffer
+      let engineOsc = null;
+      let engineGain = null;
+      let engineFilter = null;
+      let crunchBuffer = null;
+
+      // Mobile virtual thumb circle + right-hand brake/boost state
+      const joy = { active: false, dx: 0, dy: 0, mag: 0 };
+      let touchBrake = false;
+      let touchBoost = false;
+
+      const camPos = { x: 0, y: 14, z: 32 };
+      const camLook = { x: 0, y: 1, z: 0 };
+
+      function trackGeo(g) {
+        createdGeometries.push(g);
+        return g;
+      }
+
+      function trackMat(m) {
+        createdMaterials.push(m);
+        return m;
+      }
+
+      function trackTex(t) {
+        createdTextures.push(t);
+        return t;
+      }
+
+      function wrapAngle(a) {
+        let out = a;
+        while (out > Math.PI) out -= Math.PI * 2;
+        while (out < -Math.PI) out += Math.PI * 2;
+        return out;
+      }
+
+      function initAudioEngine() {
+        if (!api.sound || typeof api.sound.getAudioContext !== "function") return;
+        const audio = api.sound.getAudioContext();
+        if (!audio || typeof audio.createOscillator !== "function") return;
+        if (engineOsc) return;
+        try {
+          engineOsc = audio.createOscillator();
+          engineFilter = audio.createBiquadFilter();
+          engineGain = audio.createGain();
+          engineOsc.type = "sawtooth";
+          engineOsc.frequency.setValueAtTime(55, audio.currentTime);
+          engineFilter.type = "lowpass";
+          engineFilter.frequency.setValueAtTime(240, audio.currentTime);
+          engineGain.gain.setValueAtTime(0.015, audio.currentTime);
+          engineOsc.connect(engineFilter);
+          engineFilter.connect(engineGain);
+          engineGain.connect(audio.destination);
+          engineOsc.start();
+
+          if (!crunchBuffer && typeof audio.createBuffer === "function") {
+            const len = Math.floor(audio.sampleRate * 0.24);
+            crunchBuffer = audio.createBuffer(1, len, audio.sampleRate);
+            const data = crunchBuffer.getChannelData(0);
+            for (let i = 0; i < len; i++) {
+              data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.8);
+            }
+          }
+        } catch (e) {
+          stopAudioEngine();
+        }
+      }
+
+      function updateAudioEngine(speed, isNitro) {
+        if (!engineOsc || !engineGain || !engineFilter) return;
+        const muted = api.sound && api.sound.isMuted && api.sound.isMuted();
+        const audio = api.sound && api.sound.getAudioContext ? api.sound.getAudioContext() : null;
+        if (!audio || muted || phase !== "brawl") {
+          engineGain.gain.setTargetAtTime(0, audio ? audio.currentTime : 0, 0.05);
+          return;
+        }
+        const t = audio.currentTime;
+        const ratio = Math.min(1.4, speed / 26);
+        engineOsc.frequency.setTargetAtTime(52 + ratio * 75 + (isNitro ? 35 : 0), t, 0.06);
+        engineFilter.frequency.setTargetAtTime(220 + ratio * 520 + (isNitro ? 360 : 0), t, 0.06);
+        engineGain.gain.setTargetAtTime(0.018 + ratio * 0.025, t, 0.06);
+      }
+
+      function playCrashCrunch(impactMag) {
+        if (sfxCooldown > 0) return;
+        sfxCooldown = 0.08;
+        const audio = api.sound && api.sound.getAudioContext ? api.sound.getAudioContext() : null;
+        if (!audio || !crunchBuffer) {
+          playSound("hit");
+          return;
+        }
+        try {
+          const t = audio.currentTime;
+          const intensity = Math.min(1.0, impactMag / 22);
+          const src = audio.createBufferSource();
+          src.buffer = crunchBuffer;
+          const bp = audio.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.setValueAtTime(550 + intensity * 650, t);
+          const g = audio.createGain();
+          g.gain.setValueAtTime(0.09 + intensity * 0.14, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+          src.connect(bp);
+          bp.connect(g);
+          g.connect(audio.destination);
+          src.start(t);
+
+          const osc = audio.createOscillator();
+          const og = audio.createGain();
+          osc.type = "sine";
+          osc.frequency.setValueAtTime(115, t);
+          osc.frequency.exponentialRampToValueAtTime(36, t + 0.16);
+          og.gain.setValueAtTime(0.14 + intensity * 0.14, t);
+          og.gain.exponentialRampToValueAtTime(0.001, t + 0.17);
+          osc.connect(og);
+          og.connect(audio.destination);
+          osc.start(t);
+          osc.stop(t + 0.18);
+        } catch (e) {
+          playSound("hit");
+        }
+      }
+
+      function stopAudioEngine() {
+        try {
+          if (engineOsc) {
+            engineOsc.stop();
+            engineOsc.disconnect();
+          }
+          if (engineFilter) engineFilter.disconnect();
+          if (engineGain) engineGain.disconnect();
+        } catch (e) {
+          // Ignore already stopped audio nodes
+        }
+        engineOsc = null;
+        engineFilter = null;
+        engineGain = null;
+      }
+
+      function createParticleTexture(kind) {
+        if (typeof document === "undefined" || !window.THREE) return null;
+        const c = document.createElement("canvas");
+        c.width = 64;
+        c.height = 64;
+        const g = c.getContext("2d");
+        if (!g) return null;
+        const grad = g.createRadialGradient(32, 32, 2, 32, 32, 30);
+        if (kind === "spark") {
+          grad.addColorStop(0, "#ffffff");
+          grad.addColorStop(0.4, "#fde047");
+          grad.addColorStop(1, "rgba(249,115,22,0)");
+        } else if (kind === "fire") {
+          grad.addColorStop(0, "#fef08a");
+          grad.addColorStop(0.45, "#f97316");
+          grad.addColorStop(1, "rgba(220,38,38,0)");
+        } else if (kind === "smoke") {
+          grad.addColorStop(0, "rgba(71,85,105,0.85)");
+          grad.addColorStop(1, "rgba(15,23,42,0)");
+        } else {
+          grad.addColorStop(0, "rgba(180,83,9,0.75)");
+          grad.addColorStop(1, "rgba(120,53,15,0)");
+        }
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 64, 64);
+        return trackTex(new window.THREE.CanvasTexture(c));
+      }
+
+      function spawnSpriteParticles(kind, x, y, z, count, spread) {
+        const sc = spread || 4;
+        for (let i = 0; i < count; i++) {
+          if (particlePool.length >= 90) {
+            const old = particlePool.shift();
+            if (old && old.sprite && worldGroup) worldGroup.remove(old.sprite);
+          }
+          let sprite = null;
+          if (worldGroup && window.THREE && sharedMats && sharedMats.particles && sharedMats.particles[kind]) {
+            const mat = trackMat(sharedMats.particles[kind].clone());
+            sprite = new window.THREE.Sprite(mat);
+            sprite.position.set(x, y, z);
+            const sz = kind === "smoke" ? 1.5 : kind === "fire" ? 1.25 : 0.7;
+            sprite.scale.set(sz, sz, 1);
+            worldGroup.add(sprite);
+          }
+          particlePool.push({
+            kind,
+            x,
+            y,
+            z,
+            vx: (Math.random() - 0.5) * sc,
+            vy: (kind === "smoke" ? 2.4 : 4.2) + Math.random() * 3.5,
+            vz: (Math.random() - 0.5) * sc,
+            life: kind === "smoke" ? 0.85 : 0.48,
+            maxLife: kind === "smoke" ? 0.85 : 0.48,
+            sprite
+          });
+        }
+      }
+
+      function playSound(kind) {
+        if (!api.sound || sfxCooldown > 0) return;
+        if (kind === "hit") {
+          api.sound.wrong && api.sound.wrong();
+          sfxCooldown = 0.08;
+        } else if (kind === "ko") {
+          api.sound.unlock && api.sound.unlock();
+          sfxCooldown = 0.14;
+        } else if (kind === "click") {
+          api.sound.click && api.sound.click();
+          sfxCooldown = 0.06;
+        }
+      }
+
+      // Forward is (sin(yaw), -cos(yaw)); Right is (cos(yaw), sin(yaw))
+      function getObbAxes(yaw) {
+        const s = Math.sin(yaw);
+        const c = Math.cos(yaw);
+        return {
+          fx: s,
+          fz: -c,
+          rx: c,
+          rz: s
+        };
+      }
+
+      function getObbCorners(car) {
+        const ax = getObbAxes(car.yaw);
+        const hw = car.halfW;
+        const hl = car.halfL;
+        return [
+          { x: car.x + ax.fx * hl - ax.rx * hw, z: car.z + ax.fz * hl - ax.rz * hw },
+          { x: car.x + ax.fx * hl + ax.rx * hw, z: car.z + ax.fz * hl + ax.rz * hw },
+          { x: car.x - ax.fx * hl + ax.rx * hw, z: car.z - ax.fz * hl + ax.rz * hw },
+          { x: car.x - ax.fx * hl - ax.rx * hw, z: car.z - ax.fz * hl - ax.rz * hw }
+        ];
+      }
+
+      function testObbVsObb(a, b) {
+        const axA = getObbAxes(a.yaw);
+        const axB = getObbAxes(b.yaw);
+        const dx = b.x - a.x;
+        const dz = b.z - a.z;
+
+        const axes = [
+          [axA.rx, axA.rz],
+          [axA.fx, axA.fz],
+          [axB.rx, axB.rz],
+          [axB.fx, axB.fz]
+        ];
+
+        let minOverlap = Infinity;
+        let nx = 0;
+        let nz = 0;
+
+        for (let i = 0; i < 4; i++) {
+          const ux = axes[i][0];
+          const uz = axes[i][1];
+          const dist = Math.abs(dx * ux + dz * uz);
+          const rA =
+            a.halfW * Math.abs(axA.rx * ux + axA.rz * uz) +
+            a.halfL * Math.abs(axA.fx * ux + axA.fz * uz);
+          const rB =
+            b.halfW * Math.abs(axB.rx * ux + axB.rz * uz) +
+            b.halfL * Math.abs(axB.fx * ux + axB.fz * uz);
+          const overlap = rA + rB - dist;
+          if (overlap <= 0) return null;
+          if (overlap < minOverlap) {
+            minOverlap = overlap;
+            const sign = dx * ux + dz * uz >= 0 ? 1 : -1;
+            nx = ux * sign;
+            nz = uz * sign;
+          }
+        }
+
+        // Approximate contact point from deepest corner across A & B
+        let contactX = (a.x + b.x) * 0.5;
+        let contactZ = (a.z + b.z) * 0.5;
+        let deepest = -Infinity;
+        for (const c of getObbCorners(b)) {
+          const d = (a.x - c.x) * nx + (a.z - c.z) * nz;
+          if (d > deepest) {
+            deepest = d;
+            contactX = c.x;
+            contactZ = c.z;
+          }
+        }
+        for (const c of getObbCorners(a)) {
+          const d = (c.x - b.x) * nx + (c.z - b.z) * nz;
+          if (d > deepest) {
+            deepest = d;
+            contactX = c.x;
+            contactZ = c.z;
+          }
+        }
+
+        return { overlap: minOverlap, nx, nz, contactX, contactZ };
+      }
+
+      function resolveObbImpulse(a, b, hit) {
+        const nx = hit.nx;
+        const nz = hit.nz;
+
+        // Positional separation weighted by inverse mass
+        const totalInvMass = a.invMass + b.invMass || 1;
+        const corr = hit.overlap / totalInvMass;
+        a.x -= nx * corr * a.invMass;
+        a.z -= nz * corr * a.invMass;
+        b.x += nx * corr * b.invMass;
+        b.z += nz * corr * b.invMass;
+
+        const rAx = hit.contactX - a.x;
+        const rAz = hit.contactZ - a.z;
+        const rBx = hit.contactX - b.x;
+        const rBz = hit.contactZ - b.z;
+
+        const vAx = a.vx - a.omega * rAz;
+        const vAz = a.vz + a.omega * rAx;
+        const vBx = b.vx - b.omega * rBz;
+        const vBz = b.vz + b.omega * rBx;
+
+        const rvx = vBx - vAx;
+        const rvz = vBz - vAz;
+        const relVelN = rvx * nx + rvz * nz;
+        if (relVelN > 0) return 0;
+
+        const rACrossN = rAx * nz - rAz * nx;
+        const rBCrossN = rBx * nz - rBz * nx;
+        const denomN =
+          a.invMass +
+          b.invMass +
+          rACrossN * rACrossN * a.invInertia +
+          rBCrossN * rBCrossN * b.invInertia;
+        const restitution = 0.42;
+        const j = (-(1 + restitution) * relVelN) / (denomN || 1);
+
+        a.vx -= j * nx * a.invMass;
+        a.vz -= j * nz * a.invMass;
+        a.omega -= j * rACrossN * a.invInertia;
+
+        b.vx += j * nx * b.invMass;
+        b.vz += j * nz * b.invMass;
+        b.omega += j * rBCrossN * b.invInertia;
+
+        // Tangential Coulomb friction impulse
+        const tx = -nz;
+        const tz = nx;
+        const relVelT = rvx * tx + rvz * tz;
+        const rACrossT = rAx * tz - rAz * tx;
+        const rBCrossT = rBx * tz - rBz * tx;
+        const denomT =
+          a.invMass +
+          b.invMass +
+          rACrossT * rACrossT * a.invInertia +
+          rBCrossT * rBCrossT * b.invInertia;
+        let jt = -relVelT / (denomT || 1);
+        const mu = 0.32;
+        jt = Math.max(-j * mu, Math.min(j * mu, jt));
+
+        a.vx -= jt * tx * a.invMass;
+        a.vz -= jt * tz * a.invMass;
+        a.omega -= jt * rACrossT * a.invInertia;
+
+        b.vx += jt * tx * b.invMass;
+        b.vz += jt * tz * b.invMass;
+        b.omega += jt * rBCrossT * b.invInertia;
+
+        // Trigger lightweight rollover pop on very hard lateral T-bones!
+        const impactMag = Math.abs(relVelN);
+        if (impactMag > 14.5) {
+          const axA = getObbAxes(a.yaw);
+          const axB = getObbAxes(b.yaw);
+          if (Math.abs(axA.rx * nx + axA.rz * nz) > 0.6) {
+            a.vy = Math.max(a.vy, Math.min(7.5, impactMag * 0.3));
+            a.vRoll += (axA.rx * nx + axA.rz * nz) * -4.2;
+          }
+          if (Math.abs(axB.rx * nx + axB.rz * nz) > 0.6) {
+            b.vy = Math.max(b.vy, Math.min(7.5, impactMag * 0.3));
+            b.vRoll += (axB.rx * nx + axB.rz * nz) * 4.2;
+          }
+        }
+        return impactMag;
+      }
+
+      function createDirtTexture() {
+        if (typeof document === "undefined" || !window.THREE) return null;
+        const c = document.createElement("canvas");
+        c.width = 256;
+        c.height = 256;
+        const g = c.getContext("2d");
+        if (!g) return null;
+        g.fillStyle = "#78350f";
+        g.fillRect(0, 0, 256, 256);
+        g.fillStyle = "#92400e";
+        for (let i = 0; i < 160; i++) {
+          g.fillRect((i * 53) % 250, (i * 97) % 250, 6, 4);
+        }
+        g.strokeStyle = "rgba(41, 18, 6, 0.35)";
+        g.lineWidth = 8;
+        g.beginPath();
+        g.arc(128, 128, 86, 0, Math.PI * 2);
+        g.stroke();
+        const tex = new window.THREE.CanvasTexture(c);
+        const rep = window.THREE.RepeatWrapping || 1000;
+        tex.wrapS = rep;
+        tex.wrapT = rep;
+        return trackTex(tex);
+      }
+
+      function createPetDriverTexture(petId, accentColor) {
+        if (typeof document === "undefined" || !window.THREE) return null;
+        const c = document.createElement("canvas");
+        c.width = 128;
+        c.height = 128;
+        const g = c.getContext("2d");
+        if (!g) return null;
+
+        g.fillStyle = accentColor || "#38bdf8";
+        g.beginPath();
+        g.arc(64, 68, 42, 0, Math.PI * 2);
+        g.fill();
+        g.lineWidth = 6;
+        g.strokeStyle = "#ffffff";
+        g.stroke();
+        g.fillStyle = "#0f172a";
+        g.beginPath();
+        g.arc(50, 62, 6, 0, Math.PI * 2);
+        g.arc(78, 62, 6, 0, Math.PI * 2);
+        g.fill();
+
+        const tex = new window.THREE.CanvasTexture(c);
+        trackTex(tex);
+
+        if (window.SVGRenderer && typeof window.SVGRenderer.renderPet === "function" && typeof Image !== "undefined") {
+          const svg = window.SVGRenderer.renderPet({ petId });
+          const withXmlns = svg
+            .trim()
+            .replace("<svg ", '<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" ');
+          const img = new Image();
+          img.onload = () => {
+            g.clearRect(0, 0, 128, 128);
+            g.drawImage(img, 0, 0, 128, 128);
+            tex.needsUpdate = true;
+          };
+          img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(withXmlns);
+        }
+        return tex;
+      }
+
+      function deformZoneVertices(restArr, outArr, zoneName, bucket) {
+        if (!restArr || !outArr || bucket <= 0) return;
+        const factor = Math.min(1.0, bucket / 10);
+        for (let i = 0; i < restArr.length; i += 3) {
+          const rx = restArr[i];
+          const ry = restArr[i + 1];
+          const rz = restArr[i + 2];
+          const wrinkle = 0.58 + 0.42 * Math.sin(rx * 6.8 + ry * 9.2 + rz * 7.4);
+          const dent = factor * 0.34 * wrinkle;
+          let ox = rx;
+          let oy = ry;
+          let oz = rz;
+          if (zoneName === "front" && rz <= 0.1) {
+            oz += dent * (1.0 - Math.min(1, Math.abs(rz + 0.65)));
+            oy += dent * 0.25;
+          } else if (zoneName === "rear" && rz >= -0.1) {
+            oz -= dent * (1.0 - Math.min(1, Math.abs(rz - 0.65)));
+            oy += dent * 0.22;
+          } else if (zoneName === "left" && rx <= 0.05) {
+            ox += dent * 0.65;
+            oy += dent * 0.18;
+          } else if (zoneName === "right" && rx >= -0.05) {
+            ox -= dent * 0.65;
+            oy += dent * 0.18;
+          }
+          outArr[i] = ox;
+          outArr[i + 1] = oy;
+          outArr[i + 2] = oz;
+        }
+      }
+
+      function ejectDebrisPiece(car, partKey, pushX, pushZ) {
+        if (!worldGroup || !window.THREE) return;
+        const src = car.subParts && car.subParts[partKey];
+        if (!src) return;
+        if (debrisPool.length >= MAX_DEBRIS) {
+          const oldest = debrisPool.shift();
+          if (oldest && oldest.mesh && worldGroup) worldGroup.remove(oldest.mesh);
+        }
+        const clone = src.clone();
+        clone.visible = true;
+        clone.position.set(
+          car.x + (Math.random() - 0.5) * 1.4,
+          Math.max(0.6, car.y + 0.9),
+          car.z + (Math.random() - 0.5) * 1.4
+        );
+        worldGroup.add(clone);
+        debrisPool.push({
+          mesh: clone,
+          x: clone.position.x,
+          y: clone.position.y,
+          z: clone.position.z,
+          vx: (pushX || 0) * 0.55 + (Math.random() - 0.5) * 10,
+          vy: 5.5 + Math.random() * 6.5,
+          vz: (pushZ || 0) * 0.55 + (Math.random() - 0.5) * 10,
+          vrX: (Math.random() - 0.5) * 10,
+          vrY: (Math.random() - 0.5) * 10,
+          vrZ: (Math.random() - 0.5) * 10,
+          ttl: 3.4
+        });
+      }
+
+      function applyZoneImpact(car, contactX, contactZ, impactMag, pushX, pushZ, damageMult, attacker) {
+        if (!car || impactMag < 2.2) return;
+        if (attacker && attacker !== car) car.lastAttacker = attacker;
+        const dx = contactX - car.x;
+        const dz = contactZ - car.z;
+        const ax = getObbAxes(car.yaw);
+        const fwdDot = dx * ax.fx + dz * ax.fz;
+        const rightDot = dx * ax.rx + dz * ax.rz;
+
+        let zoneName = "front";
+        if (Math.abs(fwdDot) * 0.65 >= Math.abs(rightDot)) {
+          zoneName = fwdDot >= 0 ? "front" : "rear";
+        } else {
+          zoneName = rightDot >= 0 ? "right" : "left";
+        }
+
+        const rawDmg = Math.min(26, impactMag * 0.95) * (damageMult || 1.0);
+        // Stronger nose bumper reduces self-damage slightly on clean head-on rams
+        const zoneFactor = zoneName === "front" ? 0.62 : 1.0;
+        const finalDmg = rawDmg * zoneFactor;
+        car.armor = Math.max(0, car.armor - finalDmg);
+        car.zones[zoneName] += rawDmg;
+
+        // Suspension hit shock
+        car.vSuspBounce -= Math.min(5.0, impactMag * 0.25);
+        car.vPitch += (zoneName === "front" ? 1 : -1) * Math.min(3.5, impactMag * 0.2);
+
+        // Quantized 10% step vertex crumple + panel charring
+        const nextBucket = Math.min(10, Math.floor((car.zones[zoneName] / 34) * 10));
+        if (nextBucket > car.quantized[zoneName]) {
+          car.quantized[zoneName] = nextBucket;
+          const panel = car.crushPanels && car.crushPanels[zoneName];
+          if (panel && panel.posAttr && panel.restPos) {
+            deformZoneVertices(panel.restPos, panel.posAttr.array, zoneName, nextBucket);
+            panel.posAttr.needsUpdate = true;
+            if (panel.geo && panel.geo.computeVertexNormals) panel.geo.computeVertexNormals();
+            if (panel.mat && window.THREE) {
+              const base = new window.THREE.Color(car.livery.body);
+              const charred = new window.THREE.Color("#1e293b");
+              panel.mat.color.copy(base).lerp(charred, Math.min(0.8, nextBucket * 0.075));
+              panel.mat.roughness = Math.min(0.95, 0.42 + nextBucket * 0.05);
+            }
+          }
+        }
+
+        // Bitmask detachable sub-parts on heavy zone trauma
+        const zVal = car.zones[zoneName];
+        const checks = [
+          [BIT_FRONT_BUMPER, "frontBumper", zoneName === "front" && zVal >= 16],
+          [BIT_WHEEL_FL, "wheelFL", zoneName === "front" && zVal >= 34],
+          [BIT_REAR_BUMPER, "rearBumper", zoneName === "rear" && zVal >= 16],
+          [BIT_SPOILER, "spoiler", zoneName === "rear" && zVal >= 30],
+          [BIT_LEFT_PANEL, "leftPanel", zoneName === "left" && zVal >= 20],
+          [BIT_RIGHT_PANEL, "rightPanel", zoneName === "right" && zVal >= 20],
+          [BIT_WHEEL_FR, "wheelFR", zoneName === "right" && zVal >= 34]
+        ];
+        for (const [bit, key, shouldDetach] of checks) {
+          if (shouldDetach && (car.attachedMask & bit) !== 0) {
+            car.attachedMask &= ~bit;
+            if (car.subParts && car.subParts[key]) {
+              car.subParts[key].visible = false;
+            }
+            ejectDebrisPiece(car, key, pushX, pushZ);
+          }
+        }
+
+        if (car.armor <= 0 && !car.wrecked) {
+          car.wrecked = true;
+          car.armor = 0;
+          spawnSpriteParticles("fire", car.x, 1.0, car.z, 12, 9);
+          spawnSpriteParticles("smoke", car.x, 1.4, car.z, 8, 7);
+          if (car.lastAttacker && car.lastAttacker.isPlayer) {
+            koCount++;
+            comboTimer = 4.5;
+            const koPts = 250 * combo;
+            combo = Math.min(4, combo + 1);
+            score += koPts;
+            api.setScore(score);
+            car.lastAttacker.nitro = Math.min(100, car.lastAttacker.nitro + 30);
+            playSound("ko");
+          }
+          checkEndOfDerby();
+        }
+      }
+
+      function checkEndOfDerby() {
+        if (phase === "done") return;
+        const p = cars[playerIdx];
+        if (!p) return;
+        if (p.wrecked) {
+          phase = "done";
+          stopAudioEngine();
+          api.endRun(score, `Wrecked after ${hitCount} hits & ${koCount} knockouts!`);
+          return;
+        }
+        const aliveBots = cars.filter((c) => !c.isPlayer && !c.wrecked).length;
+        if (aliveBots === 0) {
+          phase = "done";
+          score += 500;
+          api.setScore(score);
+          playSound("ko");
+          stopAudioEngine();
+          api.endRun(score, `${p.petName} is Last Pet Standing! 1st 🏆 (${koCount} KOs)`);
+        }
+      }
+
+      function buildDerbyCarMesh(livery, petId) {
+        if (!window.THREE || !sharedGeos) {
+          return { root: null, sprung: null, driver: null, crushPanels: null, subParts: null };
+        }
+        const THREE = window.THREE;
+        const root = new THREE.Group();
+        const sprung = new THREE.Group();
+        root.add(sprung);
+
+        const trimMat = trackMat(
+          new THREE.MeshStandardMaterial({ color: livery.accent, roughness: 0.38, metalness: 0.35 })
+        );
+
+        // Reinforced inner steel frame
+        const chassis = new THREE.Mesh(sharedGeos.unitBox, sharedMats.steel);
+        chassis.scale.set(1.92, 0.34, 3.6);
+        chassis.position.y = 0.42;
+        sprung.add(chassis);
+
+        // Subdivided Crush Panels (front, rear, left, right) with independent cloned vertices & rest snapshots
+        function makePanel(baseGeo, px, py, pz) {
+          const geo = trackGeo(baseGeo.clone());
+          const mat = trackMat(
+            new THREE.MeshStandardMaterial({ color: livery.body, roughness: 0.42, metalness: 0.25 })
+          );
+          const mesh = new THREE.Mesh(geo, mat);
+          mesh.position.set(px, py, pz);
+          sprung.add(mesh);
+          const posAttr = geo.attributes && geo.attributes.position ? geo.attributes.position : null;
+          const restPos = posAttr ? new Float32Array(posAttr.array) : null;
+          return { mesh, geo, mat, posAttr, restPos };
+        }
+
+        const crushPanels = {
+          front: makePanel(sharedGeos.panelEnd, 0, 0.72, -1.2),
+          rear: makePanel(sharedGeos.panelEnd, 0, 0.72, 1.2),
+          left: makePanel(sharedGeos.panelSide, -0.94, 0.74, 0),
+          right: makePanel(sharedGeos.panelSide, 0.94, 0.74, 0)
+        };
+
+        // Detachable bitmask sub-parts
+        const frontBumper = new THREE.Mesh(sharedGeos.unitBox, trimMat);
+        frontBumper.scale.set(2.16, 0.34, 0.3);
+        frontBumper.position.set(0, 0.54, -2.02);
+        sprung.add(frontBumper);
+
+        const rearBumper = new THREE.Mesh(sharedGeos.unitBox, trimMat);
+        rearBumper.scale.set(2.16, 0.34, 0.3);
+        rearBumper.position.set(0, 0.54, 2.02);
+        sprung.add(rearBumper);
+
+        const spoiler = new THREE.Mesh(sharedGeos.unitBox, trimMat);
+        spoiler.scale.set(1.88, 0.14, 0.42);
+        spoiler.position.set(0, 1.18, 1.72);
+        sprung.add(spoiler);
+
+        // Open roll cage hoops + roof rails around pet driver
+        for (const rz of [-0.45, 0.55]) {
+          const hoop = new THREE.Mesh(sharedGeos.cageHoop, sharedMats.steel);
+          hoop.position.set(0, 1.0, rz);
+          sprung.add(hoop);
+        }
+        for (const rx of [-0.72, 0.72]) {
+          const bar = new THREE.Mesh(sharedGeos.unitBox, sharedMats.steel);
+          bar.scale.set(0.12, 0.12, 1.1);
+          bar.position.set(rx, 1.66, 0.05);
+          sprung.add(bar);
+        }
+
+        // Grounded wheels anchored to root (independent of sprung chassis squash/tilt!)
+        function makeWheel(wx, wy, wz) {
+          const wMesh = new THREE.Mesh(sharedGeos.wheel, sharedMats.tire);
+          wMesh.rotation.z = Math.PI * 0.5;
+          wMesh.position.set(wx, wy, wz);
+          root.add(wMesh);
+          return wMesh;
+        }
+        const wheelFL = makeWheel(-1.08, 0.42, -1.3);
+        const wheelFR = makeWheel(1.08, 0.42, -1.3);
+        makeWheel(-1.08, 0.42, 1.3);
+        makeWheel(1.08, 0.42, 1.3);
+
+        const tex = createPetDriverTexture(petId, livery.body);
+        const spriteMat = trackMat(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+        const driver = new THREE.Sprite(spriteMat);
+        driver.scale.set(1.38, 1.38, 1);
+        driver.position.set(0, 1.45, 0.05);
+        sprung.add(driver);
+
+        const flame = new THREE.Mesh(sharedGeos.flameCone, sharedMats.flame);
+        flame.rotation.x = Math.PI * 0.5;
+        flame.position.set(0, 0.5, 2.55);
+        flame.visible = false;
+        sprung.add(flame);
+
+        return {
+          root,
+          sprung,
+          driver,
+          flame,
+          crushPanels,
+          subParts: {
+            frontBumper,
+            rearBumper,
+            leftPanel: crushPanels.left.mesh,
+            rightPanel: crushPanels.right.mesh,
+            spoiler,
+            wheelFL,
+            wheelFR
+          }
+        };
+      }
+
+      function initThreeScene() {
+        if (!window.THREE || typeof document === "undefined") return;
+        const THREE = window.THREE;
+        const container = api.getContainer ? api.getContainer() : null;
+        if (!container) return;
+
+        let testCanvas = null;
+        let gl = null;
+        try {
+          testCanvas = document.createElement("canvas");
+          gl =
+            testCanvas.getContext("webgl2", { antialias: true }) ||
+            testCanvas.getContext("webgl", { antialias: true });
+        } catch (e) {
+          gl = null;
+        }
+        if (!gl) return;
+
+        try {
+          renderer = new THREE.WebGLRenderer({
+            canvas: testCanvas,
+            context: gl,
+            antialias: true,
+            powerPreference: "high-performance"
+          });
+        } catch (e) {
+          renderer = null;
+          return;
+        }
+
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        renderer.setPixelRatio(dpr);
+        renderer.setSize(w, h, false);
+        renderer.domElement.style.cssText =
+          "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;";
+        const mgCanvas = container.querySelector("#mg-canvas");
+        if (mgCanvas) {
+          mgCanvas.style.position = "relative";
+          mgCanvas.style.zIndex = "1";
+          container.insertBefore(renderer.domElement, mgCanvas);
+        } else {
+          container.appendChild(renderer.domElement);
+        }
+
+        scene = new THREE.Scene();
+        scene.background = new THREE.Color("#0f172a");
+        scene.fog = new THREE.FogExp2("#0f172a", 0.0055);
+
+        camera = new THREE.PerspectiveCamera(56, Math.max(0.4, w / Math.max(1, h)), 0.5, 220);
+        camera.position.set(camPos.x, camPos.y, camPos.z);
+
+        const hemi = new THREE.HemisphereLight("#fef3c7", "#1e293b", 1.1);
+        scene.add(hemi);
+        const sun = new THREE.DirectionalLight("#fff7ed", 1.25);
+        sun.position.set(28, 52, 24);
+        scene.add(sun);
+
+        sharedGeos = {
+          unitBox: trackGeo(new THREE.BoxGeometry(1, 1, 1)),
+          panelEnd: trackGeo(new THREE.BoxGeometry(2.04, 0.54, 1.32, 5, 2, 3)),
+          panelSide: trackGeo(new THREE.BoxGeometry(0.28, 0.5, 2.15, 2, 2, 5)),
+          wheel: trackGeo(new THREE.CylinderGeometry(0.44, 0.44, 0.36, 12)),
+          pillar: trackGeo(new THREE.CylinderGeometry(2.5, 2.5, 3.2, 16)),
+          cageHoop: trackGeo(new THREE.TorusGeometry(0.72, 0.06, 8, 14, Math.PI)),
+          flameCone: trackGeo(new THREE.ConeGeometry(0.38, 1.35, 8)),
+          pickupRing: trackGeo(new THREE.TorusGeometry(0.85, 0.16, 8, 18)),
+          plane: trackGeo(new THREE.PlaneGeometry(1, 1))
+        };
+
+        sharedMats = {
+          dirt: trackMat(new THREE.MeshLambertMaterial({ map: createDirtTexture() })),
+          tire: trackMat(new THREE.MeshLambertMaterial({ color: "#0f172a" })),
+          steel: trackMat(new THREE.MeshStandardMaterial({ color: "#64748b", metalness: 0.6, roughness: 0.35 })),
+          wall: trackMat(new THREE.MeshStandardMaterial({ color: "#334155", roughness: 0.7 })),
+          neonWall: trackMat(new THREE.MeshBasicMaterial({ color: "#f97316" })),
+          ramp: trackMat(new THREE.MeshStandardMaterial({ color: "#b45309", roughness: 0.8 })),
+          flame: trackMat(new THREE.MeshBasicMaterial({ color: "#38bdf8" })),
+          pickupRepair: trackMat(new THREE.MeshBasicMaterial({ color: "#4ade80" })),
+          pickupNitro: trackMat(new THREE.MeshBasicMaterial({ color: "#22d3ee" })),
+          particles: {
+            spark: trackMat(new THREE.SpriteMaterial({ map: createParticleTexture("spark"), transparent: true })),
+            fire: trackMat(new THREE.SpriteMaterial({ map: createParticleTexture("fire"), transparent: true })),
+            smoke: trackMat(new THREE.SpriteMaterial({ map: createParticleTexture("smoke"), transparent: true })),
+            dust: trackMat(new THREE.SpriteMaterial({ map: createParticleTexture("dust"), transparent: true }))
+          }
+        };
+
+        worldGroup = new THREE.Group();
+        scene.add(worldGroup);
+
+        // Dirt Arena Floor
+        const floor = new THREE.Mesh(sharedGeos.plane, sharedMats.dirt);
+        floor.rotation.x = -Math.PI * 0.5;
+        floor.scale.set(ARENA_RX * 2.4, ARENA_RZ * 2.4, 1);
+        worldGroup.add(floor);
+
+        // Oval Arena Barrier Perimeter Wall Segments
+        const wallCount = 36;
+        for (let i = 0; i < wallCount; i++) {
+          const ang = (i / wallCount) * Math.PI * 2;
+          const wx = Math.cos(ang) * ARENA_RX;
+          const wz = Math.sin(ang) * ARENA_RZ;
+          const nextAng = ((i + 1) / wallCount) * Math.PI * 2;
+          const nx = Math.cos(nextAng) * ARENA_RX;
+          const nz = Math.sin(nextAng) * ARENA_RZ;
+          const segLen = Math.hypot(nx - wx, nz - wz) + 0.45;
+          const yaw = Math.atan2(nx - wx, nz - wz);
+
+          const wall = new THREE.Mesh(sharedGeos.unitBox, sharedMats.wall);
+          wall.scale.set(1.2, 2.6, segLen);
+          wall.position.set((wx + nx) * 0.5, 1.3, (wz + nz) * 0.5);
+          wall.rotation.y = yaw;
+          worldGroup.add(wall);
+
+          const strip = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonWall);
+          strip.scale.set(1.28, 0.32, segLen);
+          strip.position.set((wx + nx) * 0.5, 2.4, (wz + nz) * 0.5);
+          strip.rotation.y = yaw;
+          worldGroup.add(strip);
+        }
+
+        // 2 Central Steel Crush Pillars
+        for (const p of PILLARS) {
+          const m = new THREE.Mesh(sharedGeos.pillar, sharedMats.steel);
+          m.position.set(p.x, 1.6, p.z);
+          worldGroup.add(m);
+          const cap = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonWall);
+          cap.scale.set(2.8, 0.35, 2.8);
+          cap.position.set(p.x, 3.3, p.z);
+          worldGroup.add(cap);
+        }
+
+        // 2 Opposing Arena Launch Ramps
+        for (const r of RAMPS) {
+          const m = new THREE.Mesh(sharedGeos.unitBox, sharedMats.ramp);
+          m.scale.set(r.halfW * 2, 0.55, r.halfL * 2);
+          m.position.set(r.x, 0.85, r.z);
+          m.rotation.z = -r.dirX * 0.24;
+          worldGroup.add(m);
+        }
+      }
+
+      function resolveRoster() {
+        const eq = api.getEquipped ? api.getEquipped() || {} : {};
+        const rewards = window.GAME_REWARDS || {};
+        const petList =
+          Array.isArray(rewards.pets) && rewards.pets.length >= 5
+            ? rewards.pets
+            : DEFAULT_PETS;
+        const playerPetId = eq.petId || petList[0].id;
+        const playerPet = petList.find((p) => p.id === playerPetId) || petList[0];
+        const rivals = petList.filter((p) => p.id !== playerPet.id).slice(0, 4);
+
+        const paints = Array.isArray(rewards.shipPaints) ? rewards.shipPaints : [];
+        const paint = paints.find((p) => p.id === eq.shipPaintId);
+        const playerLivery = {
+          body: (paint && paint.primary) || DERBY_LIVERIES[0].body,
+          accent: (paint && paint.accent) || DERBY_LIVERIES[0].accent
+        };
+
+        return [
+          { isPlayer: true, pet: playerPet, livery: playerLivery, x: 0, z: 22, yaw: 0 },
+          { isPlayer: false, pet: rivals[0], livery: DERBY_LIVERIES[1], x: -24, z: -14, yaw: Math.PI * 0.72 },
+          { isPlayer: false, pet: rivals[1], livery: DERBY_LIVERIES[2], x: 24, z: -14, yaw: -Math.PI * 0.72 },
+          { isPlayer: false, pet: rivals[2], livery: DERBY_LIVERIES[3], x: -24, z: 14, yaw: Math.PI * 0.28 },
+          { isPlayer: false, pet: rivals[3], livery: DERBY_LIVERIES[4], x: 24, z: 14, yaw: -Math.PI * 0.28 }
+        ];
+      }
+
+      function spawnCars() {
+        cars.length = 0;
+        const roster = resolveRoster();
+        playerIdx = 0;
+
+        for (let i = 0; i < roster.length; i++) {
+          const r = roster[i];
+          const vis = buildDerbyCarMesh(r.livery, r.pet.id);
+          if (vis.root && worldGroup) worldGroup.add(vis.root);
+
+          cars.push({
+            id: i,
+            isPlayer: r.isPlayer,
+            petId: r.pet.id,
+            petName: r.pet.name,
+            livery: r.livery,
+            x: r.x,
+            y: 0,
+            z: r.z,
+            vx: 0,
+            vy: 0,
+            vz: 0,
+            yaw: r.yaw,
+            omega: 0,
+            roll: 0,
+            vRoll: 0,
+            pitch: 0,
+            halfW: CAR_HALF_W,
+            halfL: CAR_HALF_L,
+            invMass: 1 / CAR_MASS,
+            invInertia: 1 / CAR_INERTIA,
+            armor: 100,
+            nitro: 100,
+            wrecked: false,
+            isBoosting: false,
+            lastAttacker: null,
+            aiState: "hunt",
+            aiStuckTimer: 0,
+            aiReverseTimer: 0,
+            smokeTimer: 0,
+            dustTimer: 0,
+            rampCooldown: 0,
+            attachedMask: FULL_PARTS_MASK,
+            zones: { front: 0, rear: 0, left: 0, right: 0 },
+            quantized: { front: 0, rear: 0, left: 0, right: 0 },
+            suspPitch: 0,
+            vPitch: 0,
+            suspRoll: 0,
+            vSuspRoll: 0,
+            suspBounce: 0,
+            vSuspBounce: 0,
+            mesh: vis.root,
+            sprung: vis.sprung,
+            driver: vis.driver,
+            flame: vis.flame,
+            crushPanels: vis.crushPanels,
+            subParts: vis.subParts
+          });
+        }
+      }
+
+      function spawnPickup(forceKind) {
+        if (pickups.length >= 2) return;
+        const kind = forceKind || (Math.random() < 0.55 ? "wrench" : "nitro");
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 8 + Math.random() * 14;
+        const px = Math.cos(ang) * rad;
+        const pz = Math.sin(ang) * rad * 0.8;
+        let mesh = null;
+        if (worldGroup && window.THREE && sharedGeos) {
+          mesh = new window.THREE.Mesh(
+            sharedGeos.pickupRing,
+            kind === "wrench" ? sharedMats.pickupRepair : sharedMats.pickupNitro
+          );
+          mesh.position.set(px, 1.1, pz);
+          worldGroup.add(mesh);
+        }
+        pickups.push({ kind, x: px, z: pz, mesh });
+      }
+
+      function computeBotInputs(bot, dt) {
+        if (bot.wrecked) return { throttle: 0, steer: 0, brake: true, boost: false };
+
+        const spd = Math.hypot(bot.vx, bot.vz);
+        if (spd < 1.8) {
+          bot.aiStuckTimer += dt;
+          if (bot.aiStuckTimer > 0.85) {
+            bot.aiReverseTimer = 0.75;
+            bot.aiStuckTimer = 0;
+          }
+        } else {
+          bot.aiStuckTimer = Math.max(0, bot.aiStuckTimer - dt);
+        }
+
+        if (bot.aiReverseTimer > 0) {
+          bot.aiReverseTimer -= dt;
+          return { throttle: -0.9, steer: bot.id % 2 === 0 ? 1 : -1, brake: false, boost: false };
+        }
+
+        const ell = (bot.x / (ARENA_RX - 4)) ** 2 + (bot.z / (ARENA_RZ - 4)) ** 2;
+        let tgtX = 0;
+        let tgtZ = 0;
+        let tgtDist = 999;
+
+        if (ell > 0.88) {
+          tgtX = 0;
+          tgtZ = 0;
+        } else {
+          let bestTarget = null;
+          let bestScore = Infinity;
+          for (const other of cars) {
+            if (other === bot || other.wrecked) continue;
+            const d = Math.hypot(other.x - bot.x, other.z - bot.z);
+            const scoreDist = d - (other.isPlayer ? 5.0 : 0) - (100 - other.armor) * 0.08;
+            if (scoreDist < bestScore) {
+              bestScore = scoreDist;
+              bestTarget = other;
+            }
+          }
+          if (bestTarget) {
+            tgtX = bestTarget.x + bestTarget.vx * 0.25;
+            tgtZ = bestTarget.z + bestTarget.vz * 0.25;
+            tgtDist = Math.hypot(tgtX - bot.x, tgtZ - bot.z);
+          }
+        }
+
+        const wantYaw = Math.atan2(tgtX - bot.x, -(tgtZ - bot.z));
+        const delta = wrapAngle(wantYaw - bot.yaw);
+        const steer = Math.max(-1, Math.min(1, delta * 2.1));
+        const boost = Math.abs(delta) < 0.22 && tgtDist < 17 && bot.nitro > 45;
+        return { throttle: 0.95, steer, brake: Math.abs(delta) > 1.35 && spd > 14, boost };
+      }
+
+      function stepCarMotion(car, throttle, steer, isBraking, wantsBoost, dt) {
+        if (car.rampCooldown > 0) car.rampCooldown = Math.max(0, car.rampCooldown - dt);
+
+        const canBoost = !car.wrecked && wantsBoost && car.nitro > 4;
+        car.isBoosting = canBoost;
+        if (canBoost) {
+          car.nitro = Math.max(0, car.nitro - 38 * dt);
+        } else if (!car.wrecked) {
+          car.nitro = Math.min(100, car.nitro + 9 * dt);
+        }
+
+        const ax = getObbAxes(car.yaw);
+        let fwd = car.vx * ax.fx + car.vz * ax.fz;
+        let lat = car.vx * ax.rx + car.vz * ax.rz;
+
+        const turnFactor = Math.min(1.0, Math.abs(fwd) / 4.0 + 0.32);
+        const turnTorque = steer * (isBraking ? 3.9 : 2.95) * turnFactor * (fwd >= -0.6 ? 1 : -1);
+        car.yaw = wrapAngle(car.yaw + (turnTorque + car.omega * 0.72) * dt);
+        car.omega *= Math.exp(-5.4 * dt);
+
+        if (!car.wrecked && car.y <= 0.15) {
+          const maxSpd = canBoost ? 36 : 26;
+          const accel = canBoost ? 42 : 27;
+          if (throttle > 0.05) {
+            fwd += throttle * accel * dt;
+            car.vPitch += throttle * 0.9 * dt;
+          } else if (throttle < -0.05) {
+            fwd += throttle * 22 * dt;
+            car.vPitch -= 0.9 * dt;
+          }
+          fwd = Math.max(-11, Math.min(maxSpd, fwd));
+
+          if (isBraking) {
+            fwd *= Math.exp(-3.2 * dt);
+            car.vPitch -= 1.4 * dt;
+          } else if (Math.abs(throttle) < 0.05) {
+            fwd *= Math.exp(-1.5 * dt);
+          }
+          car.vSuspRoll += steer * Math.min(1, Math.abs(fwd) / 14) * 3.8 * dt;
+        } else if (car.wrecked) {
+          fwd *= Math.exp(-3.0 * dt);
+        }
+
+        // Damped spring-damper suspension integration
+        const SPRING_K = 54;
+        const SPRING_DAMP = 8.4;
+        car.vPitch += (-SPRING_K * car.suspPitch - SPRING_DAMP * car.vPitch) * dt;
+        car.suspPitch = Math.max(-0.22, Math.min(0.22, car.suspPitch + car.vPitch * dt));
+        car.vSuspRoll += (-SPRING_K * car.suspRoll - SPRING_DAMP * car.vSuspRoll) * dt;
+        car.suspRoll = Math.max(-0.24, Math.min(0.24, car.suspRoll + car.vSuspRoll * dt));
+        car.vSuspBounce += (-SPRING_K * car.suspBounce - SPRING_DAMP * car.vSuspBounce) * dt;
+        car.suspBounce = Math.max(-0.28, Math.min(0.28, car.suspBounce + car.vSuspBounce * dt));
+
+        const nAx = getObbAxes(car.yaw);
+        const wVx = fwd * ax.fx + lat * ax.rx;
+        const wVz = fwd * ax.fz + lat * ax.rz;
+        fwd = wVx * nAx.fx + wVz * nAx.fz;
+        lat = wVx * nAx.rx + wVz * nAx.rz;
+
+        const latGrip = car.y > 0.15 ? 0.35 : isBraking ? 2.4 : 5.8;
+        lat *= Math.exp(-latGrip * dt);
+
+        car.vx = fwd * nAx.fx + lat * nAx.rx;
+        car.vz = fwd * nAx.fz + lat * nAx.rz;
+        car.x += car.vx * dt;
+        car.z += car.vz * dt;
+
+        // Ramp launch triggers airborne rollover jump
+        if (car.y <= 0.1 && car.rampCooldown <= 0 && Math.abs(fwd) > 9.5) {
+          for (const ramp of RAMPS) {
+            if (Math.abs(car.x - ramp.x) < ramp.halfW && Math.abs(car.z - ramp.z) < ramp.halfL) {
+              car.vy = Math.min(11.5, Math.abs(fwd) * 0.34);
+              car.vRoll = steer * 2.2;
+              car.pitch = 0.25;
+              car.rampCooldown = 1.2;
+              break;
+            }
+          }
+        }
+
+        // Lightweight airborne & 3-point ground bounce rollover state
+        if (car.y > 0 || car.vy > 0 || Math.abs(car.roll) > 0.02 || Math.abs(car.vRoll) > 0.05) {
+          car.vy -= 24 * dt;
+          car.y += car.vy * dt;
+          car.roll += car.vRoll * dt;
+
+          // Spring righting torque once near ground
+          if (car.y <= 0.1) {
+            car.vRoll += (-car.roll * 18 - car.vRoll * 5.5) * dt;
+          } else {
+            car.vRoll *= Math.exp(-0.9 * dt);
+          }
+
+          if (car.y <= 0) {
+            car.y = 0;
+            if (car.vy < -3.2) {
+              car.vSuspBounce -= Math.min(4.5, Math.abs(car.vy) * 0.35);
+              car.vy = -car.vy * 0.32;
+              shakeMag = Math.max(shakeMag, car.isPlayer ? 0.65 : 0.2);
+            } else {
+              car.vy = 0;
+            }
+            if (Math.abs(car.roll) < 0.04 && Math.abs(car.vRoll) < 0.2) {
+              car.roll = 0;
+              car.vRoll = 0;
+            }
+          }
+          car.pitch *= Math.exp(-4.0 * dt);
+        }
+
+        // Oval Arena Perimeter Barrier bounce
+        const u = car.x / (ARENA_RX - CAR_HALF_W);
+        const v = car.z / (ARENA_RZ - CAR_HALF_W);
+        const ell = u * u + v * v;
+        if (ell > 1.0) {
+          const scale = 1 / Math.sqrt(ell);
+          car.x *= scale;
+          car.z *= scale;
+          const gx = (2 * car.x) / (ARENA_RX * ARENA_RX);
+          const gz = (2 * car.z) / (ARENA_RZ * ARENA_RZ);
+          const gm = Math.hypot(gx, gz) || 1;
+          const nx = gx / gm;
+          const nz = gz / gm;
+          const vn = car.vx * nx + car.vz * nz;
+          if (vn > 0) {
+            car.vx -= (1 + WALL_BOUNCE) * vn * nx;
+            car.vz -= (1 + WALL_BOUNCE) * vn * nz;
+            if (car.isPlayer && vn > 7) playSound("hit");
+          }
+        }
+
+        // Central Steel Crush Pillars bounce
+        for (const p of PILLARS) {
+          const dx = car.x - p.x;
+          const dz = car.z - p.z;
+          const minR = p.r + CAR_HALF_W;
+          const dist = Math.hypot(dx, dz);
+          if (dist > 0.001 && dist < minR) {
+            const nx = dx / dist;
+            const nz = dz / dist;
+            car.x = p.x + nx * minR;
+            car.z = p.z + nz * minR;
+            const vn = car.vx * nx + car.vz * nz;
+            if (vn < 0) {
+              car.vx -= (1 + WALL_BOUNCE) * vn * nx;
+              car.vz -= (1 + WALL_BOUNCE) * vn * nz;
+              if (car.isPlayer && Math.abs(vn) > 6) playSound("hit");
+            }
+          }
+        }
+      }
+
+      function computePlayerDrive(car) {
+        let steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+        let throttle = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
+        if (joy.active && joy.mag > 0.12) {
+          const desiredYaw = Math.atan2(joy.dx, -joy.dy);
+          const delta = wrapAngle(desiredYaw - car.yaw);
+          steer = Math.max(-1, Math.min(1, delta * 2.0));
+          throttle = Math.max(0.38, Math.min(1, joy.mag * 1.25));
+        }
+        return { throttle, steer, brake: keys.brake || touchBrake, boost: keys.boost || touchBoost };
+      }
+
+      function init() {
+        destroy();
+        const sz = api.getSize();
+        w = sz.width || 360;
+        h = sz.height || 520;
+
+        debrisPool.length = 0;
+        pickups.length = 0;
+        particlePool.length = 0;
+        phase = "brawl";
+        score = 0;
+        elapsed = 0;
+        hitCount = 0;
+        koCount = 0;
+        combo = 1;
+        comboTimer = 0;
+        pickupSpawnTimer = 1.2;
+        sfxCooldown = 0;
+        shakeMag = 0;
+        joy.active = false;
+        joy.dx = 0;
+        joy.dy = 0;
+        joy.mag = 0;
+        touchBrake = false;
+        touchBoost = false;
+
+        initThreeScene();
+        spawnCars();
+        spawnPickup("wrench");
+        spawnPickup("nitro");
+        initAudioEngine();
+
+        const p = cars[playerIdx];
+        if (p) {
+          camPos.x = p.x;
+          camPos.y = 14.5;
+          camPos.z = p.z + 18;
+          camLook.x = p.x;
+          camLook.y = 1.0;
+          camLook.z = p.z - 6;
+        }
+        api.setScore(0);
+      }
+
+      function update(dt) {
+        if (phase === "done") return;
+        elapsed += dt;
+        if (sfxCooldown > 0) sfxCooldown = Math.max(0, sfxCooldown - dt);
+        if (shakeMag > 0) shakeMag = Math.max(0, shakeMag - dt * 3.0);
+        if (comboTimer > 0) {
+          comboTimer -= dt;
+          if (comboTimer <= 0) combo = 1;
+        }
+
+        const pCar = cars[playerIdx];
+        if (pCar && !pCar.wrecked) {
+          const pIn = computePlayerDrive(pCar);
+          stepCarMotion(pCar, pIn.throttle, pIn.steer, pIn.brake, pIn.boost, dt);
+          updateAudioEngine(Math.hypot(pCar.vx, pCar.vz), pCar.isBoosting);
+        } else {
+          updateAudioEngine(0, false);
+        }
+
+        for (const bot of cars) {
+          if (!bot.isPlayer) {
+            const bi = computeBotInputs(bot, dt);
+            stepCarMotion(bot, bi.throttle, bi.steer, bi.brake, bi.boost, dt);
+          }
+        }
+
+        for (const c of cars) {
+          const spd = Math.hypot(c.vx, c.vz);
+          if (spd > 6 && c.y <= 0.1) {
+            c.dustTimer -= dt;
+            if (c.dustTimer <= 0) {
+              c.dustTimer = 0.14;
+              spawnSpriteParticles("dust", c.x, 0.3, c.z, 1, 2.5);
+            }
+          }
+          if (c.armor < 55) {
+            c.smokeTimer -= dt;
+            if (c.smokeTimer <= 0) {
+              c.smokeTimer = c.armor < 20 ? 0.08 : 0.15;
+              spawnSpriteParticles(c.armor < 20 ? "fire" : "smoke", c.x, 1.0, c.z, 1, 3.0);
+            }
+          }
+        }
+
+        if (pickups.length < 2) {
+          pickupSpawnTimer -= dt;
+          if (pickupSpawnTimer <= 0) {
+            pickupSpawnTimer = 5.0;
+            spawnPickup();
+          }
+        }
+        for (let i = pickups.length - 1; i >= 0; i--) {
+          const pk = pickups[i];
+          if (pk.mesh) pk.mesh.rotation.y += dt * 2.5;
+          for (const c of cars) {
+            if (!c.wrecked && Math.hypot(c.x - pk.x, c.z - pk.z) < 2.6) {
+              if (pk.kind === "wrench") {
+                c.armor = Math.min(100, c.armor + 25);
+              } else {
+                c.nitro = Math.min(100, c.nitro + 50);
+              }
+              if (c.isPlayer) {
+                score += 45;
+                api.setScore(score);
+                playSound("ko");
+              }
+              if (pk.mesh && worldGroup) worldGroup.remove(pk.mesh);
+              pickups.splice(i, 1);
+              break;
+            }
+          }
+        }
+
+        // Pairwise 2D OBB SAT collision resolution
+        for (let i = 0; i < cars.length; i++) {
+          for (let j = i + 1; j < cars.length; j++) {
+            const a = cars[i];
+            const b = cars[j];
+            if (Math.abs(a.y - b.y) > 2.2) continue;
+            const hit = testObbVsObb(a, b);
+            if (hit) {
+              const mag = resolveObbImpulse(a, b, hit);
+              if (mag > 2.2) {
+                const pushX = b.x - a.x;
+                const pushZ = b.z - a.z;
+                const bMult = a.isBoosting ? 1.55 : 1.0;
+                const aMult = b.isBoosting ? 1.55 : 0.8;
+                applyZoneImpact(a, hit.contactX, hit.contactZ, mag, -pushX, -pushZ, aMult, b);
+                applyZoneImpact(b, hit.contactX, hit.contactZ, mag, pushX, pushZ, bMult, a);
+                spawnSpriteParticles("spark", hit.contactX, 0.9, hit.contactZ, 6, 12);
+                playCrashCrunch(mag);
+              }
+              if (mag > 3.0 && (a.isPlayer || b.isPlayer)) {
+                hitCount++;
+                score += Math.round(mag * 4 * (a.isBoosting || b.isBoosting ? 1.5 : 1));
+                api.setScore(score);
+                if (pCar) pCar.nitro = Math.min(100, pCar.nitro + 18);
+                shakeMag = Math.max(shakeMag, Math.min(1.1, mag * 0.06));
+              }
+            }
+          }
+        }
+
+        // Update sprite particle pool
+        for (let i = particlePool.length - 1; i >= 0; i--) {
+          const pt = particlePool[i];
+          pt.life -= dt;
+          pt.x += pt.vx * dt;
+          pt.y += pt.vy * dt;
+          pt.z += pt.vz * dt;
+          pt.vy -= (pt.kind === "smoke" ? -2.0 : 14) * dt;
+          if (pt.sprite) {
+            pt.sprite.position.set(pt.x, Math.max(0.15, pt.y), pt.z);
+            pt.sprite.material.opacity = Math.max(0, pt.life / pt.maxLife);
+          }
+          if (pt.life <= 0) {
+            if (pt.sprite && worldGroup) worldGroup.remove(pt.sprite);
+            particlePool.splice(i, 1);
+          }
+        }
+
+        // Update tumbling debris pool
+        for (let i = debrisPool.length - 1; i >= 0; i--) {
+          const d = debrisPool[i];
+          d.ttl -= dt;
+          d.vy -= 24 * dt;
+          d.x += d.vx * dt;
+          d.y += d.vy * dt;
+          d.z += d.vz * dt;
+          if (d.y < 0.25) {
+            d.y = 0.25;
+            d.vy = Math.abs(d.vy) > 2.5 ? Math.abs(d.vy) * 0.38 : 0;
+            d.vx *= 0.82;
+            d.vz *= 0.82;
+          }
+          const du = d.x / (ARENA_RX - 1);
+          const dv = d.z / (ARENA_RZ - 1);
+          if (du * du + dv * dv > 1) {
+            d.vx *= -0.6;
+            d.vz *= -0.6;
+          }
+          if (d.mesh) {
+            d.mesh.position.set(d.x, d.y, d.z);
+            d.mesh.rotation.x += d.vrX * dt;
+            d.mesh.rotation.y += d.vrY * dt;
+            d.mesh.rotation.z += d.vrZ * dt;
+            if (d.ttl < 0.7) d.mesh.scale.multiplyScalar(Math.max(0.75, 1 - dt * 1.4));
+          }
+          if (d.ttl <= 0) {
+            if (d.mesh && worldGroup) worldGroup.remove(d.mesh);
+            debrisPool.splice(i, 1);
+          }
+        }
+
+        syncThreeTransforms(dt);
+      }
+
+      function lerp(a, b, alpha) {
+        return a + (b - a) * alpha;
+      }
+
+      function syncThreeTransforms(dt) {
+        for (const c of cars) {
+          if (!c.mesh) continue;
+          c.mesh.position.set(c.x, c.y, c.z);
+          c.mesh.rotation.set(c.pitch, -c.yaw, c.roll);
+          if (c.sprung) {
+            const squash = Math.max(0.88, 1.0 - (100 - c.armor) * 0.0012);
+            c.sprung.position.y = c.suspBounce;
+            c.sprung.rotation.set(c.suspPitch, 0, c.suspRoll);
+            c.sprung.scale.set(1.0 + (1.0 - squash) * 0.35, 1.0, squash);
+          }
+          if (c.flame) {
+            c.flame.visible = Boolean(c.isBoosting);
+            c.flame.scale.set(1, 0.9 + Math.sin(elapsed * 42) * 0.3, 1);
+          }
+        }
+
+        const p = cars[playerIdx];
+        if (!scene || !camera || !p) return;
+        const ax = getObbAxes(p.yaw);
+        const alpha = 1 - Math.exp(-7.0 * Math.max(0.008, dt));
+        const desiredCamX = p.x - ax.fx * 14.5;
+        const desiredCamZ = p.z - ax.fz * 14.5;
+        camPos.x = lerp(camPos.x, desiredCamX, alpha);
+        camPos.y = lerp(camPos.y, 11.5 + p.y * 0.45, alpha);
+        camPos.z = lerp(camPos.z, desiredCamZ, alpha);
+        camLook.x = lerp(camLook.x, p.x + ax.fx * 5.0, alpha);
+        camLook.y = 1.0 + p.y * 0.4;
+        camLook.z = lerp(camLook.z, p.z + ax.fz * 5.0, alpha);
+
+        const sx = (Math.random() - 0.5) * shakeMag * 0.9;
+        const sy = (Math.random() - 0.5) * shakeMag * 0.7;
+        camera.position.set(camPos.x + sx, camPos.y + sy, camPos.z);
+        camera.lookAt(camLook.x, camLook.y, camLook.z);
+      }
+
+      function getJoystickGeometry() {
+        return { cx: Math.max(66, Math.min(82, w * 0.22)), cy: h - 76, r: 50 };
+      }
+
+      function getActionButtons() {
+        const bw = Math.min(116, Math.max(92, w * 0.28));
+        return {
+          boost: { x: w - bw - 14, y: h - 116, w: bw, h: 46 },
+          brake: { x: w - bw - 14, y: h - 62, w: bw, h: 46 }
+        };
+      }
+
+      function drawFallbackArena(targetCtx) {
+        targetCtx.fillStyle = "#451a03";
+        targetCtx.fillRect(0, 0, w, h);
+        targetCtx.strokeStyle = "#f97316";
+        targetCtx.lineWidth = 4;
+        targetCtx.beginPath();
+        targetCtx.ellipse(w * 0.5, h * 0.5, 130, 105, 0, 0, Math.PI * 2);
+        targetCtx.stroke();
+
+        for (const c of cars) {
+          targetCtx.save();
+          targetCtx.translate(w * 0.5 + c.x * 3.1, h * 0.5 + c.z * 3.1);
+          targetCtx.rotate(c.yaw);
+          targetCtx.fillStyle = c.livery.body;
+          targetCtx.fillRect(-7, -12, 14, 24);
+          targetCtx.restore();
+        }
+      }
+
+      function drawCircularRadar(targetCtx) {
+        const rad = 42;
+        const rcx = w - rad - 14;
+        const rcy = rad + 12;
+
+        targetCtx.save();
+        targetCtx.fillStyle = "rgba(15, 23, 42, 0.82)";
+        targetCtx.beginPath();
+        targetCtx.arc(rcx, rcy, rad, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.strokeStyle = "rgba(249, 115, 22, 0.65)";
+        targetCtx.lineWidth = 1.8;
+        targetCtx.stroke();
+
+        const sx = (rad - 6) / ARENA_RX;
+        const sz = (rad - 6) / ARENA_RX;
+        targetCtx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+        targetCtx.lineWidth = 1.2;
+        targetCtx.beginPath();
+        targetCtx.ellipse(rcx, rcy, ARENA_RX * sx, ARENA_RZ * sz, 0, 0, Math.PI * 2);
+        targetCtx.stroke();
+
+        for (const pk of pickups) {
+          targetCtx.fillStyle = pk.kind === "wrench" ? "#4ade80" : "#22d3ee";
+          targetCtx.beginPath();
+          targetCtx.arc(rcx + pk.x * sx, rcy + pk.z * sz, 2.8, 0, Math.PI * 2);
+          targetCtx.fill();
+        }
+
+        for (const c of cars) {
+          const rx = rcx + c.x * sx;
+          const rz = rcy + c.z * sz;
+          if (c.isPlayer) {
+            targetCtx.fillStyle = "#ffffff";
+            targetCtx.beginPath();
+            targetCtx.arc(rx, rz, 4.2, 0, Math.PI * 2);
+            targetCtx.fill();
+          } else {
+            targetCtx.fillStyle = c.wrecked ? "#475569" : c.livery.body;
+            targetCtx.beginPath();
+            targetCtx.arc(rx, rz, 3.2, 0, Math.PI * 2);
+            targetCtx.fill();
+          }
+        }
+        targetCtx.restore();
+      }
+
+      function draw(targetCtx, width, height) {
+        w = width;
+        h = height;
+
+        if (renderer && scene && camera) {
+          if (targetCtx.clearRect) targetCtx.clearRect(0, 0, w, h);
+          renderer.render(scene, camera);
+        } else {
+          drawFallbackArena(targetCtx);
+        }
+
+        const p = cars[playerIdx];
+        if (!p) return;
+
+        // Top-left Armor + Nitro + Alive HUD card
+        const aliveCount = cars.filter((c) => !c.wrecked).length;
+        targetCtx.save();
+        const cardW = Math.min(w - 114, 228);
+        targetCtx.fillStyle = "rgba(15, 23, 42, 0.84)";
+        targetCtx.beginPath();
+        targetCtx.roundRect(10, 10, cardW, 74, 12);
+        targetCtx.fill();
+        targetCtx.fillStyle = "#fde047";
+        targetCtx.font = "800 13.5px system-ui, sans-serif";
+        targetCtx.textAlign = "left";
+        targetCtx.fillText(`🛡️ ${p.petName} • ALIVE ${aliveCount}/5`, 18, 29);
+
+        targetCtx.fillStyle = "#cbd5e1";
+        targetCtx.font = "700 11px system-ui, sans-serif";
+        targetCtx.fillText(`KOs: ${koCount} • Hits: ${hitCount} (${combo}x)`, 18, 44);
+
+        const barW = cardW - 22;
+        targetCtx.fillStyle = "rgba(30, 41, 59, 0.9)";
+        targetCtx.fillRect(18, 50, barW, 8);
+        targetCtx.fillStyle = p.armor > 50 ? "#4ade80" : p.armor > 25 ? "#facc15" : "#ef4444";
+        targetCtx.fillRect(18, 50, (barW * Math.max(0, Math.min(100, p.armor))) / 100, 8);
+
+        targetCtx.fillStyle = "rgba(30, 41, 59, 0.9)";
+        targetCtx.fillRect(18, 63, barW, 7);
+        targetCtx.fillStyle = p.isBoosting ? "#22d3ee" : "#38bdf8";
+        targetCtx.fillRect(18, 63, (barW * Math.max(0, Math.min(100, p.nitro))) / 100, 7);
+        targetCtx.restore();
+
+        drawCircularRadar(targetCtx);
+
+        // Mobile Controls HUD
+        targetCtx.save();
+        const jg = getJoystickGeometry();
+        targetCtx.fillStyle = "rgba(15, 23, 42, 0.65)";
+        targetCtx.beginPath();
+        targetCtx.arc(jg.cx, jg.cy, jg.r, 0, Math.PI * 2);
+        targetCtx.fill();
+        targetCtx.strokeStyle = joy.active ? "#38bdf8" : "rgba(148, 163, 184, 0.55)";
+        targetCtx.lineWidth = 2;
+        targetCtx.stroke();
+        const puckX = jg.cx + joy.dx * (jg.r - 12);
+        const puckY = jg.cy + joy.dy * (jg.r - 12);
+        targetCtx.fillStyle = joy.active ? "#38bdf8" : "#cbd5e1";
+        targetCtx.beginPath();
+        targetCtx.arc(puckX, puckY, 15, 0, Math.PI * 2);
+        targetCtx.fill();
+
+        const btns = getActionButtons();
+        for (const [rect, label, active, col] of [
+          [btns.boost, "🔥 NITRO", touchBoost || keys.boost, "#0284c7"],
+          [btns.brake, "🛑 SPIN", touchBrake || keys.brake, "#ea580c"]
+        ]) {
+          targetCtx.fillStyle = active ? col : "rgba(15, 23, 42, 0.78)";
+          targetCtx.beginPath();
+          targetCtx.roundRect(rect.x, rect.y, rect.w, rect.h, 12);
+          targetCtx.fill();
+          targetCtx.strokeStyle = active ? "#fde047" : "rgba(148, 163, 184, 0.5)";
+          targetCtx.lineWidth = 1.8;
+          targetCtx.stroke();
+          targetCtx.fillStyle = "#ffffff";
+          targetCtx.font = "800 13px system-ui, sans-serif";
+          targetCtx.textAlign = "center";
+          targetCtx.fillText(label, rect.x + rect.w * 0.5, rect.y + 28);
+        }
+        targetCtx.restore();
+      }
+
+      function isInsideRect(px, py, r) {
+        return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+      }
+
+      function updateJoyVector(px, py) {
+        const jg = getJoystickGeometry();
+        const vx = px - jg.cx;
+        const vy = py - jg.cy;
+        const dist = Math.hypot(vx, vy);
+        const clamped = Math.min(jg.r, dist);
+        if (dist > 0.001) {
+          joy.dx = (vx / dist) * (clamped / jg.r);
+          joy.dy = (vy / dist) * (clamped / jg.r);
+          joy.mag = clamped / jg.r;
+        } else {
+          joy.dx = 0;
+          joy.dy = 0;
+          joy.mag = 0;
+        }
+      }
+
+      function onKeyDown(key) {
+        if (key === "ArrowLeft" || key === "a" || key === "A") keys.left = true;
+        if (key === "ArrowRight" || key === "d" || key === "D") keys.right = true;
+        if (key === "ArrowUp" || key === "w" || key === "W") keys.up = true;
+        if (key === "ArrowDown" || key === "s" || key === "S") keys.down = true;
+        if (key === " ") keys.brake = true;
+        if (key === "Shift") keys.boost = true;
+      }
+
+      function onKeyUp(key) {
+        if (key === "ArrowLeft" || key === "a" || key === "A") keys.left = false;
+        if (key === "ArrowRight" || key === "d" || key === "D") keys.right = false;
+        if (key === "ArrowUp" || key === "w" || key === "W") keys.up = false;
+        if (key === "ArrowDown" || key === "s" || key === "S") keys.down = false;
+        if (key === " ") keys.brake = false;
+        if (key === "Shift") keys.boost = false;
+      }
+
+      function onPointerDown(px, py, pointerId) {
+        const id = pointerId != null ? pointerId : "mouse";
+        const btns = getActionButtons();
+        if (isInsideRect(px, py, btns.boost)) {
+          activePointers.set(id, { mode: "boost" });
+          touchBoost = true;
+          return;
+        }
+        if (isInsideRect(px, py, btns.brake)) {
+          activePointers.set(id, { mode: "brake" });
+          touchBrake = true;
+          return;
+        }
+        activePointers.set(id, { mode: "joy" });
+        joy.active = true;
+        updateJoyVector(px, py);
+      }
+
+      function onPointerMove(px, py, pointerId) {
+        const id = pointerId != null ? pointerId : "mouse";
+        const info = activePointers.get(id);
+        if (!info || info.mode !== "joy") return;
+        updateJoyVector(px, py);
+      }
+
+      function onPointerUp(_px, _py, pointerId) {
+        const id = pointerId != null ? pointerId : "mouse";
+        const info = activePointers.get(id);
+        activePointers.delete(id);
+        if (info && info.mode === "boost") touchBoost = false;
+        if (info && info.mode === "brake") touchBrake = false;
+        if (info && info.mode === "joy") {
+          joy.active = false;
+          joy.dx = 0;
+          joy.dy = 0;
+          joy.mag = 0;
+        }
+      }
+
+      function onResize(newW, newH) {
+        w = Math.max(260, newW || 360);
+        h = Math.max(300, newH || 520);
+        if (renderer && camera) {
+          camera.aspect = w / h;
+          camera.updateProjectionMatrix();
+          renderer.setSize(w, h, false);
+        }
+      }
+
+      function destroy() {
+        stopAudioEngine();
+        if (renderer) {
+          if (renderer.domElement && renderer.domElement.parentNode) {
+            renderer.domElement.parentNode.removeChild(renderer.domElement);
+          }
+          renderer.dispose();
+          renderer = null;
+        }
+        for (const g of createdGeometries) {
+          if (g && g.dispose) g.dispose();
+        }
+        for (const m of createdMaterials) {
+          if (m && m.dispose) m.dispose();
+        }
+        for (const t of createdTextures) {
+          if (t && t.dispose) t.dispose();
+        }
+        createdGeometries.length = 0;
+        createdMaterials.length = 0;
+        createdTextures.length = 0;
+        scene = null;
+        camera = null;
+        worldGroup = null;
+        sharedGeos = null;
+        sharedMats = null;
+        activePointers.clear();
+      }
+
+      return {
+        init,
+        update,
+        draw,
+        onKeyDown,
+        onKeyUp,
+        onPointerDown,
+        onPointerMove,
+        onPointerUp,
+        onResize,
+        destroy,
+        getDebugState: () => {
+          const p = cars[playerIdx] || {};
+          return {
+            phase,
+            x: p.x || 0,
+            y: p.y || 0,
+            z: p.z || 0,
+            vx: p.vx || 0,
+            vy: p.vy || 0,
+            vz: p.vz || 0,
+            yaw: p.yaw || 0,
+            omega: p.omega || 0,
+            roll: p.roll || 0,
+            hitCount,
+            carCount: cars.length,
+            armor: p.armor != null ? p.armor : 100,
+            nitro: p.nitro != null ? p.nitro : 100,
+            koCount,
+            attachedMask: p.attachedMask != null ? p.attachedMask : FULL_PARTS_MASK,
+            suspPitch: p.suspPitch || 0,
+            debrisCount: debrisPool.length,
+            particleCount: particlePool.length,
+            pickupCount: pickups.length
+          };
+        },
+        _physicsDebug: {
+          testObbVsObb,
+          resolveObbImpulse,
+          applyZoneImpact,
+          deformZoneVertices,
+          getCars: () => cars,
+          getDebris: () => debrisPool,
+          getPickups: () => pickups
+        }
+      };
+    }
+  });
+})();

@@ -42,7 +42,8 @@ function loadAppTestExports(options = {}) {
       "warp-lanes.js",
       "black-hole.js",
       "crash-junction.js",
-      "pet-racer.js"
+      "pet-racer.js",
+      "demolition-derby.js"
     ]) {
       runRepoScript(sandbox, path.join("js", "minigames", mf));
     }
@@ -472,4 +473,5 @@ test("finishMission renders summary view, rewards, bonus meter, and bonus pass c
   const offeredMarkup = bonusGrid.children.map((btn) => btn.innerHTML).join(" ");
   assert(!offeredMarkup.includes("Crash Junction"), "Lab-only crash-junction must not appear in after-math bonus rotation");
   assert(!offeredMarkup.includes("Pet Racer"), "Lab-only pet-racer must not appear in after-math bonus rotation");
+  assert(!offeredMarkup.includes("Demolition Derby"), "Lab-only demolition-derby must not appear in after-math bonus rotation");
 });

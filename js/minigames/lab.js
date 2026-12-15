@@ -93,6 +93,7 @@ window.MiniGameLab = (function () {
       "warp-lanes": 15,
       "black-hole": 18,
       "pet-racer": 18,
+      "demolition-derby": 18,
       "solar-duel": 20,
       "crash-junction": 20,
       "alien-squadron": 25

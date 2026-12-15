@@ -92,6 +92,7 @@ window.MiniGameLab = (function () {
       "comet-catcher": 15,
       "warp-lanes": 15,
       "black-hole": 18,
+      "pet-racer": 18,
       "solar-duel": 20,
       "crash-junction": 20,
       "alien-squadron": 25

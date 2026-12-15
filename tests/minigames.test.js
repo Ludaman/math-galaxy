@@ -58,10 +58,11 @@ function loadMiniGamesSandbox() {
   runRepoScript(sandbox, "js/minigames/warp-lanes.js");
   runRepoScript(sandbox, "js/minigames/black-hole.js");
   runRepoScript(sandbox, "js/minigames/crash-junction.js");
+  runRepoScript(sandbox, "js/minigames/pet-racer.js");
   return sandbox;
 }
 
-test("MiniGameLab registers all 11 arcade prototypes cleanly", () => {
+test("MiniGameLab registers all 12 arcade prototypes cleanly", () => {
   const sandbox = loadMiniGamesSandbox();
   const games = sandbox.window.MiniGameLab.getGames();
   const ids = Array.from(games, (g) => g.id);
@@ -76,7 +77,8 @@ test("MiniGameLab registers all 11 arcade prototypes cleanly", () => {
     "star-trail",
     "warp-lanes",
     "black-hole",
-    "crash-junction"
+    "crash-junction",
+    "pet-racer"
   ]);
   for (const g of games) {
     assert(typeof g.title === "string" && g.title.length > 0);
@@ -497,4 +499,122 @@ test("Crash Junction 3D enforces curved ramp driving skill, supports 6 selectabl
   for (let k = 0; k < 25; k++) {
     assert.notEqual(lab.pickRandomGame().id, "crash-junction");
   }
+});
+
+test("Pet Racer 3D tracks closed circuit gates, drift momentum, thumb-circle steering, and Lab-only gating", () => {
+  const sandbox = loadMiniGamesSandbox();
+  sandbox.window.GAME_REWARDS = {
+    pets: [
+      { id: "astro-pup", name: "Astro Pup" },
+      { id: "cosmo-cat", name: "Cosmo Cat" },
+      { id: "byte-bunny", name: "Byte Bunny" },
+      { id: "star-fox", name: "Star Fox" }
+    ],
+    shipPaints: [{ id: "paint-cobalt", primary: "#38bdf8", accent: "#fde047" }]
+  };
+
+  const racerSpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "pet-racer");
+  assert(racerSpec, "pet-racer mini-game must be registered");
+  assert.equal(racerSpec.labOnly, true);
+
+  // Confirm Test Lab only gating
+  const lab = sandbox.window.MiniGameLab;
+  assert.equal(lab.getGames({ excludeLabOnly: true }).some((g) => g.id === "pet-racer"), false);
+  for (let k = 0; k < 25; k++) {
+    assert.notEqual(lab.pickRandomGame().id, "pet-racer");
+  }
+
+  const ctx = makeMockCanvasCtx();
+  let score = 0;
+  let endSummary = null;
+  let endScore = 0;
+  const api = {
+    getSize: () => ({ width: 360, height: 520 }),
+    getContainer: () => null,
+    getEquipped: () => ({ petId: "astro-pup", shipPaintId: "paint-cobalt" }),
+    getSprite: () => null,
+    setScore: (s) => { score = s; },
+    endRun: (s, msg) => {
+      endScore = s;
+      endSummary = msg;
+    },
+    sound: sandbox.window.SoundFX,
+    drawStarfield() {},
+    createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
+  };
+
+  const inst = racerSpec.create(ctx, api);
+  inst.init();
+  const st0 = inst.getDebugState();
+  assert.equal(st0.petId, "astro-pup");
+  assert(st0.trackSamplesLen >= 100, "Track spline should generate smooth circuit samples");
+
+  // Switch driver cleanly during 2s countdown via right-switch rect (x = 180+90, y = 520*0.36+64 = 251)
+  inst.onPointerDown(270, 251, 1);
+  inst.onPointerUp(270, 251, 1);
+  assert.equal(inst.getDebugState().petId, "cosmo-cat");
+
+  // Advance past countdown into active racing
+  for (let i = 0; i < 80; i++) inst.update(0.03);
+  assert.equal(inst.getDebugState().phase, "racing");
+
+  // Test single-thumb 360 direction circle + right-thumb drift simultaneously (creates sideways slip momentum)
+  inst.onPointerDown(76, 444, 2); // Joystick circle center (~79, 444)
+  inst.onPointerMove(118, 420, 2); // Point East-Northeast
+  inst.onPointerDown(300, 480, 3); // Hold DRIFT button on bottom-right
+  let peakSlip = 0;
+  for (let i = 0; i < 40; i++) {
+    inst.update(0.03);
+    peakSlip = Math.max(peakSlip, inst.getDebugState().latSlip);
+  }
+  assert(peakSlip > 1.2, `Expected drifting corner momentum slip > 1.2, got ${peakSlip}`);
+  inst.onPointerUp(300, 480, 3);
+  inst.onPointerUp(118, 420, 2);
+
+  // Test keyboard racing around full 3-lap circuit using gate/heading steering + Nitro
+  const CTRL_WAYPOINTS = [
+    [-28, 30], [-28, 0], [-28, -28], [-16, -46], [12, -48], [34, -36],
+    [36, -12], [16, -2], [14, 16], [32, 32], [22, 50], [-6, 52], [-26, 46]
+  ];
+  inst.onKeyDown("ArrowUp");
+  inst.onKeyDown("Shift");
+  for (let step = 0; step < 3600 && !endSummary; step++) {
+    const st = inst.getDebugState();
+    // Steer toward closest forward waypoint along the closed loop
+    let bestWp = 0;
+    let bestD = Infinity;
+    for (let wIdx = 0; wIdx < CTRL_WAYPOINTS.length; wIdx++) {
+      const d = Math.hypot(st.x - CTRL_WAYPOINTS[wIdx][0], st.z - CTRL_WAYPOINTS[wIdx][1]);
+      if (d < bestD) {
+        bestD = d;
+        bestWp = wIdx;
+      }
+    }
+    const tgt = CTRL_WAYPOINTS[(bestWp + 1) % CTRL_WAYPOINTS.length];
+    const wantH = Math.atan2(tgt[0] - st.x, -(tgt[1] - st.z));
+    let diff = wantH - st.heading;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    if (diff > 0.1) {
+      inst.onKeyUp("ArrowLeft");
+      inst.onKeyDown("ArrowRight");
+    } else if (diff < -0.1) {
+      inst.onKeyUp("ArrowRight");
+      inst.onKeyDown("ArrowLeft");
+    } else {
+      inst.onKeyUp("ArrowLeft");
+      inst.onKeyUp("ArrowRight");
+    }
+    inst.update(0.03);
+  }
+  inst.onKeyUp("ArrowUp");
+  inst.onKeyUp("Shift");
+  inst.onKeyUp("ArrowLeft");
+  inst.onKeyUp("ArrowRight");
+
+  inst.draw(ctx, 360, 520);
+  inst.destroy();
+  assert(endSummary && endSummary.includes("finished"), `Expected 3-lap race completion summary, got: ${endSummary}`);
+  assert(score > 200, `Expected checkpoint + race finish points > 200, got ${score}`);
+  assert.equal(endScore, score);
 });

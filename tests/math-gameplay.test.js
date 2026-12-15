@@ -41,7 +41,8 @@ function loadAppTestExports(options = {}) {
       "star-trail.js",
       "warp-lanes.js",
       "black-hole.js",
-      "crash-junction.js"
+      "crash-junction.js",
+      "pet-racer.js"
     ]) {
       runRepoScript(sandbox, path.join("js", "minigames", mf));
     }
@@ -470,4 +471,5 @@ test("finishMission renders summary view, rewards, bonus meter, and bonus pass c
   assert.equal(bonusGrid.children.length, 10, "Should offer all 10 kid-rotation mini-game choice buttons (excluding Lab-only crash-junction)");
   const offeredMarkup = bonusGrid.children.map((btn) => btn.innerHTML).join(" ");
   assert(!offeredMarkup.includes("Crash Junction"), "Lab-only crash-junction must not appear in after-math bonus rotation");
+  assert(!offeredMarkup.includes("Pet Racer"), "Lab-only pet-racer must not appear in after-math bonus rotation");
 });

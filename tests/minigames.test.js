@@ -751,8 +751,10 @@ test("Demolition Derby 3D resolves 2D OBB SAT impulses, banked bowl, 3 maps, Spa
   const { testObbVsObb, resolveObbImpulse, applyZoneImpact, deformZoneVertices, getBowlElevation, getCars } = inst._physicsDebug;
   const bowlFlat = getBowlElevation(0, 0);
   const bowlRim = getBowlElevation(dbg.arenaRx * 0.9, 0);
+  const bowlEdge = getBowlElevation(dbg.arenaRx - 1.1, 0);
   assert.equal(bowlFlat.y, 0);
-  assert(bowlRim.y > 0.5 && bowlRim.slope > 0, "Outer arena perimeter must gradually ramp upward like a stadium bowl");
+  assert(bowlRim.y > 0.5 && bowlRim.slopeAng > 0.5, "Outer quarter-pipe rim must slope up smoothly");
+  assert(bowlEdge.slopeAng > 1.35 && bowlEdge.y >= 6.5, `Quarter-pipe wall edge should smoothly approach vertical (ang=${bowlEdge.slopeAng.toFixed(2)}, y=${bowlEdge.y.toFixed(1)})`);
 
   const carList = getCars();
   const a = carList[0];
@@ -809,7 +811,7 @@ test("Demolition Derby 3D resolves 2D OBB SAT impulses, banked bowl, 3 maps, Spa
   assert(inst.getDebugState().y >= 0, "Car must settle cleanly on or above arena floor after jump/rollover");
   assert(inst.getDebugState().nitro < 100, "Holding Boost must consume gauge");
 
-  // Chunk 3: Attacker ram advantage, durable armor scaling & free-for-all AI (no dogpiling)
+  // Chunk 3: Attacker ram advantage, durable armor, softer bots, wall-driving & unstuck AI
   const ramInst = derbySpec.create(ctx, api, { scenarioId: "thunder-bowl" });
   ramInst.init();
   const rCars = ramInst._physicsDebug.getCars();
@@ -822,6 +824,21 @@ test("Demolition Derby 3D resolves 2D OBB SAT impulses, banked bowl, 3 maps, Spa
   const victimLoss = 100 - rVictim.armor;
   assert(rp.armor >= 95, `Front-ramming player should take minimal self-damage (armor=${rp.armor})`);
   assert(victimLoss > playerSelfLoss * 3, `Side-hit target should take far more damage than attacker (${victimLoss.toFixed(1)} vs ${playerSelfLoss.toFixed(1)})`);
+  assert(victimLoss >= 14, `Enemy bots shouldn't be too spongy when smashed cleanly (loss=${victimLoss.toFixed(1)})`);
+
+  // Verify two AI bots wedged head-to-head trigger reverse recovery instead of staying stuck
+  const botA = rCars[2];
+  const botB = rCars[3];
+  botA.x = -8; botA.z = 8; botA.yaw = Math.PI * 0.5; botA.vx = 1.0; botA.vz = 0;
+  botB.x = -5.5; botB.z = 8; botB.yaw = -Math.PI * 0.5; botB.vx = -1.0; botB.vz = 0;
+  ramInst.update(0.03);
+  assert(botA.aiReverseTimer > 0 || botB.aiReverseTimer > 0, "Wedged AI bots must immediately trigger reverse + retarget");
+
+  // Verify driving fast into the outer bowl climbs smoothly up onto the vertical wall
+  rp.x = ramInst.getDebugState().arenaRx - 1.2; rp.z = 0; rp.y = 7.5; rp.vx = 12; rp.vz = 22; rp.vy = 0;
+  ramInst.update(0.03);
+  assert(rp.vy > 4 || rp.onWall, `Fast car at vertical quarter-pipe wall must climb/drive on wall (vy=${rp.vy}, y=${rp.y})`);
+
   for (let t = 0; t < 140; t++) ramInst.update(0.03); // ~4.2s into brawl
   const playerChasers = rCars.slice(1).filter((bot) => !bot.wrecked && bot.aiTargetId === 0).length;
   assert(playerChasers <= 1, `Expected <= 1 bot focusing player in free-for-all AI, got ${playerChasers}`);

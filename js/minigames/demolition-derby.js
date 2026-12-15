@@ -99,9 +99,10 @@
       let ARENA_RZ = currentArena.rz;
       let PILLARS = currentArena.pillars;
       let RAMPS = currentArena.ramps;
-      const WALL_RAMP_START = 0.72;
-      const WALL_BOWL_HEIGHT = 3.4;
-      const WALL_BOUNCE = 0.46;
+      const WALL_RAMP_START = 0.68;
+      const WALL_BOWL_HEIGHT = 8.5;
+      const WALL_TOP_Y = 13.3;
+      const WALL_BOUNCE = 0.28;
       const CAR_HALF_W = 1.1;
       const CAR_HALF_L = 2.05;
       const CAR_MASS = 1.0;
@@ -753,6 +754,7 @@
             score += koPts;
             api.setScore(score);
             car.lastAttacker.nitro = Math.min(100, car.lastAttacker.nitro + 30);
+            car.lastAttacker.armor = Math.min(100, car.lastAttacker.armor + 18);
             playSound("ko");
           }
           checkEndOfDerby();
@@ -1039,36 +1041,45 @@
         const u = x / effRx;
         const v = z / effRz;
         const rNorm = Math.hypot(u, v);
-        if (rNorm <= WALL_RAMP_START) return { y: 0, slope: 0, nx: 0, nz: 0, rNorm };
-        const t = Math.min(1.0, (rNorm - WALL_RAMP_START) / (1.0 - WALL_RAMP_START));
-        const y = WALL_BOWL_HEIGHT * t * t;
-        const slope = 2 * WALL_BOWL_HEIGHT * t / (1.0 - WALL_RAMP_START);
+        if (rNorm <= WALL_RAMP_START) {
+          return { y: 0, slope: 0, slopeAng: 0, nx: 0, nz: 0, rNorm };
+        }
+        // True quarter-pipe circular transition from 0° flat to pi/2 (90° purely vertical) at rNorm = 1.0!
+        const t = Math.max(0, Math.min(1.0, (rNorm - WALL_RAMP_START) / (1.0 - WALL_RAMP_START)));
+        const slopeAng = Math.asin(t);
+        const y = WALL_BOWL_HEIGHT * (1 - Math.cos(slopeAng));
+        const slope = Math.sin(slopeAng) * Math.max(0.25, Math.cos(slopeAng)) * 26;
         const gx = u / effRx;
         const gz = v / effRz;
         const gm = Math.hypot(gx, gz) || 1;
-        return { y, slope, nx: gx / gm, nz: gz / gm, rNorm };
+        return { y, slope, slopeAng, nx: gx / gm, nz: gz / gm, rNorm };
       }
 
       function buildBowlMeshGeometry(rx, rz) {
         const THREE = window.THREE;
         const segs = 48;
-        const rings = 6;
+        const curveRings = 12;
+        const totalRings = curveRings + 1;
         const positions = [];
         const uvs = [];
         const indices = [];
 
-        for (let r = 0; r <= rings; r++) {
-          const frac = WALL_RAMP_START + ((1.0 - WALL_RAMP_START) * r) / rings;
-          const t = r / rings;
-          const yPos = WALL_BOWL_HEIGHT * t * t;
+        for (let r = 0; r <= totalRings; r++) {
+          let frac = 1.0;
+          let yPos = WALL_TOP_Y;
+          if (r <= curveRings) {
+            const theta = (r / curveRings) * (Math.PI * 0.5);
+            frac = WALL_RAMP_START + (1.0 - WALL_RAMP_START) * Math.sin(theta);
+            yPos = WALL_BOWL_HEIGHT * (1 - Math.cos(theta));
+          }
           for (let s = 0; s <= segs; s++) {
             const ang = (s / segs) * Math.PI * 2;
             positions.push(Math.cos(ang) * rx * frac, yPos, Math.sin(ang) * rz * frac);
-            uvs.push(s / segs, t);
+            uvs.push(s / segs, r / totalRings);
           }
         }
         const stride = segs + 1;
-        for (let r = 0; r < rings; r++) {
+        for (let r = 0; r < totalRings; r++) {
           for (let s = 0; s < segs; s++) {
             const a = r * stride + s;
             const b = a + 1;
@@ -1197,7 +1208,7 @@
         const bowlMesh = new THREE.Mesh(sharedGeos.bowlRibbon, sharedMats.bowl);
         worldGroup.add(bowlMesh);
 
-        // Straight-Up Vertical Top Safety Fence above the bowl lip (y = WALL_BOWL_HEIGHT .. WALL_BOWL_HEIGHT + 2.4)
+        // Top glowing safety lip at the top edge of the vertical wall (y = WALL_TOP_Y)
         const wallCount = 48;
         for (let i = 0; i < wallCount; i++) {
           const ang = (i / wallCount) * Math.PI * 2;
@@ -1209,15 +1220,9 @@
           const segLen = Math.hypot(nx - wx, nz - wz) + 0.5;
           const yaw = Math.atan2(nx - wx, nz - wz);
 
-          const wall = new THREE.Mesh(sharedGeos.unitBox, sharedMats.wall);
-          wall.scale.set(1.2, 2.4, segLen);
-          wall.position.set((wx + nx) * 0.5, WALL_BOWL_HEIGHT + 1.0, (wz + nz) * 0.5);
-          wall.rotation.y = yaw;
-          worldGroup.add(wall);
-
           const strip = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonWall);
-          strip.scale.set(1.28, 0.35, segLen);
-          strip.position.set((wx + nx) * 0.5, WALL_BOWL_HEIGHT + 2.15, (wz + nz) * 0.5);
+          strip.scale.set(1.28, 0.5, segLen);
+          strip.position.set((wx + nx) * 0.5, WALL_TOP_Y, (wz + nz) * 0.5);
           strip.rotation.y = yaw;
           worldGroup.add(strip);
         }
@@ -1317,8 +1322,15 @@
             lastAttacker: null,
             aiState: "hunt",
             aiTargetId: null,
+            aiAvoidId: null,
+            aiAvoidTimer: 0,
+            aiAnchorX: r.x,
+            aiAnchorZ: r.z,
+            aiAnchorTimer: 0,
             aiStuckTimer: 0,
             aiReverseTimer: 0,
+            aiReverseSteer: i % 2 === 0 ? 1 : -1,
+            onWall: false,
             hitCooldown: 0,
             smokeTimer: 0,
             dustTimer: 0,
@@ -1367,11 +1379,33 @@
       function computeBotInputs(bot, dt) {
         if (bot.wrecked) return { throttle: 0, steer: 0, jump: false, boost: false };
 
+        if (bot.aiAvoidTimer > 0) {
+          bot.aiAvoidTimer = Math.max(0, bot.aiAvoidTimer - dt);
+          if (bot.aiAvoidTimer <= 0) bot.aiAvoidId = null;
+        }
+
         const spd = Math.hypot(bot.vx, bot.vz);
-        if (spd < 1.8) {
+        bot.aiAnchorTimer += dt;
+        if (bot.aiAnchorTimer >= 0.9) {
+          const moved = Math.hypot(bot.x - bot.aiAnchorX, bot.z - bot.aiAnchorZ);
+          if (moved < 3.4) {
+            bot.aiReverseTimer = 1.15;
+            bot.aiReverseSteer = Math.random() < 0.5 ? 1 : -1;
+            bot.aiAvoidId = bot.aiTargetId;
+            bot.aiAvoidTimer = 2.8;
+          }
+          bot.aiAnchorX = bot.x;
+          bot.aiAnchorZ = bot.z;
+          bot.aiAnchorTimer = 0;
+        }
+
+        if (spd < 2.6) {
           bot.aiStuckTimer += dt;
-          if (bot.aiStuckTimer > 0.85) {
-            bot.aiReverseTimer = 0.75;
+          if (bot.aiStuckTimer > 0.65) {
+            bot.aiReverseTimer = 1.1;
+            bot.aiReverseSteer = Math.random() < 0.5 ? 1 : -1;
+            bot.aiAvoidId = bot.aiTargetId;
+            bot.aiAvoidTimer = 2.6;
             bot.aiStuckTimer = 0;
           }
         } else {
@@ -1380,7 +1414,7 @@
 
         if (bot.aiReverseTimer > 0) {
           bot.aiReverseTimer -= dt;
-          return { throttle: -0.85, steer: bot.id % 2 === 0 ? 1 : -1, jump: false, boost: false };
+          return { throttle: -0.95, steer: bot.aiReverseSteer || 1, jump: false, boost: false };
         }
 
         const ell = (bot.x / (ARENA_RX * 0.72)) ** 2 + (bot.z / (ARENA_RZ * 0.72)) ** 2;
@@ -1403,14 +1437,26 @@
           let bestScore = Infinity;
           for (const other of cars) {
             if (other === bot || other.wrecked) continue;
+            if (other.id === bot.aiAvoidId) continue;
             if (other.isPlayer && (!allowPlayerTarget || playerChasers >= 1)) continue;
             const d = Math.hypot(other.x - bot.x, other.z - bot.z);
-            // Slightly prefer fellow bots so the arena erupts into multi-car skirmishes instead of focusing the player
             const playerPenalty = other.isPlayer ? 14 : 0;
             const scoreDist = d + playerPenalty - (100 - other.armor) * 0.03;
             if (scoreDist < bestScore) {
               bestScore = scoreDist;
               bestTarget = other;
+            }
+          }
+          // Fallback if aiAvoidId filtered out the only remaining rival
+          if (!bestTarget) {
+            for (const other of cars) {
+              if (other === bot || other.wrecked) continue;
+              if (other.isPlayer && (!allowPlayerTarget || playerChasers >= 1)) continue;
+              const d = Math.hypot(other.x - bot.x, other.z - bot.z);
+              if (d < bestScore) {
+                bestScore = d;
+                bestTarget = other;
+              }
             }
           }
           bot.aiTargetId = bestTarget ? bestTarget.id : null;
@@ -1453,10 +1499,13 @@
 
         const bowl = getBowlElevation(car.x, car.z);
         const groundY = bowl.y;
-        const grounded = car.y <= groundY + 0.24;
+        const touchingSurface = car.y <= groundY + 0.35;
+        const onVerticalWall = bowl.rNorm >= 0.965 && car.y >= WALL_BOWL_HEIGHT * 0.65 && car.y <= WALL_TOP_Y;
+        car.onWall = onVerticalWall;
+        const hasTraction = touchingSurface || onVerticalWall;
 
         // Space / Jump button hydraulic bunny hop!
-        if (!car.wrecked && wantsJump && grounded && car.jumpCooldown <= 0) {
+        if (!car.wrecked && wantsJump && hasTraction && car.jumpCooldown <= 0) {
           car.vy = 11.4;
           car.jumpCooldown = 0.95;
           car.vSuspBounce += 3.2;
@@ -1469,11 +1518,11 @@
         car.yaw = wrapAngle(car.yaw + (turnTorque + car.omega * 0.72) * dt);
         car.omega *= Math.exp(-5.4 * dt);
 
-        if (!car.wrecked && grounded) {
-          const baseMax = car.isPlayer ? 27 : 23.5;
-          const boostMax = car.isPlayer ? 37 : 31.5;
+        if (!car.wrecked && hasTraction) {
+          const baseMax = car.isPlayer ? 28 : 23.5;
+          const boostMax = car.isPlayer ? 38 : 31.5;
           const maxSpd = canBoost ? boostMax : baseMax;
-          const accel = (canBoost ? 42 : 27) * (car.isPlayer ? 1.0 : 0.88);
+          const accel = (canBoost ? 44 : 28) * (car.isPlayer ? 1.0 : 0.88);
           if (throttle > 0.05) {
             fwd += throttle * accel * dt;
             car.vPitch += throttle * 0.9 * dt;
@@ -1507,24 +1556,23 @@
         fwd = wVx * nAx.fx + wVz * nAx.fz;
         lat = wVx * nAx.rx + wVz * nAx.rz;
 
-        const latGrip = !grounded ? 0.35 : 5.4;
+        const latGrip = !hasTraction ? 0.35 : 5.4;
         lat *= Math.exp(-latGrip * dt);
 
         car.vx = fwd * nAx.fx + lat * nAx.rx;
         car.vz = fwd * nAx.fz + lat * nAx.rz;
 
-        // Smooth stadium bowl inward gravity banking force so cars curve back naturally instead of slamming flat walls
-        if (grounded && bowl.slope > 0.01) {
-          const bankPush = bowl.slope * 2.15;
-          car.vx -= bowl.nx * bankPush * dt;
-          car.vz -= bowl.nz * bankPush * dt;
+        // Smooth stadium bowl inward gravity banking force so slow cars glide gently back down
+        if (touchingSurface && bowl.slope > 0.01 && !onVerticalWall) {
+          car.vx -= bowl.nx * bowl.slope * dt;
+          car.vz -= bowl.nz * bowl.slope * dt;
         }
 
         car.x += car.vx * dt;
         car.z += car.vz * dt;
 
         // Ramp launch triggers higher airborne stunt jump
-        if (grounded && car.rampCooldown <= 0 && Math.abs(fwd) > 9.0) {
+        if (touchingSurface && car.rampCooldown <= 0 && Math.abs(fwd) > 9.0) {
           for (const ramp of RAMPS) {
             if (Math.abs(car.x - ramp.x) < ramp.halfW && Math.abs(car.z - ramp.z) < ramp.halfL) {
               car.vy = Math.max(car.vy, Math.min(12.2, Math.abs(fwd) * 0.36));
@@ -1536,13 +1584,42 @@
           }
         }
 
-        // Re-evaluate bowl height at updated position + airborne rollover bounce physics
+        // Re-evaluate quarter-pipe bowl elevation + smooth vertical wall-riding conversion!
         const newBowl = getBowlElevation(car.x, car.z);
         const floorH = newBowl.y;
+        const speedSpd = Math.hypot(car.vx, car.vz);
+        if (newBowl.rNorm >= 0.995) {
+          const scale = 1 / newBowl.rNorm;
+          car.x *= scale;
+          car.z *= scale;
+          const gx = (2 * car.x) / (ARENA_RX * ARENA_RX);
+          const gz = (2 * car.z) / (ARENA_RZ * ARENA_RZ);
+          const gm = Math.hypot(gx, gz) || 1;
+          const nx = gx / gm;
+          const nz = gz / gm;
+          const vn = car.vx * nx + car.vz * nz;
+          if (vn > 0) {
+            // Convert outward curve rush cleanly into upward climb on the vertical wall!
+            car.vy = Math.max(car.vy, Math.min(14.5, vn * 0.95));
+            car.vx -= vn * nx;
+            car.vz -= vn * nz;
+          }
+          // High tangential speed generates centripetal hold so you can ride around on the vertical wall!
+          if (car.y >= WALL_BOWL_HEIGHT * 0.72 && speedSpd > 14 && throttle > 0.1) {
+            const wallHold = Math.min(18.5, speedSpd * 0.65);
+            car.vy += wallHold * dt;
+          }
+        }
+
         if (car.y > floorH || car.vy > 0 || Math.abs(car.roll) > 0.02 || Math.abs(car.vRoll) > 0.05) {
-          car.vy -= 24 * dt;
+          car.vy -= 21 * dt;
           car.y += car.vy * dt;
           car.roll += car.vRoll * dt;
+
+          if (car.y > WALL_TOP_Y - 0.6) {
+            car.y = WALL_TOP_Y - 0.6;
+            if (car.vy > 0) car.vy = 0;
+          }
 
           if (car.y <= floorH + 0.12) {
             car.vRoll += (-car.roll * 18 - car.vRoll * 5.5) * dt;
@@ -1552,9 +1629,9 @@
 
           if (car.y <= floorH) {
             car.y = floorH;
-            if (car.vy < -3.5) {
+            if (car.vy < -4.2) {
               car.vSuspBounce -= Math.min(4.5, Math.abs(car.vy) * 0.35);
-              car.vy = -car.vy * 0.32;
+              car.vy = -car.vy * 0.25;
               shakeMag = Math.max(shakeMag, car.isPlayer ? 0.65 : 0.2);
             } else {
               car.vy = 0;
@@ -1567,27 +1644,6 @@
           car.pitch *= Math.exp(-4.0 * dt);
         } else {
           car.y = floorH;
-        }
-
-        // Outer straight-up safety fence beyond the curved stadium bowl
-        const u = car.x / (ARENA_RX - CAR_HALF_W);
-        const v = car.z / (ARENA_RZ - CAR_HALF_W);
-        const ell = u * u + v * v;
-        if (ell > 1.0) {
-          const scale = 1 / Math.sqrt(ell);
-          car.x *= scale;
-          car.z *= scale;
-          const gx = (2 * car.x) / (ARENA_RX * ARENA_RX);
-          const gz = (2 * car.z) / (ARENA_RZ * ARENA_RZ);
-          const gm = Math.hypot(gx, gz) || 1;
-          const nx = gx / gm;
-          const nz = gz / gm;
-          const vn = car.vx * nx + car.vz * nz;
-          if (vn > 0) {
-            car.vx -= (1 + WALL_BOUNCE) * vn * nx;
-            car.vz -= (1 + WALL_BOUNCE) * vn * nz;
-            if (car.isPlayer && vn > 9) playSound("hit");
-          }
         }
 
         // Steel Crush Pillars bounce
@@ -1742,7 +1798,7 @@
           for (const c of cars) {
             if (!c.wrecked && Math.hypot(c.x - pk.x, c.z - pk.z) < 2.6) {
               if (pk.kind === "wrench") {
-                c.armor = Math.min(100, c.armor + 25);
+                c.armor = Math.min(100, c.armor + (c.isPlayer ? 35 : 20));
               } else {
                 c.nitro = Math.min(100, c.nitro + 50);
               }
@@ -1767,6 +1823,17 @@
             const hit = testObbVsObb(a, b);
             if (hit) {
               const mag = resolveObbImpulse(a, b, hit);
+              // Break nose-to-nose wedged AI bots immediately by backing up & choosing another target!
+              if (!a.isPlayer && !b.isPlayer && mag < 5.5) {
+                const wedgeBot = !b.wrecked && (Math.hypot(b.vx, b.vz) <= Math.hypot(a.vx, a.vz) || a.wrecked) ? b : a;
+                const otherBot = wedgeBot === b ? a : b;
+                if (!wedgeBot.wrecked && wedgeBot.aiReverseTimer <= 0) {
+                  wedgeBot.aiReverseTimer = 1.05;
+                  wedgeBot.aiReverseSteer = wedgeBot.id % 2 === 0 ? 1 : -1;
+                  wedgeBot.aiAvoidId = otherBot.id;
+                  wedgeBot.aiAvoidTimer = 2.6;
+                }
+              }
               if (mag > 2.2 && a.hitCooldown <= 0 && b.hitCooldown <= 0) {
                 a.hitCooldown = 0.22;
                 b.hitCooldown = 0.22;
@@ -1780,17 +1847,20 @@
                 const aNoseRam = axA.fx * nxAB + axA.fz * nzAB > 0.55;
                 const bNoseRam = axB.fx * -nxAB + axB.fz * -nzAB > 0.55;
 
-                // Clean ramming attacker takes only 0.28x recoil while target takes full punch; player gets extra resilience
+                // Clean ramming attacker takes light recoil while enemy bots take heavier smash damage
                 let aMult = (b.isBoosting ? 1.45 : 0.95) * (aNoseRam && !bNoseRam ? 0.28 : 0.85);
                 let bMult = (a.isBoosting ? 1.45 : 0.95) * (bNoseRam && !aNoseRam ? 0.28 : 0.85);
                 if (b.wrecked) aMult *= 0.2;
                 if (a.wrecked) bMult *= 0.2;
                 if (a.isPlayer) {
-                  aMult *= 0.65;
-                  bMult *= 1.25;
+                  aMult *= 0.55;
+                  bMult *= 2.45;
                 } else if (b.isPlayer) {
-                  bMult *= 0.65;
-                  aMult *= 1.25;
+                  bMult *= 0.55;
+                  aMult *= 2.45;
+                } else {
+                  aMult *= 1.85;
+                  bMult *= 1.85;
                 }
 
                 applyZoneImpact(a, hit.contactX, hit.contactZ, mag, -pushX, -pushZ, aMult, b);
@@ -1873,9 +1943,9 @@
           const bowl = getBowlElevation(c.x, c.z);
           let bankPitch = 0;
           let bankRoll = 0;
-          if (bowl.slope > 0.02 && c.y <= bowl.y + 0.35) {
+          if ((bowl.slopeAng > 0.02 || c.onWall) && c.y <= Math.max(bowl.y + 0.5, WALL_TOP_Y)) {
             const cAx = getObbAxes(c.yaw);
-            const bankAngle = Math.min(0.45, bowl.slope * 0.022);
+            const bankAngle = c.onWall ? Math.PI * 0.47 : Math.min(Math.PI * 0.47, bowl.slopeAng);
             bankPitch = (bowl.nx * cAx.fx + bowl.nz * cAx.fz) * bankAngle;
             bankRoll = -(bowl.nx * cAx.rx + bowl.nz * cAx.rz) * bankAngle;
           }

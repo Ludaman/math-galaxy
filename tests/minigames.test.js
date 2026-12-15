@@ -801,7 +801,24 @@ test("Demolition Derby 3D resolves 2D OBB SAT impulses, banked bowl, 3 maps, Spa
   assert(inst.getDebugState().y >= 0, "Car must settle cleanly on or above arena floor after jump/rollover");
   assert(inst.getDebugState().nitro < 100, "Holding Boost must consume gauge");
 
-  // Chunk 3: AI bots actively move, low-HP spawns fire/smoke particles, repair pickup heals & last-pet-standing finishes cleanly
+  // Chunk 3: Attacker ram advantage, durable armor scaling & free-for-all AI (no dogpiling)
+  const ramInst = derbySpec.create(ctx, api, { scenarioId: "thunder-bowl" });
+  ramInst.init();
+  const rCars = ramInst._physicsDebug.getCars();
+  const rp = rCars[0];
+  const rVictim = rCars[1];
+  rp.x = 0; rp.z = 0; rp.yaw = 0; rp.vx = 0; rp.vz = -20;
+  rVictim.x = 0; rVictim.z = -3.0; rVictim.yaw = Math.PI * 0.5; rVictim.vx = 0; rVictim.vz = 0;
+  ramInst.update(0.03);
+  const playerSelfLoss = 100 - rp.armor;
+  const victimLoss = 100 - rVictim.armor;
+  assert(rp.armor >= 95, `Front-ramming player should take minimal self-damage (armor=${rp.armor})`);
+  assert(victimLoss > playerSelfLoss * 3, `Side-hit target should take far more damage than attacker (${victimLoss.toFixed(1)} vs ${playerSelfLoss.toFixed(1)})`);
+  for (let t = 0; t < 140; t++) ramInst.update(0.03); // ~4.2s into brawl
+  const playerChasers = rCars.slice(1).filter((bot) => !bot.wrecked && bot.aiTargetId === 0).length;
+  assert(playerChasers <= 1, `Expected <= 1 bot focusing player in free-for-all AI, got ${playerChasers}`);
+  ramInst.destroy();
+
   const { getPickups } = inst._physicsDebug;
   assert(Math.hypot(b.vx, b.vz) > 0.1 || !b.wrecked, "AI derby bots must drive autonomously");
   a.armor = 15;

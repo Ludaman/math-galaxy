@@ -674,9 +674,9 @@
           zoneName = rightDot >= 0 ? "right" : "left";
         }
 
-        const rawDmg = Math.min(26, impactMag * 0.95) * (damageMult || 1.0);
-        // Stronger nose bumper reduces self-damage slightly on clean head-on rams
-        const zoneFactor = zoneName === "front" ? 0.62 : 1.0;
+        const rawDmg = Math.min(14, impactMag * 0.42) * (damageMult || 1.0);
+        // Heavy reinforced steel nose bullbar absorbs over half of head-on impact shock
+        const zoneFactor = zoneName === "front" ? 0.45 : 1.0;
         const finalDmg = rawDmg * zoneFactor;
         car.armor = Math.max(0, car.armor - finalDmg);
         car.zones[zoneName] += rawDmg;
@@ -685,8 +685,8 @@
         car.vSuspBounce -= Math.min(5.0, impactMag * 0.25);
         car.vPitch += (zoneName === "front" ? 1 : -1) * Math.min(3.5, impactMag * 0.2);
 
-        // Quantized 10% step vertex crumple + panel charring
-        const nextBucket = Math.min(10, Math.floor((car.zones[zoneName] / 34) * 10));
+        // Quantized 10% step vertex crumple + panel charring (keeps visible damage lively on longer brawls)
+        const nextBucket = Math.min(10, Math.floor((car.zones[zoneName] / 24) * 10));
         if (nextBucket > car.quantized[zoneName]) {
           car.quantized[zoneName] = nextBucket;
           const panel = car.crushPanels && car.crushPanels[zoneName];
@@ -706,13 +706,13 @@
         // Bitmask detachable sub-parts on heavy zone trauma
         const zVal = car.zones[zoneName];
         const checks = [
-          [BIT_FRONT_BUMPER, "frontBumper", zoneName === "front" && zVal >= 16],
-          [BIT_WHEEL_FL, "wheelFL", zoneName === "front" && zVal >= 34],
-          [BIT_REAR_BUMPER, "rearBumper", zoneName === "rear" && zVal >= 16],
-          [BIT_SPOILER, "spoiler", zoneName === "rear" && zVal >= 30],
-          [BIT_LEFT_PANEL, "leftPanel", zoneName === "left" && zVal >= 20],
-          [BIT_RIGHT_PANEL, "rightPanel", zoneName === "right" && zVal >= 20],
-          [BIT_WHEEL_FR, "wheelFR", zoneName === "right" && zVal >= 34]
+          [BIT_FRONT_BUMPER, "frontBumper", zoneName === "front" && zVal >= 10],
+          [BIT_WHEEL_FL, "wheelFL", zoneName === "front" && zVal >= 22],
+          [BIT_REAR_BUMPER, "rearBumper", zoneName === "rear" && zVal >= 10],
+          [BIT_SPOILER, "spoiler", zoneName === "rear" && zVal >= 18],
+          [BIT_LEFT_PANEL, "leftPanel", zoneName === "left" && zVal >= 12],
+          [BIT_RIGHT_PANEL, "rightPanel", zoneName === "right" && zVal >= 12],
+          [BIT_WHEEL_FR, "wheelFR", zoneName === "right" && zVal >= 22]
         ];
         for (const [bit, key, shouldDetach] of checks) {
           if (shouldDetach && (car.attachedMask & bit) !== 0) {
@@ -1284,8 +1284,10 @@
             isBoosting: false,
             lastAttacker: null,
             aiState: "hunt",
+            aiTargetId: null,
             aiStuckTimer: 0,
             aiReverseTimer: 0,
+            hitCooldown: 0,
             smokeTimer: 0,
             dustTimer: 0,
             rampCooldown: 0,
@@ -1351,24 +1353,32 @@
         let tgtZ = 0;
         let tgtDist = 999;
 
-        // Spawn grace window (elapsed < 2.8s): bots spread into the bowl & spar each other instead of rushing player
-        const allowPlayerTarget = elapsed >= 2.8;
+        // True free-for-all targeting: bots prioritize fighting other bots first, and at most 1 bot focuses player at a time
+        const allowPlayerTarget = elapsed >= 3.0;
+        const playerChasers = cars.filter(
+          (other) => other !== bot && !other.isPlayer && !other.wrecked && other.aiTargetId === 0
+        ).length;
+
         if (ell > 0.92) {
           tgtX = (bot.id - 2.5) * 6;
           tgtZ = 0;
+          bot.aiTargetId = null;
         } else {
           let bestTarget = null;
           let bestScore = Infinity;
           for (const other of cars) {
             if (other === bot || other.wrecked) continue;
-            if (!allowPlayerTarget && other.isPlayer) continue;
+            if (other.isPlayer && (!allowPlayerTarget || playerChasers >= 1)) continue;
             const d = Math.hypot(other.x - bot.x, other.z - bot.z);
-            const scoreDist = d - (100 - other.armor) * 0.04;
+            // Slightly prefer fellow bots so the arena erupts into multi-car skirmishes instead of focusing the player
+            const playerPenalty = other.isPlayer ? 14 : 0;
+            const scoreDist = d + playerPenalty - (100 - other.armor) * 0.03;
             if (scoreDist < bestScore) {
               bestScore = scoreDist;
               bestTarget = other;
             }
           }
+          bot.aiTargetId = bestTarget ? bestTarget.id : null;
           if (bestTarget) {
             tgtX = bestTarget.x + bestTarget.vx * 0.2;
             tgtZ = bestTarget.z + bestTarget.vz * 0.2;
@@ -1666,6 +1676,7 @@
         }
 
         for (const c of cars) {
+          if (c.hitCooldown > 0) c.hitCooldown = Math.max(0, c.hitCooldown - dt);
           const spd = Math.hypot(c.vx, c.vz);
           if (spd > 6 && c.y <= 0.1) {
             c.dustTimer -= dt;
@@ -1712,7 +1723,7 @@
           }
         }
 
-        // Pairwise 2D OBB SAT collision resolution
+        // Pairwise 2D OBB SAT collision resolution (attacker deals full damage; self-damage on clean rams stays very light!)
         for (let i = 0; i < cars.length; i++) {
           for (let j = i + 1; j < cars.length; j++) {
             const a = cars[i];
@@ -1721,11 +1732,32 @@
             const hit = testObbVsObb(a, b);
             if (hit) {
               const mag = resolveObbImpulse(a, b, hit);
-              if (mag > 2.2) {
+              if (mag > 2.2 && a.hitCooldown <= 0 && b.hitCooldown <= 0) {
+                a.hitCooldown = 0.22;
+                b.hitCooldown = 0.22;
                 const pushX = b.x - a.x;
                 const pushZ = b.z - a.z;
-                const bMult = (a.isBoosting ? 1.55 : 1.0) * (b.isPlayer ? 0.78 : 1.15);
-                const aMult = (b.isBoosting ? 1.55 : 0.85) * (a.isPlayer ? 0.78 : 1.15);
+                const distAB = Math.hypot(pushX, pushZ) || 1;
+                const nxAB = pushX / distAB;
+                const nzAB = pushZ / distAB;
+                const axA = getObbAxes(a.yaw);
+                const axB = getObbAxes(b.yaw);
+                const aNoseRam = axA.fx * nxAB + axA.fz * nzAB > 0.55;
+                const bNoseRam = axB.fx * -nxAB + axB.fz * -nzAB > 0.55;
+
+                // Clean ramming attacker takes only 0.28x recoil while target takes full punch; player gets extra resilience
+                let aMult = (b.isBoosting ? 1.45 : 0.95) * (aNoseRam && !bNoseRam ? 0.28 : 0.85);
+                let bMult = (a.isBoosting ? 1.45 : 0.95) * (bNoseRam && !aNoseRam ? 0.28 : 0.85);
+                if (b.wrecked) aMult *= 0.2;
+                if (a.wrecked) bMult *= 0.2;
+                if (a.isPlayer) {
+                  aMult *= 0.65;
+                  bMult *= 1.25;
+                } else if (b.isPlayer) {
+                  bMult *= 0.65;
+                  aMult *= 1.25;
+                }
+
                 applyZoneImpact(a, hit.contactX, hit.contactZ, mag, -pushX, -pushZ, aMult, b);
                 applyZoneImpact(b, hit.contactX, hit.contactZ, mag, pushX, pushZ, bMult, a);
                 spawnSpriteParticles("spark", hit.contactX, 0.9, hit.contactZ, 6, 12);

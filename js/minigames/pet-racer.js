@@ -1,19 +1,79 @@
 // Pet Racer 3D (Three.js Micro Machines / RC Pro-Am Inspired Top-Down RC Racer — Test Lab Only)
 (function () {
-  const TRACK_CTRL = [
-    [-28, 30],
-    [-28, 0],
-    [-28, -28],
-    [-16, -46],
-    [12, -48],
-    [34, -36],
-    [36, -12],
-    [16, -2],
-    [14, 16],
-    [32, 32],
-    [22, 50],
-    [-6, 52],
-    [-26, 46]
+  const TRACK_MAPS = [
+    {
+      id: "sandy-speedway",
+      icon: "🏜️",
+      label: "SANDY SPEEDWAY",
+      ctrl: [
+        [-28, 30],
+        [-28, 0],
+        [-28, -28],
+        [-16, -46],
+        [12, -48],
+        [34, -36],
+        [36, -12],
+        [16, -2],
+        [14, 16],
+        [32, 32],
+        [22, 50],
+        [-6, 52],
+        [-26, 46]
+      ]
+    },
+    {
+      id: "twin-dunes",
+      icon: "🐪",
+      label: "TWIN DUNES",
+      ctrl: [
+        [-38, 22],
+        [-38, -16],
+        [-20, -48],
+        [16, -48],
+        [40, -24],
+        [24, 0],
+        [40, 28],
+        [18, 54],
+        [-18, 50]
+      ]
+    },
+    {
+      id: "oasis-switchback",
+      icon: "🌴",
+      label: "OASIS SWITCHBACK",
+      ctrl: [
+        [-40, 28],
+        [-40, -24],
+        [-18, -54],
+        [18, -52],
+        [44, -30],
+        [42, -4],
+        [16, 4],
+        [14, 24],
+        [40, 36],
+        [28, 58],
+        [-14, 56],
+        [-38, 46]
+      ]
+    },
+    {
+      id: "scorpion-gp",
+      icon: "🦂",
+      label: "SCORPION GP",
+      ctrl: [
+        [-42, 34],
+        [-42, -26],
+        [-22, -56],
+        [24, -56],
+        [48, -28],
+        [44, 6],
+        [22, 16],
+        [44, 36],
+        [28, 60],
+        [-12, 58],
+        [-38, 50]
+      ]
+    }
   ];
 
   const DEFAULT_PETS = [
@@ -33,10 +93,11 @@
     icon: "🏎️",
     labOnly: true,
     tagline:
-      "Three.js Micro Machines-style overhead RC racing! Drift corners, boost past Math Galaxy pet rivals & hit every gate.",
+      "Three.js Micro Machines-style desert RC racing! 4 sandy tracks packed with cheering pet crowds, funny mascots & natural curve momentum.",
     controlsHint:
-      "Mobile: Left Thumb Direction Circle + Right Drift/Nitro • Desktop: WASD/Arrows + Space Drift + Shift Nitro",
-    create(ctx, api) {
+      "Mobile: Left Thumb Direction Circle + Right Boost/Brake • Desktop: WASD/Arrows + B/Shift Boost + Space Brake",
+    scenarios: TRACK_MAPS.map((m) => ({ id: m.id, icon: m.icon, label: m.label })),
+    create(ctx, api, createOpts) {
       const SAMPLE_COUNT = 180;
       const NUM_GATES = 6;
       const TOTAL_LAPS = 3;
@@ -46,11 +107,12 @@
       const GATE_TRIGGER_R = 7.4;
       const CAR_RADIUS = 1.05;
 
-      const keys = { left: false, right: false, up: false, down: false, drift: false, nitro: false };
+      const keys = { left: false, right: false, up: false, down: false, brake: false, boost: false };
       const activePointers = new Map();
 
       let w = 360;
       let h = 520;
+      let currentMap = TRACK_MAPS[0];
       let renderer = null;
       let scene = null;
       let camera = null;
@@ -59,11 +121,14 @@
       const createdGeometries = [];
       const createdMaterials = [];
       const createdTextures = [];
+      const petTexCache = new Map();
+      const sceneryAnim = [];
       let sharedGeos = null;
       let sharedMats = null;
 
       let trackSamples = [];
       let totalTrackLen = 1;
+      let mapBounds = { minX: -40, maxX: 50, minZ: -56, maxZ: 60 };
       let gateIndices = [];
       let gateMeshes = [];
 
@@ -81,7 +146,7 @@
       let selectablePets = [];
       let activePetCursor = 0;
 
-      // Single-thumb 360 directional joystick state + right-hand Drift/Nitro touch state
+      // Single-thumb 360 directional joystick state + right-hand Boost/Brake touch state
       const joy = {
         active: false,
         pointerId: null,
@@ -89,8 +154,8 @@
         dy: 0,
         mag: 0
       };
-      let touchDrift = false;
-      let touchNitro = false;
+      let touchBrake = false;
+      let touchBoost = false;
 
       const camPos = { x: -28, y: 21.5, z: 46 };
       const camLook = { x: -28, y: 0.6, z: 24 };
@@ -145,15 +210,26 @@
         );
       }
 
+      function resolveMapChoice() {
+        const launch = (createOpts && createOpts.scenarioId) ||
+          (api.getLaunchOpts && api.getLaunchOpts() && api.getLaunchOpts().scenarioId);
+        if (launch) {
+          const found = TRACK_MAPS.find((m) => m.id === launch);
+          if (found) return found;
+        }
+        return TRACK_MAPS[Math.floor(Math.random() * TRACK_MAPS.length)];
+      }
+
       function buildTrackSpline() {
+        const ctrl = currentMap.ctrl;
         const raw = [];
-        const n = TRACK_CTRL.length;
+        const n = ctrl.length;
         const perSeg = Math.max(8, Math.floor(SAMPLE_COUNT / n));
         for (let i = 0; i < n; i++) {
-          const p0 = TRACK_CTRL[(i - 1 + n) % n];
-          const p1 = TRACK_CTRL[i];
-          const p2 = TRACK_CTRL[(i + 1) % n];
-          const p3 = TRACK_CTRL[(i + 2) % n];
+          const p0 = ctrl[(i - 1 + n) % n];
+          const p1 = ctrl[i];
+          const p2 = ctrl[(i + 1) % n];
+          const p3 = ctrl[(i + 2) % n];
           for (let s = 0; s < perSeg; s++) {
             const t = s / perSeg;
             raw.push({
@@ -165,12 +241,21 @@
 
         trackSamples = [];
         let accum = 0;
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minZ = Infinity;
+        let maxZ = -Infinity;
         const len = raw.length;
         for (let i = 0; i < len; i++) {
           const prev = raw[(i - 1 + len) % len];
           const cur = raw[i];
           const next = raw[(i + 1) % len];
           if (i > 0) accum += Math.hypot(cur.x - prev.x, cur.z - prev.z);
+
+          if (cur.x < minX) minX = cur.x;
+          if (cur.x > maxX) maxX = cur.x;
+          if (cur.z < minZ) minZ = cur.z;
+          if (cur.z > maxZ) maxZ = cur.z;
 
           const dx = next.x - prev.x;
           const dz = next.z - prev.z;
@@ -189,6 +274,7 @@
         }
         const closeStep = Math.hypot(raw[0].x - raw[len - 1].x, raw[0].z - raw[len - 1].z);
         totalTrackLen = accum + closeStep;
+        mapBounds = { minX: minX - 10, maxX: maxX + 10, minZ: minZ - 10, maxZ: maxZ + 10 };
 
         gateIndices = [];
         for (let g = 0; g < NUM_GATES; g++) {
@@ -231,6 +317,40 @@
         };
       }
 
+      function createSandTexture() {
+        if (typeof document === "undefined" || !window.THREE) return null;
+        const c = document.createElement("canvas");
+        c.width = 128;
+        c.height = 128;
+        const g = c.getContext("2d");
+        if (!g) return null;
+        g.fillStyle = "#d9ad73";
+        g.fillRect(0, 0, 128, 128);
+        // Gentle wind-blown desert ripples
+        g.fillStyle = "#cfa063";
+        for (let y = 8; y < 128; y += 32) {
+          g.beginPath();
+          g.moveTo(0, y);
+          g.quadraticCurveTo(32, y - 5, 64, y);
+          g.quadraticCurveTo(96, y + 5, 128, y);
+          g.lineTo(128, y + 8);
+          g.lineTo(0, y + 8);
+          g.closePath();
+          g.fill();
+        }
+        // Pebble and shell grains
+        for (let i = 0; i < 65; i++) {
+          g.fillStyle = i % 3 === 0 ? "#ebd0a4" : "#b58245";
+          g.fillRect((i * 37) % 125, (i * 53) % 125, 3, 3);
+        }
+        const tex = new window.THREE.CanvasTexture(c);
+        const rep = window.THREE.RepeatWrapping || 1000;
+        tex.wrapS = rep;
+        tex.wrapT = rep;
+        if (tex.repeat && tex.repeat.set) tex.repeat.set(26, 26);
+        return trackTex(tex);
+      }
+
       function createRoadTexture() {
         if (typeof document === "undefined" || !window.THREE) return null;
         const c = document.createElement("canvas");
@@ -238,14 +358,18 @@
         c.height = 128;
         const g = c.getContext("2d");
         if (!g) return null;
-        g.fillStyle = "#1e293b";
+        // Deep charcoal-slate asphalt contrasts cleanly with warm sand, bright curbs, and dark skid marks
+        g.fillStyle = "#262b34";
         g.fillRect(0, 0, 128, 128);
-        // Subtle asphalt grain + center racing dashes
-        g.fillStyle = "#334155";
-        for (let i = 0; i < 42; i++) {
+        g.fillStyle = "#1d2129";
+        g.fillRect(24, 0, 28, 128);
+        g.fillRect(76, 0, 28, 128);
+        // Subtle asphalt aggregate flecks + bright center dashes
+        g.fillStyle = "#363e4a";
+        for (let i = 0; i < 48; i++) {
           g.fillRect((i * 29) % 124, (i * 47) % 124, 4, 4);
         }
-        g.fillStyle = "#e2e8f0";
+        g.fillStyle = "#f1f5f9";
         g.fillRect(61, 14, 6, 44);
         g.fillRect(61, 78, 6, 44);
         const tex = new window.THREE.CanvasTexture(c);
@@ -253,6 +377,26 @@
         tex.wrapS = rep;
         tex.wrapT = rep;
         return trackTex(tex);
+      }
+
+      function createSignTexture(text, bgHex, fgHex) {
+        if (typeof document === "undefined" || !window.THREE) return null;
+        const c = document.createElement("canvas");
+        c.width = 256;
+        c.height = 64;
+        const g = c.getContext("2d");
+        if (!g) return null;
+        g.fillStyle = bgHex || "#0284c7";
+        g.fillRect(0, 0, 256, 64);
+        g.strokeStyle = "#fde047";
+        g.lineWidth = 5;
+        g.strokeRect(4, 4, 248, 56);
+        g.fillStyle = fgHex || "#ffffff";
+        g.font = "900 28px system-ui, sans-serif";
+        g.textAlign = "center";
+        g.textBaseline = "middle";
+        g.fillText(text, 128, 34);
+        return trackTex(new window.THREE.CanvasTexture(c));
       }
 
       function createCurbTexture() {
@@ -293,6 +437,8 @@
 
       function createPetDriverTexture(petId, accentColor) {
         if (typeof document === "undefined" || !window.THREE) return null;
+        const cacheKey = `${petId || "pet"}:${accentColor || "#38bdf8"}`;
+        if (petTexCache.has(cacheKey)) return petTexCache.get(cacheKey);
         const c = document.createElement("canvas");
         c.width = 128;
         c.height = 128;
@@ -315,6 +461,7 @@
 
         const tex = new window.THREE.CanvasTexture(c);
         trackTex(tex);
+        petTexCache.set(cacheKey, tex);
 
         if (window.SVGRenderer && typeof window.SVGRenderer.renderPet === "function" && typeof Image !== "undefined") {
           const svg = window.SVGRenderer.renderPet({ petId });
@@ -444,14 +591,20 @@
         driverSprite.position.set(0, 1.25, 0.12);
         g.add(driverSprite);
 
-        // Nitro boost flame cone
+        // Boost flame cone + Brake tail glow bar
         const flame = new THREE.Mesh(sharedGeos.flameCone, sharedMats.flame);
         flame.rotation.x = Math.PI * 0.5;
         flame.position.set(0, 0.44, 2.1);
         flame.visible = false;
         g.add(flame);
 
-        return { group: g, driverSprite, flame };
+        const brakeBar = new THREE.Mesh(sharedGeos.unitBox, sharedMats.brakeGlow);
+        brakeBar.scale.set(1.32, 0.16, 0.16);
+        brakeBar.position.set(0, 0.56, 1.62);
+        brakeBar.visible = false;
+        g.add(brakeBar);
+
+        return { group: g, driverSprite, flame, brakeBar };
       }
 
       function refreshPlayerDriverSprite(petId) {
@@ -463,6 +616,290 @@
           if (nextTex) {
             playerCar.driverSprite.material.map = nextTex;
             playerCar.driverSprite.material.needsUpdate = true;
+          }
+        }
+      }
+
+      function buildGrandstand(x, z, yawRad, seedIdx) {
+        if (!window.THREE || !worldGroup) return;
+        const THREE = window.THREE;
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.rotation.y = yawRad;
+
+        // 2 tiered wooden bleacher decks + support posts
+        for (let row = 0; row < 2; row++) {
+          const plank = new THREE.Mesh(sharedGeos.unitBox, sharedMats.wood);
+          plank.scale.set(9.2, 0.45, 1.8);
+          plank.position.set(0, 0.75 + row * 1.15, row * 1.45 - 0.6);
+          g.add(plank);
+        }
+        for (const sx of [-4.1, 4.1]) {
+          const post = new THREE.Mesh(sharedGeos.unitBox, sharedMats.woodDark);
+          post.scale.set(0.45, 4.2, 0.45);
+          post.position.set(sx, 2.1, 1.25);
+          g.add(post);
+        }
+        const canopyMat = seedIdx % 2 === 0 ? sharedMats.tentCoral : sharedMats.tentTeal;
+        const awning = new THREE.Mesh(sharedGeos.unitBox, canopyMat);
+        awning.scale.set(9.8, 0.24, 3.6);
+        awning.position.set(0, 4.25, 0.35);
+        awning.rotation.x = 0.14;
+        g.add(awning);
+
+        // Cheering Math Galaxy Pet Spectators perched on the bleachers!
+        const pool = DEFAULT_PETS;
+        for (let k = 0; k < 5; k++) {
+          const row = k % 2;
+          const petSpec = pool[(seedIdx * 3 + k) % pool.length];
+          const tex = createPetDriverTexture(petSpec.id, LIVERY_COLORS[(k + seedIdx) % LIVERY_COLORS.length]);
+          const spMat = trackMat(new THREE.SpriteMaterial({ map: tex, transparent: true }));
+          const sp = new THREE.Sprite(spMat);
+          const baseY = 1.65 + row * 1.15;
+          sp.scale.set(1.42, 1.42, 1);
+          sp.position.set(-3.2 + k * 1.6, baseY, row * 1.45 - 0.55);
+          g.add(sp);
+          sceneryAnim.push({
+            obj: sp,
+            baseY,
+            amp: 0.26,
+            freq: 6.5 + (k % 3) * 1.7,
+            phase: seedIdx + k * 1.1,
+            mode: "hop"
+          });
+        }
+        worldGroup.add(g);
+      }
+
+      function buildFunnyAnimal(kind, x, z, yawRad, seedIdx) {
+        if (!window.THREE || !worldGroup) return;
+        const THREE = window.THREE;
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.rotation.y = yawRad;
+
+        if (kind === "duck") {
+          // Giant sunny desert rubber duck cheering trackside
+          const body = new THREE.Mesh(sharedGeos.shrubSphere, sharedMats.duckYellow);
+          body.scale.set(1.5, 1.15, 1.85);
+          body.position.set(0, 1.15, 0);
+          g.add(body);
+          const head = new THREE.Mesh(sharedGeos.shrubSphere, sharedMats.duckYellow);
+          head.scale.set(0.85, 0.85, 0.85);
+          head.position.set(0, 2.4, -0.75);
+          g.add(head);
+          const bill = new THREE.Mesh(sharedGeos.unitBox, sharedMats.coneOrange);
+          bill.scale.set(0.82, 0.28, 0.72);
+          bill.position.set(0, 2.3, -1.55);
+          g.add(bill);
+          const shades = new THREE.Mesh(sharedGeos.unitBox, sharedMats.tire);
+          shades.scale.set(1.12, 0.26, 0.25);
+          shades.position.set(0, 2.55, -1.4);
+          g.add(shades);
+          sceneryAnim.push({ obj: g, baseY: 0, amp: 0.16, freq: 3.4, phase: seedIdx, mode: "bobRot" });
+        } else if (kind === "flamingo") {
+          // Giant bright pink oasis flamingo standing on skinny stilts
+          for (const lx of [-0.24, 0.24]) {
+            const leg = new THREE.Mesh(sharedGeos.unitBox, sharedMats.coneOrange);
+            leg.scale.set(0.14, 1.75, 0.14);
+            leg.position.set(lx, 0.88, 0);
+            g.add(leg);
+          }
+          const torso = new THREE.Mesh(sharedGeos.shrubSphere, sharedMats.flamingoPink);
+          torso.scale.set(0.85, 0.72, 1.25);
+          torso.position.set(0, 2.0, 0.1);
+          g.add(torso);
+          const neck = new THREE.Mesh(sharedGeos.unitBox, sharedMats.flamingoPink);
+          neck.scale.set(0.24, 1.35, 0.24);
+          neck.position.set(0, 2.8, -0.65);
+          neck.rotation.x = 0.25;
+          g.add(neck);
+          const head = new THREE.Mesh(sharedGeos.shrubSphere, sharedMats.flamingoPink);
+          head.scale.set(0.38, 0.36, 0.45);
+          head.position.set(0, 3.5, -0.82);
+          g.add(head);
+          const beak = new THREE.Mesh(sharedGeos.unitBox, sharedMats.tire);
+          beak.scale.set(0.22, 0.26, 0.42);
+          beak.position.set(0, 3.35, -1.2);
+          g.add(beak);
+          sceneryAnim.push({ obj: g, baseY: 0, amp: 0.14, freq: 2.8, phase: seedIdx * 1.4, mode: "wobble" });
+        } else {
+          // Friendly desert tortoise with spotted dome & wagging head
+          const shell = new THREE.Mesh(sharedGeos.shrubSphere, sharedMats.cactusGreen);
+          shell.scale.set(1.45, 0.9, 1.65);
+          shell.position.set(0, 0.75, 0);
+          g.add(shell);
+          const stripe = new THREE.Mesh(sharedGeos.unitBox, sharedMats.duckYellow);
+          stripe.scale.set(1.6, 0.26, 0.45);
+          stripe.position.set(0, 0.85, 0);
+          g.add(stripe);
+          const tHead = new THREE.Mesh(sharedGeos.shrubSphere, sharedMats.palmLeaf);
+          tHead.scale.set(0.48, 0.42, 0.56);
+          tHead.position.set(0, 0.95, -1.7);
+          g.add(tHead);
+          sceneryAnim.push({ obj: g, baseY: 0, amp: 0.1, freq: 2.4, phase: seedIdx, mode: "wobble" });
+        }
+        worldGroup.add(g);
+      }
+
+      function buildCactusOrPalm(kind, x, z, scaleMul) {
+        if (!window.THREE || !worldGroup) return;
+        const THREE = window.THREE;
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.scale.setScalar(scaleMul || 1);
+        if (kind === "cactus") {
+          const trunk = new THREE.Mesh(sharedGeos.unitBox, sharedMats.cactusGreen);
+          trunk.scale.set(0.66, 3.2, 0.66);
+          trunk.position.set(0, 1.6, 0);
+          g.add(trunk);
+          for (const [ax, ay] of [[-0.68, 1.9], [0.68, 1.55]]) {
+            const horiz = new THREE.Mesh(sharedGeos.unitBox, sharedMats.cactusGreen);
+            horiz.scale.set(0.95, 0.42, 0.42);
+            horiz.position.set(ax * 0.68, ay, 0);
+            g.add(horiz);
+            const arm = new THREE.Mesh(sharedGeos.unitBox, sharedMats.cactusGreen);
+            arm.scale.set(0.45, 1.15, 0.45);
+            arm.position.set(ax * 1.15, ay + 0.45, 0);
+            g.add(arm);
+          }
+        } else {
+          const trunk = new THREE.Mesh(sharedGeos.unitBox, sharedMats.woodDark);
+          trunk.scale.set(0.54, 4.0, 0.54);
+          trunk.position.set(0, 2.0, 0);
+          trunk.rotation.z = 0.08;
+          g.add(trunk);
+          for (let f = 0; f < 5; f++) {
+            const ang = (f / 5) * Math.PI * 2;
+            const frond = new THREE.Mesh(sharedGeos.unitBox, sharedMats.palmLeaf);
+            frond.scale.set(0.75, 0.18, 2.2);
+            frond.position.set(Math.sin(ang) * 1.05 - 0.12, 3.9, Math.cos(ang) * 1.05);
+            frond.rotation.y = ang;
+            frond.rotation.x = 0.32;
+            g.add(frond);
+          }
+        }
+        worldGroup.add(g);
+      }
+
+      function buildPitUmbrella(x, z, altColors) {
+        if (!window.THREE || !worldGroup) return;
+        const THREE = window.THREE;
+        const pole = new THREE.Mesh(sharedGeos.unitBox, sharedMats.rim);
+        pole.scale.set(0.2, 2.9, 0.2);
+        pole.position.set(x, 1.45, z);
+        worldGroup.add(pole);
+
+        const cap = new THREE.Mesh(sharedGeos.treeCone, altColors ? sharedMats.tentCoral : sharedMats.tentTeal);
+        cap.scale.set(1.55, 0.45, 1.55);
+        cap.position.set(x, 2.95, z);
+        worldGroup.add(cap);
+
+        const crate = new THREE.Mesh(sharedGeos.unitBox, sharedMats.wood);
+        crate.scale.set(1.3, 0.75, 0.85);
+        crate.position.set(x + 0.9, 0.38, z + 0.5);
+        worldGroup.add(crate);
+      }
+
+      function buildBillboard(x, z, yawRad, text, bgHex) {
+        if (!window.THREE || !worldGroup) return;
+        const THREE = window.THREE;
+        const g = new THREE.Group();
+        g.position.set(x, 0, z);
+        g.rotation.y = yawRad;
+        for (const px of [-2.2, 2.2]) {
+          const post = new THREE.Mesh(sharedGeos.unitBox, sharedMats.woodDark);
+          post.scale.set(0.32, 2.7, 0.32);
+          post.position.set(px, 1.35, 0);
+          g.add(post);
+        }
+        const tex = createSignTexture(text, bgHex, "#ffffff");
+        const mat = trackMat(new THREE.MeshBasicMaterial({ map: tex || undefined, color: tex ? "#ffffff" : bgHex }));
+        const board = new THREE.Mesh(sharedGeos.unitBox, mat);
+        board.scale.set(5.4, 1.45, 0.28);
+        board.position.set(0, 2.25, 0);
+        g.add(board);
+        worldGroup.add(g);
+      }
+
+      function buildTracksideScenery() {
+        if (!window.THREE || !worldGroup) return;
+        const THREE = window.THREE;
+        const signTexts = [
+          ["GO PETS! 🐾", "#0284c7"],
+          ["BOOST ZONE 🔥", "#ea580c"],
+          ["STAR PIT ⭐", "#7c3aed"],
+          ["ZOOM CLUB 🚀", "#059669"]
+        ];
+        const animalKinds = ["duck", "flamingo", "turtle"];
+        let standIdx = 0;
+        let animalIdx = 0;
+        let signIdx = 0;
+
+        for (let i = 0; i < trackSamples.length; i += 6) {
+          const s = trackSamples[i];
+          const side = i % 12 === 0 ? 1 : -1;
+
+          // Spectator Grandstands at 4 well-spaced clearings
+          if (i % 42 === 12) {
+            const gsDist = WALL_LIMIT_W + 7.2;
+            const gx = s.x + s.nx * side * gsDist;
+            const gz = s.z + s.nz * side * gsDist;
+            if (nearestTrackSample(gx, gz).dist >= WALL_LIMIT_W + 5.0) {
+              const faceYaw = Math.atan2(s.x - gx, s.z - gz) + Math.PI;
+              buildGrandstand(gx, gz, faceYaw, standIdx++);
+              continue;
+            }
+          }
+
+          // Funny Animals cheering on the sand!
+          if (i % 36 === 24) {
+            const ax = s.x + s.nx * side * (WALL_LIMIT_W + 4.8);
+            const az = s.z + s.nz * side * (WALL_LIMIT_W + 4.8);
+            if (nearestTrackSample(ax, az).dist >= WALL_LIMIT_W + 3.2) {
+              const faceYaw = Math.atan2(s.x - ax, s.z - az) + Math.PI;
+              buildFunnyAnimal(animalKinds[animalIdx % animalKinds.length], ax, az, faceYaw, animalIdx);
+              animalIdx++;
+              continue;
+            }
+          }
+
+          // Trackside cheer billboards
+          if (i % 48 === 30) {
+            const bx = s.x + s.nx * side * (WALL_LIMIT_W + 3.6);
+            const bz = s.z + s.nz * side * (WALL_LIMIT_W + 3.6);
+            if (nearestTrackSample(bx, bz).dist >= WALL_LIMIT_W + 2.4) {
+              const [lbl, col] = signTexts[signIdx % signTexts.length];
+              signIdx++;
+              buildBillboard(bx, bz, Math.atan2(s.x - bx, s.z - bz), lbl, col);
+              continue;
+            }
+          }
+
+          const distOut = WALL_LIMIT_W + 2.4 + (i % 6);
+          const ox = s.x + s.nx * side * distOut;
+          const oz = s.z + s.nz * side * distOut;
+          if (nearestTrackSample(ox, oz).dist < WALL_LIMIT_W + 1.4) continue;
+
+          if (i % 30 === 6) {
+            buildPitUmbrella(ox, oz, (i / 6) % 2 === 0);
+          } else if (i % 18 === 0) {
+            buildCactusOrPalm(i % 36 === 0 ? "palm" : "cactus", ox, oz, 0.9 + (i % 3) * 0.15);
+          } else if (i % 24 === 18) {
+            // Red & white stacked RC tire barrier + sand rock
+            const tBot = new THREE.Mesh(sharedGeos.rcWheel, sharedMats.tireRed);
+            tBot.scale.set(2.1, 1.5, 2.1);
+            tBot.position.set(ox, 0.25, oz);
+            worldGroup.add(tBot);
+            const tTop = new THREE.Mesh(sharedGeos.rcWheel, sharedMats.startLine);
+            tTop.scale.set(2.0, 1.4, 2.0);
+            tTop.position.set(ox, 0.7, oz);
+            worldGroup.add(tTop);
+          } else {
+            const rock = new THREE.Mesh(sharedGeos.shrubSphere, sharedMats.sandRock);
+            rock.scale.set(1.25, 0.65, 1.05);
+            rock.position.set(ox, 0.35, oz);
+            worldGroup.add(rock);
           }
         }
       }
@@ -512,13 +949,13 @@
         }
 
         scene = new THREE.Scene();
-        scene.background = new THREE.Color("#0b1930");
-        scene.fog = new THREE.FogExp2("#0b1930", 0.0042);
+        scene.background = new THREE.Color("#f3d7a4");
+        scene.fog = new THREE.FogExp2("#f3d7a4", 0.0032);
 
         camera = new THREE.PerspectiveCamera(50, Math.max(0.4, w / Math.max(1, h)), 0.5, 220);
         camera.position.set(camPos.x, camPos.y, camPos.z);
 
-        const hemi = new THREE.HemisphereLight("#e0f2fe", "#14532d", 1.15);
+        const hemi = new THREE.HemisphereLight("#fffbeb", "#b58245", 1.25);
         scene.add(hemi);
         const sun = new THREE.DirectionalLight("#fff7ed", 1.25);
         sun.position.set(32, 58, 28);
@@ -537,23 +974,33 @@
           particleBox: trackGeo(new THREE.BoxGeometry(0.36, 0.36, 0.36))
         };
 
+        const sandTex = createSandTexture();
         sharedMats = {
-          grass: trackMat(new THREE.MeshLambertMaterial({ color: "#15803d" })),
-          road: trackMat(new THREE.MeshStandardMaterial({ map: createRoadTexture(), roughness: 0.85 })),
+          sand: trackMat(new THREE.MeshLambertMaterial({ map: sandTex || undefined, color: sandTex ? "#ffffff" : "#d9ad73" })),
+          road: trackMat(new THREE.MeshStandardMaterial({ map: createRoadTexture(), roughness: 0.88 })),
           curb: trackMat(new THREE.MeshLambertMaterial({ map: createCurbTexture(), side: THREE.DoubleSide })),
           tire: trackMat(new THREE.MeshLambertMaterial({ color: "#0f172a" })),
+          tireRed: trackMat(new THREE.MeshLambertMaterial({ color: "#ef4444" })),
           rim: trackMat(new THREE.MeshStandardMaterial({ color: "#f1f5f9", metalness: 0.7, roughness: 0.2 })),
           flame: trackMat(new THREE.MeshBasicMaterial({ color: "#38bdf8" })),
+          brakeGlow: trackMat(new THREE.MeshBasicMaterial({ color: "#ff2e4c" })),
           skid: trackMat(
             new THREE.MeshBasicMaterial({
-              color: "#090d16",
+              color: "#090d14",
               transparent: true,
-              opacity: 0.52,
+              opacity: 0.6,
               side: THREE.DoubleSide
             })
           ),
-          treeLeaf: trackMat(new THREE.MeshLambertMaterial({ color: "#22c55e" })),
-          treeTrunk: trackMat(new THREE.MeshLambertMaterial({ color: "#78350f" })),
+          cactusGreen: trackMat(new THREE.MeshLambertMaterial({ color: "#15803d" })),
+          palmLeaf: trackMat(new THREE.MeshLambertMaterial({ color: "#22c55e" })),
+          wood: trackMat(new THREE.MeshLambertMaterial({ color: "#b45309" })),
+          woodDark: trackMat(new THREE.MeshLambertMaterial({ color: "#78350f" })),
+          sandRock: trackMat(new THREE.MeshLambertMaterial({ color: "#b08968" })),
+          tentCoral: trackMat(new THREE.MeshLambertMaterial({ color: "#f43f5e" })),
+          tentTeal: trackMat(new THREE.MeshLambertMaterial({ color: "#0ea5e9" })),
+          duckYellow: trackMat(new THREE.MeshLambertMaterial({ color: "#facc15" })),
+          flamingoPink: trackMat(new THREE.MeshLambertMaterial({ color: "#ec4899" })),
           coneOrange: trackMat(new THREE.MeshStandardMaterial({ color: "#f97316", roughness: 0.45 })),
           gateNext: trackMat(new THREE.MeshBasicMaterial({ color: "#facc15" })),
           gateDone: trackMat(new THREE.MeshBasicMaterial({ color: "#4ade80" })),
@@ -564,14 +1011,14 @@
         worldGroup = new THREE.Group();
         scene.add(worldGroup);
 
-        // Giant RC lawn tabletop ground
-        const ground = new THREE.Mesh(sharedGeos.plane, sharedMats.grass);
+        // Giant warm desert sand arena floor
+        const ground = new THREE.Mesh(sharedGeos.plane, sharedMats.sand);
         ground.rotation.x = -Math.PI * 0.5;
-        ground.scale.set(240, 240, 1);
+        ground.scale.set(280, 280, 1);
         ground.position.set(0, -0.04, 0);
         worldGroup.add(ground);
 
-        // Curved Road + Red-and-White Curbs on both edges!
+        // Curved Charcoal Asphalt Road + Red-and-White Curbs on both edges!
         const roadMesh = buildClosedRibbonMesh(-ROAD_HALF_W, ROAD_HALF_W, 0.01, sharedMats.road);
         worldGroup.add(roadMesh);
 
@@ -593,30 +1040,7 @@
         startBar.rotation.y = -yaw0;
         worldGroup.add(startBar);
 
-        // Trackside trees, cones & toy-scale obstacles along outer perimeter
-        for (let i = 0; i < trackSamples.length; i += 9) {
-          const s = trackSamples[i];
-          const side = i % 18 === 0 ? 1 : -1;
-          const distOut = WALL_LIMIT_W + 2.4 + (i % 5);
-          const ox = s.x + s.nx * side * distOut;
-          const oz = s.z + s.nz * side * distOut;
-          // Ensure scenery doesn't overlap another loop curve
-          if (nearestTrackSample(ox, oz).dist < WALL_LIMIT_W + 0.8) continue;
-
-          if (i % 27 === 0) {
-            const trunk = new THREE.Mesh(sharedGeos.unitBox, sharedMats.treeTrunk);
-            trunk.scale.set(0.7, 1.4, 0.7);
-            trunk.position.set(ox, 0.7, oz);
-            worldGroup.add(trunk);
-            const top = new THREE.Mesh(sharedGeos.treeCone, sharedMats.treeLeaf);
-            top.position.set(ox, 2.8, oz);
-            worldGroup.add(top);
-          } else {
-            const shrub = new THREE.Mesh(sharedGeos.shrubSphere, sharedMats.treeLeaf);
-            shrub.position.set(ox, 0.75, oz);
-            worldGroup.add(shrub);
-          }
-        }
+        buildTracksideScenery();
 
         // Sequential Checkpoint Arch Gates (Gate 0 = Start/Finish)
         gateMeshes = [];
@@ -697,9 +1121,9 @@
             vz: 0,
             heading,
             nitro: 100,
-            isDrifting: false,
+            isBraking: false,
             isBoosting: false,
-            onGrass: false,
+            onSand: false,
             latSlip: 0,
             lap: 1,
             nextGate: 1,
@@ -713,7 +1137,8 @@
             skidTimer: 0,
             mesh: vis.group,
             driverSprite: vis.driverSprite,
-            flameMesh: vis.flame
+            flameMesh: vis.flame,
+            brakeMesh: vis.brakeBar
           });
         }
       }
@@ -793,14 +1218,13 @@
         }
       }
 
-      function stepCarPhysics(car, throttle, steerInput, wantsDrift, wantsNitro, dt) {
-        const canNitro = wantsNitro && car.nitro > 4;
-        car.isBoosting = canNitro;
-        if (canNitro) {
+      function stepCarPhysics(car, throttle, steerInput, wantsBrake, wantsBoost, dt) {
+        const canBoost = wantsBoost && !wantsBrake && car.nitro > 4;
+        car.isBoosting = canBoost;
+        if (canBoost) {
           car.nitro = Math.max(0, car.nitro - 36 * dt);
         } else {
-          const recharge = car.isDrifting ? 28 : 7.5;
-          car.nitro = Math.min(100, car.nitro + recharge * dt);
+          car.nitro = Math.min(100, car.nitro + 11.5 * dt);
         }
 
         const fx = Math.sin(car.heading);
@@ -811,30 +1235,37 @@
         let fwd = car.vx * fx + car.vz * fz;
         let lat = car.vx * rx + car.vz * rz;
 
-        const driftActive = wantsDrift && Math.abs(fwd) > 5.0;
-        car.isDrifting = driftActive;
+        car.isBraking = Boolean(wantsBrake);
 
         // Momentum steering & yaw rotation
-        const speedTurnFactor = Math.min(1.0, Math.abs(fwd) / 4.5 + 0.25);
-        const turnRate = (driftActive ? 3.55 : 2.65) * speedTurnFactor;
+        const speedTurnFactor = Math.min(1.0, Math.abs(fwd) / 4.5 + 0.28);
+        const turnRate = (wantsBrake ? 3.1 : 2.85) * speedTurnFactor;
         const revSign = fwd >= -0.5 ? 1 : -1;
         car.heading = wrapAngle(car.heading + steerInput * turnRate * revSign * dt);
 
-        // Forward propulsion & road/grass drag
-        const topSpeed = (car.onGrass ? 15.5 : 24.5) * (canNitro ? 1.38 : 1.0) * (car.isPlayer ? 1.0 : car.aiPace);
-        const accelPower = (canNitro ? 34 : 23) * (car.isPlayer ? 1.0 : car.aiPace);
-        if (throttle > 0.05) {
+        // Forward propulsion, dedicated Brake deceleration & road/sand drag
+        const topSpeed = (car.onSand ? 15.5 : 24.5) * (canBoost ? 1.38 : 1.0) * (car.isPlayer ? 1.0 : car.aiPace);
+        const accelPower = (canBoost ? 34 : 23) * (car.isPlayer ? 1.0 : car.aiPace);
+        if (wantsBrake) {
+          if (fwd > 0.6) {
+            fwd = Math.max(0, fwd - 40 * dt);
+          } else if (fwd < -0.6) {
+            fwd = Math.min(0, fwd + 30 * dt);
+          } else {
+            fwd = 0;
+          }
+        } else if (throttle > 0.05) {
           fwd += throttle * accelPower * dt;
         } else if (throttle < -0.05) {
           fwd += throttle * 20 * dt;
         }
         fwd = Math.max(-9, Math.min(topSpeed, fwd));
 
-        const fwdDrag = car.onGrass ? 2.1 : 0.72;
-        if (Math.abs(throttle) < 0.05) fwd *= Math.exp(-fwdDrag * 1.6 * dt);
+        const fwdDrag = car.onSand ? 2.1 : 0.72;
+        if (!wantsBrake && Math.abs(throttle) < 0.05) fwd *= Math.exp(-fwdDrag * 1.6 * dt);
         else fwd *= Math.exp(-fwdDrag * 0.25 * dt);
 
-        // Corner momentum slip! Recompute decomposition after heading update to preserve world momentum
+        // Natural corner momentum slip! Recompute decomposition after heading update to preserve world momentum
         const nfx = Math.sin(car.heading);
         const nfz = -Math.cos(car.heading);
         const nrx = Math.cos(car.heading);
@@ -844,7 +1275,7 @@
         fwd = worldVx * nfx + worldVz * nfz;
         lat = worldVx * nrx + worldVz * nrz;
 
-        const latGrip = car.onGrass ? 2.8 : driftActive ? 2.0 : 5.2;
+        const latGrip = car.onSand ? 2.6 : 4.1;
         lat *= Math.exp(-latGrip * dt);
         car.latSlip = Math.abs(lat);
 
@@ -859,7 +1290,7 @@
         const s = near.sample;
         const signedLat = (car.x - s.x) * s.nx + (car.z - s.z) * s.nz;
         const absLat = Math.abs(signedLat);
-        car.onGrass = absLat > CURB_OUTER_W;
+        car.onSand = absLat > CURB_OUTER_W;
 
         if (absLat > WALL_LIMIT_W) {
           const sign = signedLat > 0 ? 1 : -1;
@@ -876,20 +1307,20 @@
           }
         }
 
-        // Visual skid marks & rear dirt/boost particles
-        if ((driftActive || car.latSlip > 4.2) && !car.onGrass) {
+        // Visual skid marks on natural corner slip / hard braking & rear sand/tire dust
+        if ((car.latSlip > 3.6 || (wantsBrake && Math.abs(fwd) > 8.0)) && !car.onSand) {
           car.skidTimer -= dt;
           if (car.skidTimer <= 0) {
             car.skidTimer = 0.055;
             dropSkidMark(car);
-            spawnDust(car.x - nfx * 1.1, car.z - nfz * 1.1, "#e2e8f0", 1);
+            spawnDust(car.x - nfx * 1.1, car.z - nfz * 1.1, "#cbd5e1", 1);
           }
         }
-        if (car.onGrass && Math.hypot(car.vx, car.vz) > 4.0) {
+        if (car.onSand && Math.hypot(car.vx, car.vz) > 4.0) {
           car.dustTimer -= dt;
           if (car.dustTimer <= 0) {
             car.dustTimer = 0.08;
-            spawnDust(car.x - nfx * 1.1, car.z - nfz * 1.1, "#a16207", 2);
+            spawnDust(car.x - nfx * 1.1, car.z - nfz * 1.1, "#eab676", 2);
           }
         }
 
@@ -969,10 +1400,11 @@
         const desiredHeading = Math.atan2(tx - car.x, -(tz - car.z));
         const delta = wrapAngle(desiredHeading - car.heading);
         const steer = Math.max(-1, Math.min(1, delta * 2.1));
-        const sharpTurn = Math.abs(delta) > 0.55;
-        const throttle = sharpTurn ? 0.72 : 1.0;
-        const nitro = !sharpTurn && Math.abs(delta) < 0.14 && car.nitro > 60;
-        return { throttle, steer, drift: Math.abs(delta) > 0.85, nitro };
+        const sharpTurn = Math.abs(delta) > 0.65;
+        const brake = Math.abs(delta) > 1.25 && Math.hypot(car.vx, car.vz) > 17;
+        const throttle = sharpTurn ? 0.7 : 1.0;
+        const boost = !sharpTurn && Math.abs(delta) < 0.14 && car.nitro > 60;
+        return { throttle, steer, brake, boost };
       }
 
       function computePlayerInputs(car) {
@@ -988,9 +1420,9 @@
           throttle = Math.max(0.35, Math.min(1, joy.mag * 1.25));
         }
 
-        const drift = keys.drift || touchDrift;
-        const nitro = keys.nitro || touchNitro;
-        return { throttle, steer, drift, nitro };
+        const brake = keys.brake || touchBrake;
+        const boost = (keys.boost || touchBoost) && !brake;
+        return { throttle, steer, brake, boost };
       }
 
       function finishPlayerRace(place) {
@@ -1015,6 +1447,7 @@
         particles.length = 0;
         skidPool.length = 0;
         skidCursor = 0;
+        sceneryAnim.length = 0;
 
         phase = "countdown";
         countdownTimer = 2.0;
@@ -1026,9 +1459,10 @@
         joy.dx = 0;
         joy.dy = 0;
         joy.mag = 0;
-        touchDrift = false;
-        touchNitro = false;
+        touchBrake = false;
+        touchBoost = false;
 
+        currentMap = resolveMapChoice();
         buildTrackSpline();
         initThreeScene();
         spawnCars();
@@ -1064,12 +1498,12 @@
         const pCar = cars[playerIdx];
         if (pCar) {
           const pIn = computePlayerInputs(pCar);
-          stepCarPhysics(pCar, pIn.throttle, pIn.steer, pIn.drift, pIn.nitro, dt);
+          stepCarPhysics(pCar, pIn.throttle, pIn.steer, pIn.brake, pIn.boost, dt);
         }
         for (const car of cars) {
           if (!car.isPlayer && !car.finished) {
             const ai = computeAiInputs(car);
-            stepCarPhysics(car, ai.throttle, ai.steer, ai.drift, ai.nitro, dt);
+            stepCarPhysics(car, ai.throttle, ai.steer, ai.brake, ai.boost, dt);
           }
         }
         resolveCarCollisions();
@@ -1104,11 +1538,29 @@
           if (!c.mesh) continue;
           c.mesh.position.set(c.x, 0, c.z);
           c.mesh.rotation.y = -c.heading;
-          // Subtle RC chassis roll on turns/drifts
-          c.mesh.rotation.z = c.isDrifting ? Math.sin(raceTime * 14) * 0.04 : 0;
+          // Subtle RC chassis roll on natural corner slip
+          c.mesh.rotation.z = c.latSlip > 3.6 ? Math.sin(raceTime * 14) * 0.04 : 0;
           if (c.flameMesh) {
             c.flameMesh.visible = c.isBoosting;
             c.flameMesh.scale.set(1, 0.9 + Math.sin(raceTime * 45) * 0.3, 1);
+          }
+          if (c.brakeMesh) {
+            c.brakeMesh.visible = c.isBraking;
+          }
+        }
+
+        // Animate cheering grandstand pets & funny trackside animals
+        const animClock = phase === "countdown" ? Math.max(0, 2.0 - countdownTimer) : raceTime + 2.0;
+        for (const a of sceneryAnim) {
+          if (!a.obj) continue;
+          const wave = Math.sin(animClock * a.freq + a.phase);
+          if (a.mode === "hop") {
+            a.obj.position.y = a.baseY + Math.abs(wave) * a.amp;
+          } else if (a.mode === "bobRot") {
+            a.obj.position.y = a.baseY + Math.abs(wave) * a.amp;
+            a.obj.scale.y = 1 + wave * 0.05;
+          } else {
+            a.obj.rotation.z = wave * 0.08;
           }
         }
 
@@ -1137,8 +1589,8 @@
       function getActionButtons() {
         const bw = Math.min(116, Math.max(92, w * 0.28));
         return {
-          nitro: { x: w - bw - 14, y: h - 116, w: bw, h: 46 },
-          drift: { x: w - bw - 14, y: h - 62, w: bw, h: 46 }
+          boost: { x: w - bw - 14, y: h - 116, w: bw, h: 46 },
+          brake: { x: w - bw - 14, y: h - 62, w: bw, h: 46 }
         };
       }
 
@@ -1163,16 +1615,20 @@
         targetCtx.lineWidth = 1.4;
         targetCtx.stroke();
 
-        // Map world [-40..50, -56..60] into [mx+10 .. mx+mapSize-10]
-        const scale = 0.62;
-        const cx = mx + mapSize * 0.48;
+        // Auto-fit track bounds dynamically inside [mx+10 .. mx+mapSize-10]
+        const spanX = Math.max(20, mapBounds.maxX - mapBounds.minX);
+        const spanZ = Math.max(20, mapBounds.maxZ - mapBounds.minZ);
+        const scale = (mapSize - 18) / Math.max(spanX, spanZ);
+        const midX = (mapBounds.minX + mapBounds.maxX) * 0.5;
+        const midZ = (mapBounds.minZ + mapBounds.maxZ) * 0.5;
+        const cx = mx + mapSize * 0.5;
         const cy = my + mapSize * 0.5;
-        const toMapX = (wx) => cx + (wx - 4) * scale;
-        const toMapY = (wz) => cy + (wz - 2) * scale;
+        const toMapX = (wx) => cx + (wx - midX) * scale;
+        const toMapY = (wz) => cy + (wz - midZ) * scale;
 
         if (trackSamples.length > 0) {
-          targetCtx.strokeStyle = "#64748b";
-          targetCtx.lineWidth = 4.5;
+          targetCtx.strokeStyle = "#cbd5e1";
+          targetCtx.lineWidth = 4.2;
           targetCtx.beginPath();
           for (let i = 0; i < trackSamples.length; i += 3) {
             const s = trackSamples[i];
@@ -1203,19 +1659,23 @@
       }
 
       function drawFallbackTopDown(targetCtx) {
-        targetCtx.fillStyle = "#14532d";
+        targetCtx.fillStyle = "#d4a373";
         targetCtx.fillRect(0, 0, w, h);
+        const spanX = Math.max(20, mapBounds.maxX - mapBounds.minX);
+        const spanZ = Math.max(20, mapBounds.maxZ - mapBounds.minZ);
+        const sc = Math.min((w - 40) / spanX, (h - 90) / spanZ);
+        const midX = (mapBounds.minX + mapBounds.maxX) * 0.5;
+        const midZ = (mapBounds.minZ + mapBounds.maxZ) * 0.5;
         const cx = w * 0.5;
         const cy = h * 0.52;
-        const sc = 2.6;
         if (trackSamples.length > 0) {
-          targetCtx.strokeStyle = "#1e293b";
+          targetCtx.strokeStyle = "#262b34";
           targetCtx.lineWidth = 22;
           targetCtx.beginPath();
           for (let i = 0; i < trackSamples.length; i += 2) {
             const s = trackSamples[i];
-            const px = cx + s.x * sc;
-            const py = cy + s.z * sc;
+            const px = cx + (s.x - midX) * sc;
+            const py = cy + (s.z - midZ) * sc;
             if (i === 0) targetCtx.moveTo(px, py);
             else targetCtx.lineTo(px, py);
           }
@@ -1224,7 +1684,7 @@
         }
         for (const c of cars) {
           targetCtx.fillStyle = c.color;
-          targetCtx.fillRect(cx + c.x * sc - 5, cy + c.z * sc - 5, 10, 10);
+          targetCtx.fillRect(cx + (c.x - midX) * sc - 5, cy + (c.z - midZ) * sc - 5, 10, 10);
         }
       }
 
@@ -1282,15 +1742,19 @@
           targetCtx.save();
           targetCtx.fillStyle = "rgba(15, 23, 42, 0.88)";
           targetCtx.beginPath();
-          targetCtx.roundRect(w * 0.5 - 135, h * 0.36 - 10, 270, 110, 16);
+          targetCtx.roundRect(w * 0.5 - 135, h * 0.36 - 24, 270, 124, 16);
           targetCtx.fill();
           targetCtx.strokeStyle = "#38bdf8";
           targetCtx.lineWidth = 2;
           targetCtx.stroke();
 
+          targetCtx.fillStyle = "#38bdf8";
+          targetCtx.font = "800 11.5px system-ui, sans-serif";
+          targetCtx.textAlign = "center";
+          targetCtx.fillText(`${currentMap.icon} ${currentMap.label}`, w * 0.5, h * 0.36 - 5);
+
           targetCtx.fillStyle = "#fde047";
           targetCtx.font = "900 28px system-ui, sans-serif";
-          targetCtx.textAlign = "center";
           const sec = Math.max(1, Math.ceil(countdownTimer));
           targetCtx.fillText(`START IN ${sec}...`, w * 0.5, h * 0.36 + 26);
 
@@ -1338,11 +1802,11 @@
         targetCtx.arc(puckX, puckY, 15, 0, Math.PI * 2);
         targetCtx.fill();
 
-        // Bottom-right NITRO + DRIFT Action Pads
+        // Bottom-right BOOST + BRAKE Action Pads
         const btns = getActionButtons();
         for (const [rect, label, active, col] of [
-          [btns.nitro, "🔥 NITRO", touchNitro || keys.nitro, "#0284c7"],
-          [btns.drift, "🛞 DRIFT", touchDrift || keys.drift, "#ea580c"]
+          [btns.boost, "🔥 BOOST", touchBoost || keys.boost, "#0284c7"],
+          [btns.brake, "🛑 BRAKE", touchBrake || keys.brake, "#dc2626"]
         ]) {
           targetCtx.fillStyle = active ? col : "rgba(15, 23, 42, 0.78)";
           targetCtx.beginPath();
@@ -1385,8 +1849,8 @@
         if (key === "ArrowRight" || key === "d" || key === "D") keys.right = true;
         if (key === "ArrowUp" || key === "w" || key === "W") keys.up = true;
         if (key === "ArrowDown" || key === "s" || key === "S") keys.down = true;
-        if (key === " ") keys.drift = true;
-        if (key === "Shift") keys.nitro = true;
+        if (key === " ") keys.brake = true;
+        if (key === "b" || key === "B" || key === "Shift") keys.boost = true;
       }
 
       function onKeyUp(key) {
@@ -1394,8 +1858,8 @@
         if (key === "ArrowRight" || key === "d" || key === "D") keys.right = false;
         if (key === "ArrowUp" || key === "w" || key === "W") keys.up = false;
         if (key === "ArrowDown" || key === "s" || key === "S") keys.down = false;
-        if (key === " ") keys.drift = false;
-        if (key === "Shift") keys.nitro = false;
+        if (key === " ") keys.brake = false;
+        if (key === "b" || key === "B" || key === "Shift") keys.boost = false;
       }
 
       function onPointerDown(px, py, pointerId) {
@@ -1422,14 +1886,14 @@
         }
 
         const btns = getActionButtons();
-        if (isInsideRect(px, py, btns.nitro)) {
-          activePointers.set(id, { mode: "nitro" });
-          touchNitro = true;
+        if (isInsideRect(px, py, btns.boost)) {
+          activePointers.set(id, { mode: "boost" });
+          touchBoost = true;
           return;
         }
-        if (isInsideRect(px, py, btns.drift)) {
-          activePointers.set(id, { mode: "drift" });
-          touchDrift = true;
+        if (isInsideRect(px, py, btns.brake)) {
+          activePointers.set(id, { mode: "brake" });
+          touchBrake = true;
           return;
         }
 
@@ -1450,8 +1914,8 @@
         const id = pointerId != null ? pointerId : "mouse";
         const info = activePointers.get(id);
         activePointers.delete(id);
-        if (info && info.mode === "nitro") touchNitro = false;
-        if (info && info.mode === "drift") touchDrift = false;
+        if (info && info.mode === "boost") touchBoost = false;
+        if (info && info.mode === "brake") touchBrake = false;
         if (info && info.mode === "joy") {
           joy.active = false;
           joy.pointerId = null;
@@ -1491,6 +1955,8 @@
         createdGeometries.length = 0;
         createdMaterials.length = 0;
         createdTextures.length = 0;
+        petTexCache.clear();
+        sceneryAnim.length = 0;
         scene = null;
         camera = null;
         worldGroup = null;
@@ -1514,6 +1980,7 @@
           const p = cars[playerIdx] || {};
           return {
             phase,
+            mapId: currentMap.id,
             lap: p.lap || 1,
             nextGate: p.nextGate || 1,
             x: p.x || 0,
@@ -1523,6 +1990,8 @@
             heading: p.heading || 0,
             latSlip: p.latSlip || 0,
             nitro: p.nitro || 0,
+            isBoosting: Boolean(p.isBoosting),
+            isBraking: Boolean(p.isBraking),
             trackSamplesLen: trackSamples.length,
             petId: p.petId || ""
           };

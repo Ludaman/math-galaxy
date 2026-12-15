@@ -518,6 +518,7 @@ test("Pet Racer 3D tracks closed circuit gates, drift momentum, thumb-circle ste
   const racerSpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "pet-racer");
   assert(racerSpec, "pet-racer mini-game must be registered");
   assert.equal(racerSpec.labOnly, true);
+  assert(Array.isArray(racerSpec.scenarios) && racerSpec.scenarios.length === 4, "Pet Racer 3D should expose 4 selectable tracks");
 
   // Confirm Test Lab only gating
   const lab = sandbox.window.MiniGameLab;
@@ -545,10 +546,30 @@ test("Pet Racer 3D tracks closed circuit gates, drift momentum, thumb-circle ste
     createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
   };
 
-  const inst = racerSpec.create(ctx, api);
+  // Verify each of the 4 tracks spawns cleanly and random map selection works when omitted
+  const seenRandomMaps = new Set();
+  for (const sc of racerSpec.scenarios) {
+    const mapInst = racerSpec.create(ctx, api, { scenarioId: sc.id });
+    mapInst.init();
+    const mst = mapInst.getDebugState();
+    assert.equal(mst.mapId, sc.id);
+    assert(mst.trackSamplesLen >= 100, `Map ${sc.id} should generate spline samples`);
+    mapInst.draw(ctx, 360, 520);
+    mapInst.destroy();
+  }
+  for (let r = 0; r < 15; r++) {
+    const randInst = racerSpec.create(ctx, api);
+    randInst.init();
+    seenRandomMaps.add(randInst.getDebugState().mapId);
+    randInst.destroy();
+  }
+  assert(seenRandomMaps.size >= 2, "Omitted scenarioId should vary randomly across the 4 tracks");
+
+  const inst = racerSpec.create(ctx, api, { scenarioId: "sandy-speedway" });
   inst.init();
   const st0 = inst.getDebugState();
   assert.equal(st0.petId, "astro-pup");
+  assert.equal(st0.mapId, "sandy-speedway");
   assert(st0.trackSamplesLen >= 100, "Track spline should generate smooth circuit samples");
 
   // Switch driver cleanly during 2s countdown via right-switch rect (x = 180+90, y = 520*0.36+64 = 251)
@@ -560,26 +581,46 @@ test("Pet Racer 3D tracks closed circuit gates, drift momentum, thumb-circle ste
   for (let i = 0; i < 80; i++) inst.update(0.03);
   assert.equal(inst.getDebugState().phase, "racing");
 
-  // Test single-thumb 360 direction circle + right-thumb drift simultaneously (creates sideways slip momentum)
-  inst.onPointerDown(76, 444, 2); // Joystick circle center (~79, 444)
-  inst.onPointerMove(118, 420, 2); // Point East-Northeast
-  inst.onPointerDown(300, 480, 3); // Hold DRIFT button on bottom-right
+  // Test single-thumb 360 direction circle (natural corner momentum slip) + B key Boost + Brake button
+  inst.onPointerDown(76, 444, 2); // Joystick circle center
+  inst.onPointerMove(118, 420, 2); // Steer East-Northeast
+  inst.onKeyDown("b");
   let peakSlip = 0;
+  let boostSawActive = false;
   for (let i = 0; i < 40; i++) {
     inst.update(0.03);
-    peakSlip = Math.max(peakSlip, inst.getDebugState().latSlip);
+    const st = inst.getDebugState();
+    peakSlip = Math.max(peakSlip, st.latSlip);
+    if (st.isBoosting) boostSawActive = true;
   }
-  assert(peakSlip > 1.2, `Expected drifting corner momentum slip > 1.2, got ${peakSlip}`);
+  inst.onKeyUp("b");
+  assert(boostSawActive, "Expected pressing 'b' key to activate BOOST");
+  assert(peakSlip > 1.2, `Expected natural curve momentum slip > 1.2, got ${peakSlip}`);
+
+  const beforeBrakeSt = inst.getDebugState();
+  const speedBeforeBrake = Math.hypot(beforeBrakeSt.vx, beforeBrakeSt.vz);
+  inst.onPointerDown(300, 480, 3); // Hold BRAKE button on bottom-right
+  for (let i = 0; i < 15; i++) inst.update(0.03);
+  const afterBrakeSt = inst.getDebugState();
+  const speedAfterBrake = Math.hypot(afterBrakeSt.vx, afterBrakeSt.vz);
+  assert.equal(afterBrakeSt.isBraking, true, "Expected bottom-right Brake button to set isBraking");
+  assert(speedAfterBrake < speedBeforeBrake * 0.6, `Expected BRAKE to decelerate car sharply (${speedBeforeBrake.toFixed(1)} -> ${speedAfterBrake.toFixed(1)})`);
   inst.onPointerUp(300, 480, 3);
   inst.onPointerUp(118, 420, 2);
 
-  // Test keyboard racing around full 3-lap circuit using gate/heading steering + Nitro
+  // Also check Space key triggers brake cleanly
+  inst.onKeyDown(" ");
+  inst.update(0.03);
+  assert.equal(inst.getDebugState().isBraking, true, "Expected Space key to trigger brake");
+  inst.onKeyUp(" ");
+
+  // Test keyboard racing around full 3-lap circuit using gate/heading steering + 'b' Boost
   const CTRL_WAYPOINTS = [
     [-28, 30], [-28, 0], [-28, -28], [-16, -46], [12, -48], [34, -36],
     [36, -12], [16, -2], [14, 16], [32, 32], [22, 50], [-6, 52], [-26, 46]
   ];
   inst.onKeyDown("ArrowUp");
-  inst.onKeyDown("Shift");
+  inst.onKeyDown("b");
   for (let step = 0; step < 3600 && !endSummary; step++) {
     const st = inst.getDebugState();
     // Steer toward closest forward waypoint along the closed loop
@@ -610,7 +651,7 @@ test("Pet Racer 3D tracks closed circuit gates, drift momentum, thumb-circle ste
     inst.update(0.03);
   }
   inst.onKeyUp("ArrowUp");
-  inst.onKeyUp("Shift");
+  inst.onKeyUp("b");
   inst.onKeyUp("ArrowLeft");
   inst.onKeyUp("ArrowRight");
 

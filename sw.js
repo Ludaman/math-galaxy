@@ -1,11 +1,11 @@
-const CACHE_VERSION = "1.9.9";
+const CACHE_VERSION = "1.9.10";
 const CACHE_NAME = `math-galaxy-v${CACHE_VERSION}`;
 
 const CORE_ASSETS = [
   "./",
   "./index.html",
   "./manifest.json?v=1.2.3",
-  "./styles.css?v=1.9.9",
+  "./styles.css?v=1.9.10",
   "./data/addition.js?v=1.2.0",
   "./data/subtraction.js?v=1.2.0",
   "./data/multiplication.js?v=1.2.0",
@@ -27,9 +27,9 @@ const CORE_ASSETS = [
   "./js/minigames/warp-lanes.js?v=1.8.1",
   "./js/minigames/black-hole.js?v=1.8.0",
   "./js/minigames/crash-junction.js?v=1.9.5",
-  "./js/minigames/pet-racer.js?v=1.9.8",
+  "./js/minigames/pet-racer.js?v=1.9.10",
   "./js/minigames/demolition-derby.js?v=1.9.9",
-  "./js/app.js?v=1.9.9"
+  "./js/app.js?v=1.9.10"
 ];
 
 self.addEventListener("install", (event) => {

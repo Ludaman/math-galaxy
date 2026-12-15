@@ -95,7 +95,7 @@
     tagline:
       "Three.js Micro Machines-style desert RC racing! 4 sandy tracks packed with cheering pet crowds, funny mascots & natural curve momentum.",
     controlsHint:
-      "Mobile: Left Thumb Direction Circle + Right Boost/Brake • Desktop: WASD/Arrows + B/Shift Boost + Space Brake",
+      "Mobile: Left Thumb Direction Circle + Right Boost/Brake • Desktop: WASD/Arrows + B Boost + Space Brake",
     scenarios: TRACK_MAPS.map((m) => ({ id: m.id, icon: m.icon, label: m.label })),
     create(ctx, api, createOpts) {
       const SAMPLE_COUNT = 180;
@@ -123,6 +123,7 @@
       const createdTextures = [];
       const petTexCache = new Map();
       const sceneryAnim = [];
+      const knockProps = [];
       let sharedGeos = null;
       let sharedMats = null;
 
@@ -358,20 +359,20 @@
         c.height = 128;
         const g = c.getContext("2d");
         if (!g) return null;
-        // Deep charcoal-slate asphalt contrasts cleanly with warm sand, bright curbs, and dark skid marks
-        g.fillStyle = "#262b34";
+        // High-contrast dark charcoal asphalt so the track pops sharply against golden sand & red/white curbs
+        g.fillStyle = "#1e232d";
         g.fillRect(0, 0, 128, 128);
-        g.fillStyle = "#1d2129";
-        g.fillRect(24, 0, 28, 128);
-        g.fillRect(76, 0, 28, 128);
-        // Subtle asphalt aggregate flecks + bright center dashes
-        g.fillStyle = "#363e4a";
+        g.fillStyle = "#171b23";
+        g.fillRect(18, 0, 30, 128);
+        g.fillRect(80, 0, 30, 128);
+        // Subtle asphalt aggregate + warm yellow dashed center racing line
+        g.fillStyle = "#2d3544";
         for (let i = 0; i < 48; i++) {
           g.fillRect((i * 29) % 124, (i * 47) % 124, 4, 4);
         }
-        g.fillStyle = "#f1f5f9";
-        g.fillRect(61, 14, 6, 44);
-        g.fillRect(61, 78, 6, 44);
+        g.fillStyle = "#fde047";
+        g.fillRect(60, 10, 8, 44);
+        g.fillRect(60, 74, 8, 44);
         const tex = new window.THREE.CanvasTexture(c);
         const rep = window.THREE.RepeatWrapping || 1000;
         tex.wrapS = rep;
@@ -499,7 +500,8 @@
           const b = a + 1;
           const c = a + 2;
           const d = a + 3;
-          indices.push(a, c, b, b, c, d);
+          // Upward-facing (+Y) winding so asphalt & curbs are lit and never backface-culled from above
+          indices.push(a, b, c, b, d, c);
         }
         const geo = trackGeo(new THREE.BufferGeometry());
         geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -822,6 +824,138 @@
         worldGroup.add(g);
       }
 
+      function populateKnockProps() {
+        knockProps.length = 0;
+        const kinds = ["npc", "barrel", "tire", "cactus", "tool", "cone", "npc", "barrel"];
+        let kindCursor = 0;
+        // Pack smashable shoulders along both sides of the circuit (CURB_OUTER_W + 0.55 .. WALL_LIMIT_W - 0.35)
+        for (let i = 8; i < trackSamples.length - 6; i += 3) {
+          const s = trackSamples[i];
+          const side = i % 2 === 0 ? 1 : -1;
+          const distOut = CURB_OUTER_W + 0.65 + (kindCursor % 3) * 0.72;
+          const px = s.x + s.nx * side * distOut;
+          const pz = s.z + s.nz * side * distOut;
+          // Ensure prop sits purely on its intended shoulder, not inside another track section
+          if (nearestTrackSample(px, pz).dist < CURB_OUTER_W + 0.3) continue;
+
+          const kind = kinds[kindCursor % kinds.length];
+          kindCursor++;
+          knockProps.push({
+            kind,
+            seed: kindCursor,
+            x: px,
+            y: 0,
+            z: pz,
+            vx: 0,
+            vy: 0,
+            vz: 0,
+            rx: 0,
+            ry: Math.atan2(s.x - px, s.z - pz),
+            rz: 0,
+            vrX: 0,
+            vrY: 0,
+            vrZ: 0,
+            radius: kind === "cactus" || kind === "barrel" ? 0.75 : 0.68,
+            hit: false,
+            mesh: null
+          });
+        }
+      }
+
+      function buildKnockPropMesh(prop) {
+        if (!window.THREE || !worldGroup) return null;
+        const THREE = window.THREE;
+        const g = new THREE.Group();
+        g.position.set(prop.x, prop.y, prop.z);
+        g.rotation.y = prop.ry;
+
+        if (prop.kind === "npc") {
+          // Cute blocky little trackside NPC marshal / pet spectator that goes cartwheeling if hit!
+          const vestMat = prop.seed % 3 === 0 ? sharedMats.tentCoral : prop.seed % 3 === 1 ? sharedMats.tentTeal : sharedMats.duckYellow;
+          for (const lx of [-0.15, 0.15]) {
+            const leg = new THREE.Mesh(sharedGeos.unitBox, sharedMats.tire);
+            leg.scale.set(0.18, 0.48, 0.18);
+            leg.position.set(lx, 0.24, 0);
+            g.add(leg);
+          }
+          const torso = new THREE.Mesh(sharedGeos.unitBox, vestMat);
+          torso.scale.set(0.56, 0.56, 0.34);
+          torso.position.set(0, 0.74, 0);
+          g.add(torso);
+          const head = new THREE.Mesh(sharedGeos.shrubSphere, sharedMats.startLine);
+          head.scale.set(0.28, 0.28, 0.28);
+          head.position.set(0, 1.24, 0);
+          g.add(head);
+          const cap = new THREE.Mesh(sharedGeos.unitBox, sharedMats.coneOrange);
+          cap.scale.set(0.46, 0.14, 0.52);
+          cap.position.set(0, 1.46, 0.06);
+          g.add(cap);
+          for (const ax of [-0.38, 0.38]) {
+            const arm = new THREE.Mesh(sharedGeos.unitBox, vestMat);
+            arm.scale.set(0.16, 0.46, 0.16);
+            arm.position.set(ax, 0.96, 0);
+            arm.rotation.z = ax < 0 ? 0.55 : -0.55;
+            g.add(arm);
+          }
+        } else if (prop.kind === "barrel") {
+          const drum = new THREE.Mesh(sharedGeos.barrelCyl, prop.seed % 2 === 0 ? sharedMats.tireRed : sharedMats.duckYellow);
+          drum.position.set(0, 0.62, 0);
+          g.add(drum);
+          const band = new THREE.Mesh(sharedGeos.barrelCyl, sharedMats.startLine);
+          band.scale.set(1.04, 0.22, 1.04);
+          band.position.set(0, 0.62, 0);
+          g.add(band);
+        } else if (prop.kind === "tire") {
+          const tire = new THREE.Mesh(sharedGeos.rcWheel, prop.seed % 2 === 0 ? sharedMats.tire : sharedMats.tireRed);
+          tire.scale.set(1.7, 1.4, 1.7);
+          tire.position.set(0, 0.26, 0);
+          g.add(tire);
+          const topTire = new THREE.Mesh(sharedGeos.rcWheel, sharedMats.startLine);
+          topTire.scale.set(1.55, 1.3, 1.55);
+          topTire.position.set(0.06, 0.72, -0.04);
+          g.add(topTire);
+        } else if (prop.kind === "tool") {
+          // Oversized chrome RC wrench / red pit toolbox
+          const box = new THREE.Mesh(sharedGeos.unitBox, sharedMats.tireRed);
+          box.scale.set(0.95, 0.52, 0.55);
+          box.position.set(0, 0.26, 0);
+          g.add(box);
+          const wrench = new THREE.Mesh(sharedGeos.unitBox, sharedMats.rim);
+          wrench.scale.set(1.15, 0.14, 0.22);
+          wrench.position.set(0, 0.6, 0.1);
+          wrench.rotation.y = 0.45;
+          g.add(wrench);
+        } else if (prop.kind === "cone") {
+          const base = new THREE.Mesh(sharedGeos.unitBox, sharedMats.coneOrange);
+          base.scale.set(0.75, 0.12, 0.75);
+          base.position.set(0, 0.06, 0);
+          g.add(base);
+          const cone = new THREE.Mesh(sharedGeos.treeCone, sharedMats.coneOrange);
+          cone.scale.set(0.24, 0.28, 0.24);
+          cone.position.set(0, 0.52, 0);
+          g.add(cone);
+        } else {
+          // Close smashable desert cactus!
+          const trunk = new THREE.Mesh(sharedGeos.unitBox, sharedMats.cactusGreen);
+          trunk.scale.set(0.45, 1.85, 0.45);
+          trunk.position.set(0, 0.92, 0);
+          g.add(trunk);
+          for (const [ax, ay] of [[-0.42, 1.05], [0.42, 0.85]]) {
+            const hBar = new THREE.Mesh(sharedGeos.unitBox, sharedMats.cactusGreen);
+            hBar.scale.set(0.55, 0.28, 0.28);
+            hBar.position.set(ax * 0.7, ay, 0);
+            g.add(hBar);
+            const tip = new THREE.Mesh(sharedGeos.unitBox, sharedMats.cactusGreen);
+            tip.scale.set(0.28, 0.65, 0.28);
+            tip.position.set(ax * 1.1, ay + 0.25, 0);
+            g.add(tip);
+          }
+        }
+        worldGroup.add(g);
+        prop.mesh = g;
+        return g;
+      }
+
       function buildTracksideScenery() {
         if (!window.THREE || !worldGroup) return;
         const THREE = window.THREE;
@@ -836,16 +970,17 @@
         let animalIdx = 0;
         let signIdx = 0;
 
-        for (let i = 0; i < trackSamples.length; i += 6) {
+        // Dense desert horizon & trackside spectators/cacti/palms outside barrier
+        for (let i = 0; i < trackSamples.length; i += 3) {
           const s = trackSamples[i];
-          const side = i % 12 === 0 ? 1 : -1;
+          const side = i % 2 === 0 ? 1 : -1;
 
-          // Spectator Grandstands at 4 well-spaced clearings
-          if (i % 42 === 12) {
-            const gsDist = WALL_LIMIT_W + 7.2;
+          // Spectator Grandstands at well-spaced clearings
+          if (i % 36 === 9) {
+            const gsDist = WALL_LIMIT_W + 6.8;
             const gx = s.x + s.nx * side * gsDist;
             const gz = s.z + s.nz * side * gsDist;
-            if (nearestTrackSample(gx, gz).dist >= WALL_LIMIT_W + 5.0) {
+            if (nearestTrackSample(gx, gz).dist >= WALL_LIMIT_W + 4.8) {
               const faceYaw = Math.atan2(s.x - gx, s.z - gz) + Math.PI;
               buildGrandstand(gx, gz, faceYaw, standIdx++);
               continue;
@@ -853,10 +988,10 @@
           }
 
           // Funny Animals cheering on the sand!
-          if (i % 36 === 24) {
-            const ax = s.x + s.nx * side * (WALL_LIMIT_W + 4.8);
-            const az = s.z + s.nz * side * (WALL_LIMIT_W + 4.8);
-            if (nearestTrackSample(ax, az).dist >= WALL_LIMIT_W + 3.2) {
+          if (i % 24 === 12) {
+            const ax = s.x + s.nx * side * (WALL_LIMIT_W + 4.2);
+            const az = s.z + s.nz * side * (WALL_LIMIT_W + 4.2);
+            if (nearestTrackSample(ax, az).dist >= WALL_LIMIT_W + 2.8) {
               const faceYaw = Math.atan2(s.x - ax, s.z - az) + Math.PI;
               buildFunnyAnimal(animalKinds[animalIdx % animalKinds.length], ax, az, faceYaw, animalIdx);
               animalIdx++;
@@ -865,10 +1000,10 @@
           }
 
           // Trackside cheer billboards
-          if (i % 48 === 30) {
-            const bx = s.x + s.nx * side * (WALL_LIMIT_W + 3.6);
-            const bz = s.z + s.nz * side * (WALL_LIMIT_W + 3.6);
-            if (nearestTrackSample(bx, bz).dist >= WALL_LIMIT_W + 2.4) {
+          if (i % 42 === 21) {
+            const bx = s.x + s.nx * side * (WALL_LIMIT_W + 3.4);
+            const bz = s.z + s.nz * side * (WALL_LIMIT_W + 3.4);
+            if (nearestTrackSample(bx, bz).dist >= WALL_LIMIT_W + 2.2) {
               const [lbl, col] = signTexts[signIdx % signTexts.length];
               signIdx++;
               buildBillboard(bx, bz, Math.atan2(s.x - bx, s.z - bz), lbl, col);
@@ -876,17 +1011,17 @@
             }
           }
 
-          const distOut = WALL_LIMIT_W + 2.4 + (i % 6);
+          const distOut = WALL_LIMIT_W + 1.8 + (i % 9) * 1.15;
           const ox = s.x + s.nx * side * distOut;
           const oz = s.z + s.nz * side * distOut;
-          if (nearestTrackSample(ox, oz).dist < WALL_LIMIT_W + 1.4) continue;
+          if (nearestTrackSample(ox, oz).dist < WALL_LIMIT_W + 1.2) continue;
 
-          if (i % 30 === 6) {
-            buildPitUmbrella(ox, oz, (i / 6) % 2 === 0);
-          } else if (i % 18 === 0) {
-            buildCactusOrPalm(i % 36 === 0 ? "palm" : "cactus", ox, oz, 0.9 + (i % 3) * 0.15);
-          } else if (i % 24 === 18) {
-            // Red & white stacked RC tire barrier + sand rock
+          if (i % 27 === 3) {
+            buildPitUmbrella(ox, oz, (i / 3) % 2 === 0);
+          } else if (i % 6 === 0) {
+            buildCactusOrPalm(i % 18 === 0 ? "palm" : "cactus", ox, oz, 0.85 + (i % 4) * 0.16);
+          } else if (i % 9 === 3) {
+            // Red & white stacked RC tire barrier
             const tBot = new THREE.Mesh(sharedGeos.rcWheel, sharedMats.tireRed);
             tBot.scale.set(2.1, 1.5, 2.1);
             tBot.position.set(ox, 0.25, oz);
@@ -901,6 +1036,11 @@
             rock.position.set(ox, 0.35, oz);
             worldGroup.add(rock);
           }
+        }
+
+        // Attach 3D meshes for all close smashable props & trackside NPCs!
+        for (const prop of knockProps) {
+          buildKnockPropMesh(prop);
         }
       }
 
@@ -965,6 +1105,7 @@
           unitBox: trackGeo(new THREE.BoxGeometry(1, 1, 1)),
           rcWheel: trackGeo(new THREE.CylinderGeometry(0.4, 0.4, 0.34, 12)),
           rcHub: trackGeo(new THREE.CylinderGeometry(0.22, 0.22, 0.37, 8)),
+          barrelCyl: trackGeo(new THREE.CylinderGeometry(0.44, 0.44, 1.18, 10)),
           rollBar: trackGeo(new THREE.TorusGeometry(0.54, 0.07, 8, 14, Math.PI)),
           antenna: trackGeo(new THREE.CylinderGeometry(0.03, 0.04, 1.45, 6)),
           flameCone: trackGeo(new THREE.ConeGeometry(0.32, 1.25, 8)),
@@ -975,9 +1116,10 @@
         };
 
         const sandTex = createSandTexture();
+        const roadTex = createRoadTexture();
         sharedMats = {
           sand: trackMat(new THREE.MeshLambertMaterial({ map: sandTex || undefined, color: sandTex ? "#ffffff" : "#d9ad73" })),
-          road: trackMat(new THREE.MeshStandardMaterial({ map: createRoadTexture(), roughness: 0.88 })),
+          road: trackMat(new THREE.MeshLambertMaterial({ map: roadTex || undefined, color: roadTex ? "#ffffff" : "#1e232d", side: THREE.DoubleSide })),
           curb: trackMat(new THREE.MeshLambertMaterial({ map: createCurbTexture(), side: THREE.DoubleSide })),
           tire: trackMat(new THREE.MeshLambertMaterial({ color: "#0f172a" })),
           tireRed: trackMat(new THREE.MeshLambertMaterial({ color: "#ef4444" })),
@@ -1015,15 +1157,15 @@
         const ground = new THREE.Mesh(sharedGeos.plane, sharedMats.sand);
         ground.rotation.x = -Math.PI * 0.5;
         ground.scale.set(280, 280, 1);
-        ground.position.set(0, -0.04, 0);
+        ground.position.set(0, -0.05, 0);
         worldGroup.add(ground);
 
         // Curved Charcoal Asphalt Road + Red-and-White Curbs on both edges!
-        const roadMesh = buildClosedRibbonMesh(-ROAD_HALF_W, ROAD_HALF_W, 0.01, sharedMats.road);
+        const roadMesh = buildClosedRibbonMesh(-ROAD_HALF_W, ROAD_HALF_W, 0.04, sharedMats.road);
         worldGroup.add(roadMesh);
 
-        const curbL = buildClosedRibbonMesh(-CURB_OUTER_W, -ROAD_HALF_W, 0.02, sharedMats.curb);
-        const curbR = buildClosedRibbonMesh(ROAD_HALF_W, CURB_OUTER_W, 0.02, sharedMats.curb);
+        const curbL = buildClosedRibbonMesh(-CURB_OUTER_W, -ROAD_HALF_W, 0.06, sharedMats.curb);
+        const curbR = buildClosedRibbonMesh(ROAD_HALF_W, CURB_OUTER_W, 0.06, sharedMats.curb);
         worldGroup.add(curbL);
         worldGroup.add(curbR);
 
@@ -1035,8 +1177,8 @@
           ? trackMat(new THREE.MeshBasicMaterial({ map: startTex }))
           : sharedMats.startLine;
         const startBar = new THREE.Mesh(sharedGeos.unitBox, startMat);
-        startBar.scale.set(ROAD_HALF_W * 2, 0.04, 1.35);
-        startBar.position.set(s0.x, 0.04, s0.z);
+        startBar.scale.set(ROAD_HALF_W * 2, 0.05, 1.35);
+        startBar.position.set(s0.x, 0.08, s0.z);
         startBar.rotation.y = -yaw0;
         worldGroup.add(startBar);
 
@@ -1464,6 +1606,7 @@
 
         currentMap = resolveMapChoice();
         buildTrackSpline();
+        populateKnockProps();
         initThreeScene();
         spawnCars();
         updateGateColors();
@@ -1507,6 +1650,63 @@
           }
         }
         resolveCarCollisions();
+
+        // Check car collisions against smashable trackside props & NPCs -> launch them flying!
+        for (const prop of knockProps) {
+          if (prop.hit) {
+            prop.vy -= 26 * dt;
+            prop.x += prop.vx * dt;
+            prop.y += prop.vy * dt;
+            prop.z += prop.vz * dt;
+            prop.rx += prop.vrX * dt;
+            prop.ry += prop.vrY * dt;
+            prop.rz += prop.vrZ * dt;
+            if (prop.y <= 0) {
+              prop.y = 0;
+              if (prop.vy < -2.4) {
+                prop.vy = -prop.vy * 0.45;
+              } else {
+                prop.vy = 0;
+              }
+              prop.vx *= Math.exp(-3.6 * dt);
+              prop.vz *= Math.exp(-3.6 * dt);
+              prop.vrX *= Math.exp(-3.5 * dt);
+              prop.vrY *= Math.exp(-3.5 * dt);
+              prop.vrZ *= Math.exp(-3.5 * dt);
+            }
+            if (prop.mesh) {
+              prop.mesh.position.set(prop.x, prop.y, prop.z);
+              prop.mesh.rotation.set(prop.rx, prop.ry, prop.rz);
+            }
+            continue;
+          }
+
+          for (const c of cars) {
+            const dx = prop.x - c.x;
+            const dz = prop.z - c.z;
+            const dist = Math.hypot(dx, dz);
+            if (dist <= CAR_RADIUS + prop.radius) {
+              prop.hit = true;
+              const spd = Math.hypot(c.vx, c.vz);
+              const inv = dist > 0.001 ? 1 / dist : 1;
+              const ax = dist > 0.001 ? dx * inv : Math.sin(c.heading);
+              const az = dist > 0.001 ? dz * inv : -Math.cos(c.heading);
+              prop.vx = c.vx * 1.45 + ax * (8 + Math.random() * 5);
+              prop.vz = c.vz * 1.45 + az * (8 + Math.random() * 5);
+              prop.vy = 11.5 + Math.min(8, spd * 0.35);
+              prop.vrX = (Math.random() - 0.5) * 18;
+              prop.vrY = (Math.random() - 0.5) * 16;
+              prop.vrZ = (Math.random() - 0.5) * 18;
+              spawnDust(prop.x, prop.z, prop.kind === "cactus" ? "#4ade80" : "#fde047", 3);
+              if (c.isPlayer) {
+                score += 15;
+                api.setScore(score);
+                playSound("bump");
+              }
+              break;
+            }
+          }
+        }
 
         // Update particles
         for (let i = particles.length - 1; i >= 0; i--) {
@@ -1582,12 +1782,27 @@
         camera.lookAt(camLook.x, camLook.y, camLook.z);
       }
 
+      function isDesktopPC() {
+        if (typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")) {
+          return false;
+        }
+        if (typeof window !== "undefined" && window.matchMedia) {
+          try {
+            if (window.matchMedia("(pointer: coarse)").matches) return false;
+          } catch (e) {
+            // Ignore matchMedia error in headless test environments
+          }
+        }
+        return true;
+      }
+
       function getJoystickGeometry() {
         return { cx: Math.max(66, Math.min(82, w * 0.22)), cy: h - 76, r: 50 };
       }
 
       function getActionButtons() {
-        const bw = Math.min(116, Math.max(92, w * 0.28));
+        const pc = isDesktopPC();
+        const bw = pc ? Math.min(148, Math.max(122, w * 0.36)) : Math.min(116, Math.max(92, w * 0.28));
         return {
           boost: { x: w - bw - 14, y: h - 116, w: bw, h: 46 },
           brake: { x: w - bw - 14, y: h - 62, w: bw, h: 46 }
@@ -1802,11 +2017,12 @@
         targetCtx.arc(puckX, puckY, 15, 0, Math.PI * 2);
         targetCtx.fill();
 
-        // Bottom-right BOOST + BRAKE Action Pads
+        // Bottom-right BOOST + BRAKE Action Pads (key hints in parens ONLY on desktop PC!)
+        const pcMode = isDesktopPC();
         const btns = getActionButtons();
         for (const [rect, label, active, col] of [
-          [btns.boost, "🔥 BOOST", touchBoost || keys.boost, "#0284c7"],
-          [btns.brake, "🛑 BRAKE", touchBrake || keys.brake, "#dc2626"]
+          [btns.boost, pcMode ? "🔥 BOOST (B)" : "🔥 BOOST", touchBoost || keys.boost, "#0284c7"],
+          [btns.brake, pcMode ? "🛑 BRAKE (Space)" : "🛑 BRAKE", touchBrake || keys.brake, "#dc2626"]
         ]) {
           targetCtx.fillStyle = active ? col : "rgba(15, 23, 42, 0.78)";
           targetCtx.beginPath();
@@ -1816,7 +2032,7 @@
           targetCtx.lineWidth = 1.8;
           targetCtx.stroke();
           targetCtx.fillStyle = "#ffffff";
-          targetCtx.font = "800 13.5px system-ui, sans-serif";
+          targetCtx.font = label.length > 10 ? "800 12px system-ui, sans-serif" : "800 13.5px system-ui, sans-serif";
           targetCtx.textAlign = "center";
           targetCtx.fillText(label, rect.x + rect.w * 0.5, rect.y + 28);
         }
@@ -1957,6 +2173,7 @@
         createdTextures.length = 0;
         petTexCache.clear();
         sceneryAnim.length = 0;
+        knockProps.length = 0;
         scene = null;
         camera = null;
         worldGroup = null;
@@ -1992,9 +2209,14 @@
             nitro: p.nitro || 0,
             isBoosting: Boolean(p.isBoosting),
             isBraking: Boolean(p.isBraking),
+            propCount: knockProps.length,
+            hitPropCount: knockProps.filter((kp) => kp.hit).length,
             trackSamplesLen: trackSamples.length,
             petId: p.petId || ""
           };
+        },
+        _physicsDebug: {
+          getKnockProps: () => knockProps
         }
       };
     }

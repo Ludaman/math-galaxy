@@ -614,6 +614,37 @@ test("Pet Racer 3D tracks closed circuit gates, drift momentum, thumb-circle ste
   assert.equal(inst.getDebugState().isBraking, true, "Expected Space key to trigger brake");
   inst.onKeyUp(" ");
 
+  // Verify smashable props/NPCs exist close to track shoulder & driving into one launches it flying
+  const props = inst._physicsDebug.getKnockProps();
+  assert(props.length >= 40, `Expected 40+ close smashable trackside props/NPCs, got ${props.length}`);
+  const firstProp = props[0];
+  firstProp.hit = false;
+  firstProp.vy = 0;
+  // Move prop directly in front of moving car to test flying knock physics
+  const curSt = inst.getDebugState();
+  firstProp.x = curSt.x;
+  firstProp.z = curSt.z;
+  inst.update(0.03);
+  assert.equal(firstProp.hit, true, "Car hitting trackside prop/NPC must knock it flying");
+  assert(firstProp.vy > 5, `Knocked prop/NPC must launch upward (vy=${firstProp.vy})`);
+
+  // Verify PC shows (Space) parens on Brake button while mobile omits key parens
+  const drawnTexts = [];
+  const origFillText = ctx.fillText;
+  ctx.fillText = (txt, ...rest) => {
+    drawnTexts.push(String(txt));
+    return origFillText.call(ctx, txt, ...rest);
+  };
+  inst.draw(ctx, 360, 520);
+  assert(drawnTexts.some((t) => t === "🛑 BRAKE (Space)"), `Expected desktop label '🛑 BRAKE (Space)', got: ${drawnTexts.filter((t) => t.includes("BRAKE"))}`);
+  drawnTexts.length = 0;
+  const prevMatchMedia = sandbox.window.matchMedia;
+  sandbox.window.matchMedia = (q) => ({ matches: q.includes("coarse") });
+  inst.draw(ctx, 360, 520);
+  sandbox.window.matchMedia = prevMatchMedia;
+  assert(drawnTexts.some((t) => t === "🛑 BRAKE"), `Expected mobile label '🛑 BRAKE' without parens, got: ${drawnTexts.filter((t) => t.includes("BRAKE"))}`);
+  ctx.fillText = origFillText;
+
   // Test keyboard racing around full 3-lap circuit using gate/heading steering + 'b' Boost
   const CTRL_WAYPOINTS = [
     [-28, 30], [-28, 0], [-28, -28], [-16, -46], [12, -48], [34, -36],

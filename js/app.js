@@ -2,7 +2,7 @@
 
 (function () {
   const OPS_ORDER = ["addition", "subtraction", "multiplication", "division"];
-  const APP_VERSION = "v1.9.13";
+  const APP_VERSION = "v1.9.14";
   const PARENT_TESTLAB_PIN_B64 = "MTIzNA==";
   const ARCADE_PASS_COST = 50;
   let missionsSinceVarietyNudge = 2;
@@ -1722,7 +1722,13 @@
       isStoreRun: true,
       exitLabel: "← Shop",
       backLabel: "🛒 Back to Shop",
-      onComplete: () => {
+      onComplete: (exitInfo) => {
+        if (exitInfo && exitInfo.cancelledMapSelect) {
+          state.coins += ARCADE_PASS_COST;
+          saveState();
+          renderTopBar();
+          renderShop();
+        }
         switchTab("hangar", { skipHistory: true });
       }
     });
@@ -1805,7 +1811,11 @@
       awardCoins: true,
       exitLabel: "← Math",
       backLabel: "🚀 Back to Math Missions",
-      onComplete: () => {
+      onComplete: (exitInfo) => {
+        if (exitInfo && exitInfo.cancelledMapSelect) {
+          bonusPassAvailable = true;
+          return;
+        }
         exitMissionToMenu({ skipHistory: true });
         switchTab("play", { skipHistory: true });
       }

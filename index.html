@@ -7,7 +7,7 @@
   <title>Math Galaxy Quest</title>
   <link rel="manifest" href="manifest.json?v=1.2.3" />
   <meta name="theme-color" content="#1e1b4b" />
-  <link rel="stylesheet" href="styles.css?v=1.9.13" />
+  <link rel="stylesheet" href="styles.css?v=1.9.14" />
 </head>
 <body>
   <div class="stars-bg" aria-hidden="true"></div>
@@ -461,6 +461,17 @@
         </div>
         <div id="mg-canvas-wrap" class="mg-canvas-wrap">
           <canvas id="mg-canvas"></canvas>
+          <div id="mg-mapselect-overlay" class="mg-gameover-overlay hidden">
+            <div class="mg-mapselect-card card">
+              <h3 id="mg-mapselect-title">🗺️ Choose Your Map</h3>
+              <p id="mg-mapselect-sub" class="muted">Pick a course to view your best score &amp; time, or roll a random map!</p>
+              <div id="mg-mapselect-grid" class="mg-mapselect-grid"></div>
+              <div class="mg-gameover-actions">
+                <button id="mg-mapselect-random-btn" class="primary-btn" type="button">🎲 Random Map ▶</button>
+                <button id="mg-mapselect-back-btn" class="ghost-btn" type="button">← Back</button>
+              </div>
+            </div>
+          </div>
           <div id="mg-gameover-overlay" class="mg-gameover-overlay hidden">
             <div class="mg-gameover-card card">
               <h3 id="mg-gameover-title">Run Complete! 🚀</h3>
@@ -706,7 +717,7 @@
           <a href="https://github.com/Ludaman/math-galaxy" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">github.com/Ludaman/math-galaxy</a>
         </div>
       </div>
-      <div class="help-version-footer">App Version <strong id="help-app-version">v1.9.7</strong> • Save Format v1</div>
+      <div class="help-version-footer">App Version <strong id="help-app-version">v1.9.14</strong> • Save Format v1</div>
     </div>
   </div>
 
@@ -746,7 +757,7 @@
   <script src="js/svg-renderer.js?v=1.4.0"></script>
   <script src="js/storage.js?v=1.7.0"></script>
   <script src="vendor/three.min.js?v=0.187.0"></script>
-  <script src="js/minigames/lab.js?v=1.9.3"></script>
+  <script src="js/minigames/lab.js?v=1.9.14"></script>
   <script src="js/minigames/pet-jump.js?v=1.7.2"></script>
   <script src="js/minigames/solar-duel.js?v=1.6.0"></script>
   <script src="js/minigames/thruster-dash.js?v=1.7.1"></script>
@@ -760,6 +771,6 @@
   <script src="js/minigames/crash-junction.js?v=1.9.5"></script>
   <script src="js/minigames/pet-racer.js?v=1.9.10"></script>
   <script src="js/minigames/demolition-derby.js?v=1.9.13"></script>
-  <script src="js/app.js?v=1.9.13"></script>
+  <script src="js/app.js?v=1.9.14"></script>
 </body>
 </html>

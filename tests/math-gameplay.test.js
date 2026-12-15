@@ -469,9 +469,9 @@ test("finishMission renders summary view, rewards, bonus meter, and bonus pass c
   assert.equal(exp.state.bonusCorrectProgress, 0);
   assert.equal(exp.hasBonusPassAvailable(), true);
   assert.equal(sandbox.document.getElementById("summary-bonus-card").classList.contains("hidden"), false);
-  assert.equal(bonusGrid.children.length, 10, "Should offer all 10 kid-rotation mini-game choice buttons (excluding Lab-only crash-junction)");
+  assert.equal(bonusGrid.children.length, 12, "Should offer all 12 kid-rotation mini-game choice buttons (including Pet Racer & Demolition Derby, excluding Lab-only Crash Junction)");
   const offeredMarkup = bonusGrid.children.map((btn) => btn.innerHTML).join(" ");
   assert(!offeredMarkup.includes("Crash Junction"), "Lab-only crash-junction must not appear in after-math bonus rotation");
-  assert(!offeredMarkup.includes("Pet Racer"), "Lab-only pet-racer must not appear in after-math bonus rotation");
-  assert(!offeredMarkup.includes("Demolition Derby"), "Lab-only demolition-derby must not appear in after-math bonus rotation");
+  assert(offeredMarkup.includes("Pet Racer"), "Pet Racer 3D must appear in after-math bonus rotation");
+  assert(offeredMarkup.includes("Demolition Derby"), "Demolition Derby 3D must appear in after-math bonus rotation");
 });

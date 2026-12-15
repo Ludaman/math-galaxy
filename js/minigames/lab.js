@@ -141,6 +141,66 @@ window.MiniGameLab = (function () {
     return Math.max(0, Math.floor(Number(kidMap[gameId]) || 0));
   }
 
+  function saveMapRecord(gameId, mapId, kidId, score, timeSec, opts) {
+    if (!gameId || !mapId) {
+      return { bestScore: 0, bestTimeSec: null, isNewScore: false, isNewTime: false };
+    }
+    const cleanScore = Math.max(0, Math.floor(Number(score) || 0));
+    const cleanTime =
+      typeof timeSec === "number" && Number.isFinite(timeSec) && timeSec > 0
+        ? Math.round(timeSec * 10) / 10
+        : null;
+    const timeMode = (opts && opts.timeMode) || "max";
+    const completed = Boolean(opts && opts.completed);
+    const all = loadBestScores();
+    const kidKey = kidId || "kid_1";
+    if (!all[kidKey] || typeof all[kidKey] !== "object") all[kidKey] = {};
+    if (!all[kidKey].__maps || typeof all[kidKey].__maps !== "object") all[kidKey].__maps = {};
+    if (!all[kidKey].__maps[gameId] || typeof all[kidKey].__maps[gameId] !== "object") {
+      all[kidKey].__maps[gameId] = {};
+    }
+    const prev = all[kidKey].__maps[gameId][mapId] || { bestScore: 0, bestTimeSec: null };
+    const prevScore = Math.max(0, Math.floor(Number(prev.bestScore) || 0));
+    const nextScore = Math.max(prevScore, cleanScore);
+    const prevTime = typeof prev.bestTimeSec === "number" && prev.bestTimeSec > 0 ? prev.bestTimeSec : null;
+    let nextTime = prevTime;
+    let isNewTime = false;
+    if (cleanTime !== null) {
+      if (timeMode === "min") {
+        if (completed && (prevTime === null || cleanTime < prevTime)) {
+          nextTime = cleanTime;
+          isNewTime = true;
+        }
+      } else if (prevTime === null || cleanTime > prevTime) {
+        nextTime = cleanTime;
+        isNewTime = true;
+      }
+    }
+    all[kidKey].__maps[gameId][mapId] = { bestScore: nextScore, bestTimeSec: nextTime };
+    try {
+      localStorage.setItem(SCORES_KEY, JSON.stringify(all));
+    } catch (e) {
+      // Ignore storage quota errors in sandbox/private modes
+    }
+    return {
+      bestScore: nextScore,
+      bestTimeSec: nextTime,
+      isNewScore: cleanScore > prevScore && cleanScore > 0,
+      isNewTime
+    };
+  }
+
+  function getMapRecord(gameId, mapId, kidId) {
+    const all = loadBestScores();
+    const kidMap = all[kidId || "kid_1"];
+    const rec = kidMap && kidMap.__maps && kidMap.__maps[gameId] && kidMap.__maps[gameId][mapId];
+    if (!rec || typeof rec !== "object") return { bestScore: 0, bestTimeSec: null };
+    return {
+      bestScore: Math.max(0, Math.floor(Number(rec.bestScore) || 0)),
+      bestTimeSec: typeof rec.bestTimeSec === "number" && rec.bestTimeSec > 0 ? rec.bestTimeSec : null
+    };
+  }
+
   function svgToCanvasImage(svgMarkup, width, height) {
     if (typeof Image === "undefined") return null;
     const withXmlns = svgMarkup
@@ -276,7 +336,12 @@ window.MiniGameLab = (function () {
           const sBtn = document.createElement("button");
           sBtn.type = "button";
           sBtn.className = "ghost-btn minigame-scenario-btn";
-          sBtn.textContent = `${sc.icon || "🎯"} ${sc.label}`;
+          const mRec = getMapRecord(game.id, sc.id, kidId);
+          const recSuffix =
+            mRec.bestScore > 0
+              ? ` (${mRec.bestScore}${mRec.bestTimeSec != null ? ` • ${mRec.bestTimeSec.toFixed(1)}s` : ""})`
+              : "";
+          sBtn.textContent = `${sc.icon || "🎯"} ${sc.label}${recSuffix}`;
           sBtn.addEventListener("click", () => {
             if (window.SoundFX) window.SoundFX.click();
             launchGame(game.id, { scenarioId: sc.id, scenarioLabel: sc.label });
@@ -297,7 +362,7 @@ window.MiniGameLab = (function () {
     if (scoreEl) scoreEl.textContent = `Score: ${Math.max(0, Math.floor(score))}`;
   }
 
-  function showGameOver(score, summaryText) {
+  function showGameOver(score, summaryText, runMeta) {
     if (!activeSession || activeSession.ended) return;
     activeSession.ended = true;
     const isOneShot = !!activeSession.oneShot;
@@ -306,6 +371,17 @@ window.MiniGameLab = (function () {
 
     const wallSec = Math.max(0, (Date.now() - (activeSession.startedAtMs || Date.now())) / 1000);
     const runSec = Math.max(activeSession.playTimeSec || 0, wallSec);
+    const mapId =
+      (runMeta && runMeta.mapId) ||
+      (activeSession.launchOpts && activeSession.launchOpts.scenarioId) ||
+      null;
+    const recTime = runMeta && typeof runMeta.timeSec === "number" ? runMeta.timeSec : runSec;
+    const mapRec = mapId
+      ? saveMapRecord(activeSession.spec.id, mapId, kidId, score, recTime, {
+          timeMode: activeSession.spec.timeMode || "max",
+          completed: Boolean(runMeta && runMeta.completed)
+        })
+      : null;
     const allowMulligan = isOneShot && !activeSession.mulliganUsed && runSec < MULLIGAN_WINDOW_SEC;
     activeSession.mulliganAvailable = allowMulligan;
 
@@ -322,7 +398,16 @@ window.MiniGameLab = (function () {
     }
 
     const bestEl = el("mg-hud-best");
-    if (bestEl) bestEl.textContent = `Best: ${best}`;
+    if (bestEl) {
+      if (mapRec) {
+        bestEl.textContent =
+          mapRec.bestTimeSec != null
+            ? `Map Best: ${mapRec.bestScore} • ${mapRec.bestTimeSec.toFixed(1)}s`
+            : `Map Best: ${mapRec.bestScore}`;
+      } else {
+        bestEl.textContent = `Best: ${best}`;
+      }
+    }
 
     const retryBtn = el("mg-retry-btn");
     if (retryBtn) {
@@ -340,12 +425,15 @@ window.MiniGameLab = (function () {
     if (overlay) {
       el("mg-gameover-title").textContent = allowMulligan
         ? "⚡ Too Fast — Free Retry!"
-        : isNewRecord
-        ? "New High Score! 🏆"
+        : (mapRec && (mapRec.isNewScore || mapRec.isNewTime)) || isNewRecord
+        ? "New Map Record! 🏆"
         : "Run Complete! 🚀";
       const coinTag = activeSession.awardCoins ? ` • +${totalEarned} 🪙` : "";
+      const mapTag = mapRec
+        ? ` • Map Best: ${mapRec.bestScore}${mapRec.bestTimeSec != null ? ` (${mapRec.bestTimeSec.toFixed(1)}s)` : ""}`
+        : ` • Best: ${best}`;
       el("mg-gameover-score").textContent =
-        `Score: ${Math.max(0, Math.floor(score))} • Best: ${best}${coinTag}`;
+        `Score: ${Math.max(0, Math.floor(score))}${mapTag}${coinTag}`;
       const baseMsg = summaryText || "Ready for another test run?";
       el("mg-gameover-sub").textContent = allowMulligan
         ? `${baseMsg} Ended in under ${MULLIGAN_WINDOW_SEC}s — grab 1 free retry!`
@@ -417,6 +505,8 @@ window.MiniGameLab = (function () {
     homeView.classList.add("hidden");
     stageView.classList.remove("hidden");
     if (overlay) overlay.classList.add("hidden");
+    const mapOverlay = el("mg-mapselect-overlay");
+    if (mapOverlay) mapOverlay.classList.add("hidden");
 
     const restartBtn = el("mg-restart-btn");
     if (restartBtn) restartBtn.classList.toggle("hidden", oneShot);
@@ -432,13 +522,108 @@ window.MiniGameLab = (function () {
 
     const kidId = hostContext.getKidId();
     const equipped = hostContext.getEquipped();
-    const best = getBestScore(spec.id, kidId);
+    const scenarios = Array.isArray(spec.scenarios) ? spec.scenarios : [];
+
+    // Show interactive pre-match map selector whenever a multi-map game launches without a pre-picked map
+    if (scenarios.length > 0 && !opts.scenarioId && !opts.skipMapSelect && mapOverlay) {
+      const mapGrid = el("mg-mapselect-grid");
+      const mapTitle = el("mg-mapselect-title");
+      const mapRandBtn = el("mg-mapselect-random-btn");
+      const mapBackBtn = el("mg-mapselect-back-btn");
+
+      el("mg-hud-title").textContent = `${spec.icon} ${spec.title}`;
+      el("mg-hud-score").textContent = "Score: 0";
+      el("mg-hud-best").textContent = `Best: ${getBestScore(spec.id, kidId)}`;
+      el("mg-controls-hint").textContent = spec.controlsHint;
+      updateTiltButtonUi(Boolean(spec.supportsTilt));
+
+      hostContext.onStartPlay(spec, opts);
+      activeSession = {
+        spec,
+        oneShot,
+        awardCoins,
+        isStoreRun,
+        backLabel,
+        onComplete,
+        launchOpts: opts,
+        awaitingMapPick: true,
+        ended: true,
+        canvas,
+        ctx: canvas.getContext("2d"),
+        width: 360,
+        height: 520,
+        rafId: 0,
+        instance: null,
+        unbindInputs: null
+      };
+
+      if (mapTitle) mapTitle.textContent = `${spec.icon} ${spec.title} — Pick a Map!`;
+      if (mapGrid) {
+        mapGrid.innerHTML = "";
+        scenarios.forEach((sc) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "mg-map-choice-btn";
+          const rec = getMapRecord(spec.id, sc.id, kidId);
+          const timeText =
+            rec.bestTimeSec != null
+              ? spec.timeMode === "min"
+                ? `⏱️ Best Time: ${rec.bestTimeSec.toFixed(1)}s`
+                : `⏱️ Best Time: ${rec.bestTimeSec.toFixed(1)}s`
+              : "⏱️ Best Time: --";
+          btn.innerHTML = `
+            <div class="mg-map-top">
+              <span aria-hidden="true">${sc.icon || "🗺️"}</span>
+              <span>${sc.label}</span>
+            </div>
+            ${sc.desc ? `<div class="mg-map-desc">${sc.desc}</div>` : ""}
+            <div class="mg-map-stats">
+              <span>🏆 Best: ${rec.bestScore}</span>
+              <span>${timeText}</span>
+            </div>
+          `;
+          btn.addEventListener("click", () => {
+            if (window.SoundFX) window.SoundFX.click();
+            mapOverlay.classList.add("hidden");
+            launchGame(spec.id, { ...opts, scenarioId: sc.id, scenarioLabel: sc.label });
+          });
+          mapGrid.appendChild(btn);
+        });
+      }
+      if (mapRandBtn) {
+        mapRandBtn.onclick = () => {
+          if (window.SoundFX) window.SoundFX.click();
+          const pick = scenarios[Math.floor(Math.random() * scenarios.length)];
+          mapOverlay.classList.add("hidden");
+          launchGame(spec.id, { ...opts, scenarioId: pick.id, scenarioLabel: pick.label });
+        };
+      }
+      if (mapBackBtn) {
+        mapBackBtn.onclick = () => {
+          if (window.SoundFX) window.SoundFX.click();
+          exitToLab();
+        };
+      }
+      mapOverlay.classList.remove("hidden");
+      return;
+    }
+
+    const activeScenario = opts.scenarioId ? scenarios.find((s) => s.id === opts.scenarioId) : null;
+    const mapRec = activeScenario ? getMapRecord(spec.id, activeScenario.id, kidId) : null;
+    const best = mapRec ? mapRec.bestScore : getBestScore(spec.id, kidId);
 
     el("mg-hud-title").textContent = opts.scenarioLabel
       ? `${spec.icon} ${spec.title} • ${opts.scenarioLabel}`
+      : activeScenario
+      ? `${spec.icon} ${spec.title} • ${activeScenario.label}`
       : `${spec.icon} ${spec.title}`;
     el("mg-hud-score").textContent = "Score: 0";
-    el("mg-hud-best").textContent = `Best: ${best}`;
+    el("mg-hud-best").textContent =
+      mapRec && mapRec.bestTimeSec != null
+        ? `Map Best: ${best} • ${mapRec.bestTimeSec.toFixed(1)}s`
+        : mapRec
+        ? `Map Best: ${best}`
+        : `Best: ${best}`;
     el("mg-controls-hint").textContent = spec.controlsHint;
     updateTiltButtonUi(Boolean(spec.supportsTilt));
     if (spec.supportsTilt && tiltEnabled && !tiltGranted) {
@@ -483,7 +668,7 @@ window.MiniGameLab = (function () {
       getEquipped: () => hostContext.getEquipped(),
       getSprite: (kind) => getEquippedSprite(kind, equipped),
       setScore: (s) => updateHudScore(s),
-      endRun: (s, msg) => showGameOver(s, msg),
+      endRun: (s, msg, meta) => showGameOver(s, msg, meta),
       sound: window.SoundFX || {
         click() {},
         correct() {},
@@ -618,14 +803,17 @@ window.MiniGameLab = (function () {
     const opts = options || {};
     const wasPlaying = !!activeSession;
     const wasOneShot = !!(activeSession && activeSession.oneShot);
+    const wasAwaitingPick = !!(activeSession && activeSession.awaitingMapPick);
     const onComplete = activeSession && activeSession.onComplete;
     cleanupSession();
 
     const homeView = el("minigame-home-view");
     const stageView = el("minigame-stage-view");
     const overlay = el("mg-gameover-overlay");
+    const mapOverlay = el("mg-mapselect-overlay");
     if (stageView) stageView.classList.add("hidden");
     if (overlay) overlay.classList.add("hidden");
+    if (mapOverlay) mapOverlay.classList.add("hidden");
     if (homeView) homeView.classList.remove("hidden");
 
     const restartBtn = el("mg-restart-btn");
@@ -640,15 +828,16 @@ window.MiniGameLab = (function () {
     const backBtn = el("mg-back-btn");
     if (backBtn) backBtn.textContent = "Back to Lab";
 
+    const exitMeta = { ...opts, cancelledMapSelect: wasAwaitingPick };
     if (wasPlaying) {
-      hostContext.onExitPlay(opts);
+      hostContext.onExitPlay(exitMeta);
       if (wasOneShot && onComplete && !opts.skipOnComplete) {
-        onComplete(opts);
+        onComplete(exitMeta);
       } else {
         renderLabHome();
       }
     }
-    return { wasPlaying, wasOneShot };
+    return { wasPlaying, wasOneShot, cancelledMapSelect: wasAwaitingPick };
   }
 
   function bindStageButtons() {
@@ -723,6 +912,8 @@ window.MiniGameLab = (function () {
     triggerSessionRetry,
     getBestScore,
     saveBestScore,
+    getMapRecord,
+    saveMapRecord,
     isPlaying: () => !!activeSession,
     isOneShot: () => !!(activeSession && activeSession.oneShot),
     isMulliganAvailable: () => !!(activeSession && activeSession.mulliganAvailable)

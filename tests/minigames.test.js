@@ -503,7 +503,7 @@ test("Crash Junction 3D enforces curved ramp driving skill, supports 6 selectabl
   }
 });
 
-test("Pet Racer 3D tracks closed circuit gates, drift momentum, thumb-circle steering, and Lab-only gating", () => {
+test("Pet Racer 3D tracks 6 named circuits, drift momentum, thumb-circle steering, per-map scores/times & bonus rotation", () => {
   const sandbox = loadMiniGamesSandbox();
   sandbox.window.GAME_REWARDS = {
     pets: [
@@ -517,15 +517,44 @@ test("Pet Racer 3D tracks closed circuit gates, drift momentum, thumb-circle ste
 
   const racerSpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "pet-racer");
   assert(racerSpec, "pet-racer mini-game must be registered");
-  assert.equal(racerSpec.labOnly, true);
-  assert(Array.isArray(racerSpec.scenarios) && racerSpec.scenarios.length === 4, "Pet Racer 3D should expose 4 selectable tracks");
+  assert.notEqual(racerSpec.labOnly, true);
+  assert(Array.isArray(racerSpec.scenarios) && racerSpec.scenarios.length === 6, "Pet Racer 3D should expose 6 named tracks");
 
-  // Confirm Test Lab only gating
+  // Confirm Pet Racer 3D is included in kid end-of-math bonus rotation + map records track score & fastest time per map
   const lab = sandbox.window.MiniGameLab;
-  assert.equal(lab.getGames({ excludeLabOnly: true }).some((g) => g.id === "pet-racer"), false);
-  for (let k = 0; k < 25; k++) {
-    assert.notEqual(lab.pickRandomGame().id, "pet-racer");
-  }
+  assert.equal(lab.getGames({ excludeLabOnly: true }).some((g) => g.id === "pet-racer"), true);
+  lab.saveMapRecord("pet-racer", "sandy-speedway", "kid_1", 520, 41.2, { timeMode: "min", completed: true });
+  lab.saveMapRecord("pet-racer", "sandy-speedway", "kid_1", 490, 38.7, { timeMode: "min", completed: true });
+  lab.saveMapRecord("pet-racer", "twin-dunes", "kid_1", 610, 44.0, { timeMode: "min", completed: true });
+  const rMap1 = lab.getMapRecord("pet-racer", "sandy-speedway", "kid_1");
+  const rMap2 = lab.getMapRecord("pet-racer", "twin-dunes", "kid_1");
+  assert.equal(rMap1.bestScore, 520);
+  assert.equal(rMap1.bestTimeSec, 38.7);
+  assert.equal(rMap2.bestScore, 610);
+  assert.equal(rMap2.bestTimeSec, 44);
+
+  // Verify pre-match map selector overlay lists all 6 named maps with tracked Best Score & Best Time and backs out safely
+  const domCanvas = sandbox.document.getElementById("mg-canvas");
+  domCanvas.getContext = () => makeMockCanvasCtx();
+  domCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 520 });
+  sandbox.document.getElementById("mg-canvas-wrap").getBoundingClientRect = () => ({ width: 360, height: 520 });
+  let canceledFlag = false;
+  lab.launchGame("pet-racer", {
+    oneShot: true,
+    onComplete: (exitMeta) => {
+      canceledFlag = Boolean(exitMeta && exitMeta.cancelledMapSelect);
+    }
+  });
+  const mapOverlay = sandbox.document.getElementById("mg-mapselect-overlay");
+  const mapGrid = sandbox.document.getElementById("mg-mapselect-grid");
+  assert.equal(mapOverlay.classList.contains("hidden"), false, "Pre-match map selection screen must open cleanly");
+  assert.equal(mapGrid.children.length, 6, "Map selection screen must display all 6 named Pet Racer tracks");
+  assert(mapGrid.children[0].innerHTML.includes("Sandy Speedway"));
+  assert(mapGrid.children[0].innerHTML.includes("520"));
+  assert(mapGrid.children[0].innerHTML.includes("38.7s"));
+  const backRes = lab.exitToLab();
+  assert.equal(backRes.cancelledMapSelect, true);
+  assert.equal(canceledFlag, true);
 
   const ctx = makeMockCanvasCtx();
   let score = 0;
@@ -693,18 +722,19 @@ test("Pet Racer 3D tracks closed circuit gates, drift momentum, thumb-circle ste
   assert.equal(endScore, score);
 });
 
-test("Demolition Derby 3D resolves 2D OBB SAT impulses, banked bowl, 3 maps, Space jump & Test-Lab-only gating", () => {
+test("Demolition Derby 3D resolves 2D OBB SAT impulses, 5 wall-ride arenas, Space jump & bonus rotation", () => {
   const sandbox = loadMiniGamesSandbox();
   const derbySpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "demolition-derby");
   assert(derbySpec, "demolition-derby mini-game must be registered");
-  assert.equal(derbySpec.labOnly, true);
-  assert(Array.isArray(derbySpec.scenarios) && derbySpec.scenarios.length === 3, "Demolition Derby 3D should expose 3 arenas");
+  assert.notEqual(derbySpec.labOnly, true);
+  assert(Array.isArray(derbySpec.scenarios) && derbySpec.scenarios.length === 5, "Demolition Derby 3D should expose 5 named arenas");
 
   const lab = sandbox.window.MiniGameLab;
-  assert.equal(lab.getGames({ excludeLabOnly: true }).some((g) => g.id === "demolition-derby"), false);
-  for (let k = 0; k < 25; k++) {
-    assert.notEqual(lab.pickRandomGame().id, "demolition-derby");
-  }
+  assert.equal(lab.getGames({ excludeLabOnly: true }).some((g) => g.id === "demolition-derby"), true);
+  lab.saveMapRecord("demolition-derby", "volcano-crater", "kid_1", 840, 32.5, { timeMode: "max", completed: false });
+  const dRec = lab.getMapRecord("demolition-derby", "volcano-crater", "kid_1");
+  assert.equal(dRec.bestScore, 840);
+  assert.equal(dRec.bestTimeSec, 32.5);
 
   const ctx = makeMockCanvasCtx();
   let score = 0;

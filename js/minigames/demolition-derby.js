@@ -1,4 +1,4 @@
-// Demolition Derby 3D (Three.js OBB SAT Collision, Crush Zones & Arena Brawl — Test Lab Only)
+// Demolition Derby 3D (Three.js OBB SAT Collision, Crush Zones & Arena Brawl)
 (function () {
   const DEFAULT_PETS = [
     { id: "astro-pup", name: "Astro Pup" },
@@ -21,7 +21,8 @@
     {
       id: "thunder-bowl",
       icon: "🏟️",
-      label: "THUNDER BOWL",
+      label: "Thunder Bowl",
+      desc: "Classic banked dirt oval with twin side pillars & jump ramps",
       rx: 58,
       rz: 46,
       floorColor: "#854d0e",
@@ -38,7 +39,8 @@
     {
       id: "canyon-cross",
       icon: "🏜️",
-      label: "CANYON CROSS",
+      label: "Canyon Cross",
+      desc: "Wide desert coliseum with 4 outer pillars & center launch ramp",
       rx: 60,
       rz: 50,
       floorColor: "#9a5b13",
@@ -56,7 +58,8 @@
     {
       id: "reactor-dome",
       icon: "⚡",
-      label: "REACTOR DOME",
+      label: "Reactor Dome",
+      desc: "Circular steel dome with 3 pylons & radial booster ramps",
       rx: 56,
       rz: 56,
       floorColor: "#475569",
@@ -70,6 +73,45 @@
         { x: -18, z: 0, halfW: 3.8, halfL: 4.8, dirX: 1, dirZ: 0 },
         { x: 11, z: -16, halfW: 4.2, halfL: 4.2, dirX: -0.6, dirZ: 0.8 },
         { x: 11, z: 16, halfW: 4.2, halfL: 4.2, dirX: -0.6, dirZ: -0.8 }
+      ]
+    },
+    {
+      id: "volcano-crater",
+      icon: "🌋",
+      label: "Volcano Crater",
+      desc: "Wide red-earth basin with 4 basalt columns & opposing ramps",
+      rx: 64,
+      rz: 52,
+      floorColor: "#7c2d12",
+      bankColor: "#9a3412",
+      pillars: [
+        { x: -26, z: -18, r: 2.6 },
+        { x: 26, z: -18, r: 2.6 },
+        { x: -26, z: 18, r: 2.6 },
+        { x: 26, z: 18, r: 2.6 }
+      ],
+      ramps: [
+        { x: -22, z: 0, halfW: 4.0, halfL: 5.2, dirX: 1, dirZ: 0 },
+        { x: 22, z: 0, halfW: 4.0, halfL: 5.2, dirX: -1, dirZ: 0 }
+      ]
+    },
+    {
+      id: "starport-pit",
+      icon: "🛸",
+      label: "Starport Pit",
+      desc: "Massive circular metallic scrapyard with center stunt jump",
+      rx: 62,
+      rz: 62,
+      floorColor: "#334155",
+      bankColor: "#1e293b",
+      pillars: [
+        { x: -25, z: -22, r: 2.7 },
+        { x: 25, z: -22, r: 2.7 },
+        { x: -25, z: 22, r: 2.7 },
+        { x: 25, z: 22, r: 2.7 }
+      ],
+      ramps: [
+        { x: 0, z: 0, halfW: 5.5, halfL: 5.5, dirX: 0, dirZ: -1 }
       ]
     }
   ];
@@ -87,12 +129,12 @@
     id: "demolition-derby",
     title: "Demolition Derby 3D",
     icon: "🛡️",
-    labOnly: true,
+    timeMode: "max",
     tagline:
-      "Old-school Three.js demolition derby across 3 huge banked arenas! Custom 2D OBB physics, crush zones, Space jump & 3D pet drivers.",
+      "Old-school Three.js demolition derby across 5 huge wall-ride arenas! Custom 2D OBB physics, crush zones, Space jump & 3D pet drivers.",
     controlsHint:
       "Desktop: WASD/Arrows + B/Shift Boost + Space Jump • Mobile: Left Thumb Circle + Right Boost/Jump",
-    scenarios: ARENA_MAPS.map((m) => ({ id: m.id, icon: m.icon, label: m.label })),
+    scenarios: ARENA_MAPS.map((m) => ({ id: m.id, icon: m.icon, label: m.label, desc: m.desc })),
     create(ctx, api, createOpts) {
       let currentArena = ARENA_MAPS[0];
       let ARENA_RX = currentArena.rx;
@@ -768,7 +810,12 @@
         if (p.wrecked) {
           phase = "done";
           stopAudioEngine();
-          api.endRun(score, `Wrecked after ${hitCount} hits & ${koCount} knockouts!`);
+          api.endRun(score, `Wrecked after ${hitCount} hits & ${koCount} KOs in ${elapsed.toFixed(1)}s!`, {
+            mapId: currentArena.id,
+            mapLabel: currentArena.label,
+            timeSec: elapsed,
+            completed: false
+          });
           return;
         }
         const aliveBots = cars.filter((c) => !c.isPlayer && !c.wrecked).length;
@@ -778,7 +825,12 @@
           api.setScore(score);
           playSound("ko");
           stopAudioEngine();
-          api.endRun(score, `${p.petName} is Last Pet Standing! 1st 🏆 (${koCount} KOs)`);
+          api.endRun(score, `${p.petName} is Last Pet Standing! 1st 🏆 (${koCount} KOs in ${elapsed.toFixed(1)}s)`, {
+            mapId: currentArena.id,
+            mapLabel: currentArena.label,
+            timeSec: elapsed,
+            completed: true
+          });
         }
       }
 

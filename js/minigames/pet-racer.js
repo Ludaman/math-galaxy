@@ -1,10 +1,11 @@
-// Pet Racer 3D (Three.js Micro Machines / RC Pro-Am Inspired Top-Down RC Racer — Test Lab Only)
+// Pet Racer 3D (Three.js Micro Machines / RC Pro-Am Inspired Top-Down RC Racer)
 (function () {
   const TRACK_MAPS = [
     {
       id: "sandy-speedway",
       icon: "🏜️",
-      label: "SANDY SPEEDWAY",
+      label: "Sandy Speedway",
+      desc: "Classic sweeping S-bends & wide pit straight",
       ctrl: [
         [-28, 30],
         [-28, 0],
@@ -24,7 +25,8 @@
     {
       id: "twin-dunes",
       icon: "🐪",
-      label: "TWIN DUNES",
+      label: "Twin Dunes",
+      desc: "Fast desert tri-oval with double apex hairpins",
       ctrl: [
         [-38, 22],
         [-38, -16],
@@ -40,7 +42,8 @@
     {
       id: "oasis-switchback",
       icon: "🌴",
-      label: "OASIS SWITCHBACK",
+      label: "Oasis Switchback",
+      desc: "Technical canyon chicanes & palm backstretch",
       ctrl: [
         [-40, 28],
         [-40, -24],
@@ -59,7 +62,8 @@
     {
       id: "scorpion-gp",
       icon: "🦂",
-      label: "SCORPION GP",
+      label: "Scorpion GP",
+      desc: "Wide high-speed desert Grand Prix perimeter",
       ctrl: [
         [-42, 34],
         [-42, -26],
@@ -72,6 +76,45 @@
         [28, 60],
         [-12, 58],
         [-38, 50]
+      ]
+    },
+    {
+      id: "sidewinder-run",
+      icon: "🐍",
+      label: "Sidewinder S-Run",
+      desc: "Snaking drift transitions through cacti & barrels",
+      ctrl: [
+        [-40, 32],
+        [-40, -14],
+        [-18, -32],
+        [-22, -56],
+        [10, -56],
+        [40, -38],
+        [26, -12],
+        [44, 14],
+        [30, 46],
+        [2, 34],
+        [-18, 54],
+        [-38, 48]
+      ]
+    },
+    {
+      id: "sunburst-ring",
+      icon: "☀️",
+      label: "Sunburst Ring",
+      desc: "Twin-lobe desert bowl with mega boost straight",
+      ctrl: [
+        [-44, 34],
+        [-44, -34],
+        [-18, -58],
+        [16, -38],
+        [44, -56],
+        [52, -16],
+        [34, 6],
+        [48, 38],
+        [18, 60],
+        [-14, 42],
+        [-38, 56]
       ]
     }
   ];
@@ -91,12 +134,12 @@
     id: "pet-racer",
     title: "Pet Racer 3D",
     icon: "🏎️",
-    labOnly: true,
+    timeMode: "min",
     tagline:
-      "Three.js Micro Machines-style desert RC racing! 4 sandy tracks packed with cheering pet crowds, funny mascots & natural curve momentum.",
+      "Three.js Micro Machines-style desert RC racing! 6 named tracks packed with cheering pet crowds & smashable scenery.",
     controlsHint:
       "Mobile: Left Thumb Direction Circle + Right Boost/Brake • Desktop: WASD/Arrows + B Boost + Space Brake",
-    scenarios: TRACK_MAPS.map((m) => ({ id: m.id, icon: m.icon, label: m.label })),
+    scenarios: TRACK_MAPS.map((m) => ({ id: m.id, icon: m.icon, label: m.label, desc: m.desc })),
     create(ctx, api, createOpts) {
       const SAMPLE_COUNT = 180;
       const NUM_GATES = 6;
@@ -1577,7 +1620,12 @@
         playSound("win");
         const pName = (cars[playerIdx] && cars[playerIdx].petName) || "Your Pet";
         const ord = place === 1 ? "1st 🏆" : place === 2 ? "2nd 🥈" : place === 3 ? "3rd 🥉" : "4th";
-        api.endRun(score, `${pName} finished ${ord} in ${raceTime.toFixed(1)}s!`);
+        api.endRun(score, `${pName} finished ${ord} in ${raceTime.toFixed(1)}s!`, {
+          mapId: currentMap.id,
+          mapLabel: currentMap.label,
+          timeSec: raceTime,
+          completed: true
+        });
       }
 
       function init() {

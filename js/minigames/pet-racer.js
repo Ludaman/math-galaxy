@@ -138,7 +138,7 @@
     tagline:
       "Three.js Micro Machines-style desert RC racing! 6 named tracks packed with cheering pet crowds & smashable scenery.",
     controlsHint:
-      "Mobile: Left Thumb Direction Circle + Right Boost/Brake • Desktop: WASD/Arrows + B Boost + Space Brake",
+      "Mobile: Left Thumb Direction Circle + Boost/Brake (Hold Brake to Reverse) • Desktop: WASD/Arrows + B Boost + Space Brake/Rev",
     scenarios: TRACK_MAPS.map((m) => ({ id: m.id, icon: m.icon, label: m.label, desc: m.desc })),
     create(ctx, api, createOpts) {
       const SAMPLE_COUNT = 180;
@@ -1308,6 +1308,7 @@
             nitro: 100,
             isBraking: false,
             isBoosting: false,
+            revHoldTimer: 0,
             onSand: false,
             latSlip: 0,
             lap: 1,
@@ -1432,19 +1433,24 @@
         const topSpeed = (car.onSand ? 15.5 : 24.5) * (canBoost ? 1.38 : 1.0) * (car.isPlayer ? 1.0 : car.aiPace);
         const accelPower = (canBoost ? 34 : 23) * (car.isPlayer ? 1.0 : car.aiPace);
         if (wantsBrake) {
-          if (fwd > 0.6) {
-            fwd = Math.max(0, fwd - 40 * dt);
-          } else if (fwd < -0.6) {
-            fwd = Math.min(0, fwd + 30 * dt);
-          } else {
+          if (fwd > 0.8) {
+            fwd = Math.max(0, fwd - 44 * dt);
+            car.revHoldTimer = 0;
+          } else if (car.revHoldTimer < 0.22 && fwd >= -0.2) {
             fwd = 0;
+            car.revHoldTimer = (car.revHoldTimer || 0) + dt;
+          } else {
+            fwd = Math.max(-10, fwd - 24 * dt);
           }
-        } else if (throttle > 0.05) {
-          fwd += throttle * accelPower * dt;
-        } else if (throttle < -0.05) {
-          fwd += throttle * 20 * dt;
+        } else {
+          car.revHoldTimer = 0;
+          if (throttle > 0.05) {
+            fwd += throttle * accelPower * dt;
+          } else if (throttle < -0.05) {
+            fwd += throttle * 20 * dt;
+          }
         }
-        fwd = Math.max(-9, Math.min(topSpeed, fwd));
+        fwd = Math.max(-10, Math.min(topSpeed, fwd));
 
         const fwdDrag = car.onSand ? 2.1 : 0.72;
         if (!wantsBrake && Math.abs(throttle) < 0.05) fwd *= Math.exp(-fwdDrag * 1.6 * dt);
@@ -1606,6 +1612,7 @@
         }
 
         const brake = keys.brake || touchBrake;
+        if (brake) throttle = 0;
         const boost = (keys.boost || touchBoost) && !brake;
         return { throttle, steer, brake, boost };
       }

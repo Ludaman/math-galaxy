@@ -133,7 +133,7 @@
     tagline:
       "Old-school Three.js demolition derby across 5 huge wall-ride arenas! Custom 2D OBB physics, crush zones, Space jump & 3D pet drivers.",
     controlsHint:
-      "Desktop: WASD/Arrows + B/Shift Boost + Space Jump • Mobile: Left Thumb Circle + Right Boost/Jump",
+      "Mobile: Thumb Stick (Up=Fwd, Down=Rev, L/R=Steer) + Boost/Jump/Rev • Desktop: WASD/Arrows + B Boost + Space Jump",
     scenarios: ARENA_MAPS.map((m) => ({ id: m.id, icon: m.icon, label: m.label, desc: m.desc })),
     create(ctx, api, createOpts) {
       let currentArena = ARENA_MAPS[0];
@@ -141,10 +141,11 @@
       let ARENA_RZ = currentArena.rz;
       let PILLARS = currentArena.pillars;
       let RAMPS = currentArena.ramps;
-      const WALL_RAMP_START = 0.68;
-      const WALL_BOWL_HEIGHT = 8.5;
-      const WALL_TOP_Y = 13.3;
-      const WALL_BOUNCE = 0.28;
+      const WALL_RAMP_START = 0.66;
+      const WALL_BOWL_HEIGHT = 6.2;
+      const MAX_SLOPE_SIN = 0.965; // ~74.8 deg steep banked bowl without 90-deg sticky traps
+      const WALL_TOP_Y = 8.4;
+      const WALL_BOUNCE = 0.35;
       const CAR_HALF_W = 1.1;
       const CAR_HALF_L = 2.05;
       const CAR_MASS = 1.0;
@@ -198,10 +199,11 @@
       let engineFilter = null;
       let crunchBuffer = null;
 
-      // Mobile virtual thumb circle + right-hand boost/jump state
+      // Mobile virtual thumb circle (camera-relative steer + fwd/rev) + right-hand Boost/Jump/Reverse
       const joy = { active: false, dx: 0, dy: 0, mag: 0 };
       let touchJump = false;
       let touchBoost = false;
+      let touchRev = false;
 
       const camPos = { x: 0, y: 14, z: 32 };
       const camLook = { x: 0, y: 1, z: 0 };
@@ -916,12 +918,26 @@
 
       function buildDerbyCarMesh(livery, petId) {
         if (!window.THREE || !sharedGeos) {
-          return { root: null, sprung: null, driver: null, flame: null, crushPanels: null, subParts: null };
+          return {
+            root: null,
+            chassisGroup: null,
+            sprung: null,
+            driver: null,
+            flame: null,
+            tailBar: null,
+            headlightMeshes: [],
+            crushPanels: null,
+            subParts: null
+          };
         }
         const THREE = window.THREE;
         const root = new THREE.Group();
+        // chassisGroup carries BOTH wheels AND sprung body so slope banking & barrel rolls keep wheels glued!
+        const chassisGroup = new THREE.Group();
+        chassisGroup.rotation.order = "XZY";
         const sprung = new THREE.Group();
-        root.add(sprung);
+        root.add(chassisGroup);
+        chassisGroup.add(sprung);
 
         const trimMat = trackMat(
           new THREE.MeshStandardMaterial({ color: livery.accent, roughness: 0.38, metalness: 0.35 })
@@ -1032,12 +1048,12 @@
           sprung.add(bar);
         }
 
-        // Grounded wheels anchored to root (independent of sprung chassis squash/tilt!)
+        // Grounded wheels anchored inside chassisGroup (so slope tilt & rollovers keep all 4 wheels attached!)
         function makeWheel(wx, wy, wz) {
           const wMesh = new THREE.Mesh(sharedGeos.wheel, sharedMats.tire);
           wMesh.rotation.z = Math.PI * 0.5;
           wMesh.position.set(wx, wy, wz);
-          root.add(wMesh);
+          chassisGroup.add(wMesh);
           return wMesh;
         }
         const wheelFL = makeWheel(-1.08, 0.42, -1.3);
@@ -1057,6 +1073,7 @@
 
         return {
           root,
+          chassisGroup,
           sprung,
           driver,
           flame,
@@ -1096,11 +1113,11 @@
         if (rNorm <= WALL_RAMP_START) {
           return { y: 0, slope: 0, slopeAng: 0, nx: 0, nz: 0, rNorm };
         }
-        // True quarter-pipe circular transition from 0° flat to pi/2 (90° purely vertical) at rNorm = 1.0!
+        // Smooth circular-arc quarter-pipe banking from 0° flat up to ~75° steep wall (never overhangs or pins cars!)
         const t = Math.max(0, Math.min(1.0, (rNorm - WALL_RAMP_START) / (1.0 - WALL_RAMP_START)));
-        const slopeAng = Math.asin(t);
+        const slopeAng = Math.asin(t * MAX_SLOPE_SIN);
         const y = WALL_BOWL_HEIGHT * (1 - Math.cos(slopeAng));
-        const slope = Math.sin(slopeAng) * Math.max(0.25, Math.cos(slopeAng)) * 26;
+        const slope = Math.sin(slopeAng) * 20;
         const gx = u / effRx;
         const gz = v / effRz;
         const gm = Math.hypot(gx, gz) || 1;
@@ -1111,6 +1128,7 @@
         const THREE = window.THREE;
         const segs = 48;
         const curveRings = 12;
+        const maxTheta = Math.asin(MAX_SLOPE_SIN);
         const totalRings = curveRings + 1;
         const positions = [];
         const uvs = [];
@@ -1120,8 +1138,8 @@
           let frac = 1.0;
           let yPos = WALL_TOP_Y;
           if (r <= curveRings) {
-            const theta = (r / curveRings) * (Math.PI * 0.5);
-            frac = WALL_RAMP_START + (1.0 - WALL_RAMP_START) * Math.sin(theta);
+            const theta = (r / curveRings) * maxTheta;
+            frac = WALL_RAMP_START + (1.0 - WALL_RAMP_START) * (Math.sin(theta) / MAX_SLOPE_SIN);
             yPos = WALL_BOWL_HEIGHT * (1 - Math.cos(theta));
           }
           for (let s = 0; s <= segs; s++) {
@@ -1398,6 +1416,7 @@
             suspBounce: 0,
             vSuspBounce: 0,
             mesh: vis.root,
+            chassisGroup: vis.chassisGroup,
             sprung: vis.sprung,
             driver: vis.driver,
             flame: vis.flame,
@@ -1537,7 +1556,7 @@
         if (car.rampCooldown > 0) car.rampCooldown = Math.max(0, car.rampCooldown - dt);
         if (car.jumpCooldown > 0) car.jumpCooldown = Math.max(0, car.jumpCooldown - dt);
 
-        const canBoost = !car.wrecked && wantsBoost && car.nitro > 4;
+        const canBoost = !car.wrecked && wantsBoost && throttle >= -0.05 && car.nitro > 4;
         car.isBoosting = canBoost;
         if (canBoost) {
           car.nitro = Math.max(0, car.nitro - 38 * dt);
@@ -1551,13 +1570,11 @@
 
         const bowl = getBowlElevation(car.x, car.z);
         const groundY = bowl.y;
-        const touchingSurface = car.y <= groundY + 0.35;
-        const onVerticalWall = bowl.rNorm >= 0.965 && car.y >= WALL_BOWL_HEIGHT * 0.65 && car.y <= WALL_TOP_Y;
-        car.onWall = onVerticalWall;
-        const hasTraction = touchingSurface || onVerticalWall;
+        const touchingSurface = car.y <= groundY + 0.9 || bowl.rNorm >= 0.94;
+        car.onWall = bowl.rNorm >= 0.92 && touchingSurface;
 
         // Space / Jump button hydraulic bunny hop!
-        if (!car.wrecked && wantsJump && hasTraction && car.jumpCooldown <= 0) {
+        if (!car.wrecked && wantsJump && touchingSurface && car.jumpCooldown <= 0) {
           car.vy = 11.4;
           car.jumpCooldown = 0.95;
           car.vSuspBounce += 3.2;
@@ -1565,12 +1582,12 @@
           if (car.isPlayer) playSound("ko");
         }
 
-        const turnFactor = Math.min(1.0, Math.abs(fwd) / 4.0 + 0.35);
-        const turnTorque = steer * 3.0 * turnFactor * (fwd >= -0.6 ? 1 : -1);
+        const turnFactor = Math.min(1.0, Math.abs(fwd) / 3.5 + 0.42);
+        const turnTorque = steer * 3.1 * turnFactor * (fwd >= -0.6 ? 1 : -1);
         car.yaw = wrapAngle(car.yaw + (turnTorque + car.omega * 0.72) * dt);
         car.omega *= Math.exp(-5.4 * dt);
 
-        if (!car.wrecked && hasTraction) {
+        if (!car.wrecked && touchingSurface) {
           const baseMax = car.isPlayer ? 28 : 23.5;
           const boostMax = car.isPlayer ? 38 : 31.5;
           const maxSpd = canBoost ? boostMax : baseMax;
@@ -1579,10 +1596,10 @@
             fwd += throttle * accel * dt;
             car.vPitch += throttle * 0.9 * dt;
           } else if (throttle < -0.05) {
-            fwd += throttle * 24 * dt;
+            fwd += throttle * 26 * dt;
             car.vPitch -= 0.9 * dt;
           }
-          fwd = Math.max(-12, Math.min(maxSpd, fwd));
+          fwd = Math.max(-14, Math.min(maxSpd, fwd));
 
           if (Math.abs(throttle) < 0.05) {
             fwd *= Math.exp(-1.55 * dt);
@@ -1608,14 +1625,14 @@
         fwd = wVx * nAx.fx + wVz * nAx.fz;
         lat = wVx * nAx.rx + wVz * nAx.rz;
 
-        const latGrip = !hasTraction ? 0.35 : 5.4;
+        const latGrip = !touchingSurface ? 0.35 : 5.4;
         lat *= Math.exp(-latGrip * dt);
 
         car.vx = fwd * nAx.fx + lat * nAx.rx;
         car.vz = fwd * nAx.fz + lat * nAx.rz;
 
-        // Smooth stadium bowl inward gravity banking force so slow cars glide gently back down
-        if (touchingSurface && bowl.slope > 0.01 && !onVerticalWall) {
+        // Smooth inward gravity downslope pull on banked bowl so cars always glide off the rim when slowing down
+        if (touchingSurface && bowl.slope > 0.01) {
           car.vx -= bowl.nx * bowl.slope * dt;
           car.vz -= bowl.nz * bowl.slope * dt;
         }
@@ -1636,11 +1653,10 @@
           }
         }
 
-        // Re-evaluate quarter-pipe bowl elevation + smooth vertical wall-riding conversion!
+        // Re-evaluate curved bowl floor height + outer rim soft bounce (zero edge trapping)
         const newBowl = getBowlElevation(car.x, car.z);
         const floorH = newBowl.y;
-        const speedSpd = Math.hypot(car.vx, car.vz);
-        if (newBowl.rNorm >= 0.995) {
+        if (newBowl.rNorm > 1.0) {
           const scale = 1 / newBowl.rNorm;
           car.x *= scale;
           car.z *= scale;
@@ -1651,20 +1667,15 @@
           const nz = gz / gm;
           const vn = car.vx * nx + car.vz * nz;
           if (vn > 0) {
-            // Convert outward curve rush cleanly into upward climb on the vertical wall!
-            car.vy = Math.max(car.vy, Math.min(14.5, vn * 0.95));
-            car.vx -= vn * nx;
-            car.vz -= vn * nz;
-          }
-          // High tangential speed generates centripetal hold so you can ride around on the vertical wall!
-          if (car.y >= WALL_BOWL_HEIGHT * 0.72 && speedSpd > 14 && throttle > 0.1) {
-            const wallHold = Math.min(18.5, speedSpd * 0.65);
-            car.vy += wallHold * dt;
+            // Preserve tangential speed around the banked bowl & gently nudge inward so cars never pin!
+            car.vx -= (1 + WALL_BOUNCE) * vn * nx;
+            car.vz -= (1 + WALL_BOUNCE) * vn * nz;
+            if (car.isPlayer && vn > 9) playSound("hit");
           }
         }
 
         if (car.y > floorH || car.vy > 0 || Math.abs(car.roll) > 0.02 || Math.abs(car.vRoll) > 0.05) {
-          car.vy -= 21 * dt;
+          car.vy -= 22 * dt;
           car.y += car.vy * dt;
           car.roll += car.vRoll * dt;
 
@@ -1719,16 +1730,28 @@
         }
       }
 
-      function computePlayerDrive(car) {
+      function computePlayerDrive() {
         let steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
         let throttle = (keys.up ? 1 : 0) - (keys.down ? 1 : 0);
-        if (joy.active && joy.mag > 0.12) {
-          const desiredYaw = Math.atan2(joy.dx, -joy.dy);
-          const delta = wrapAngle(desiredYaw - car.yaw);
-          steer = Math.max(-1, Math.min(1, delta * 2.0));
-          throttle = Math.max(0.38, Math.min(1, joy.mag * 1.25));
+        const boostHeld = keys.boost || touchBoost;
+
+        if (joy.active && joy.mag > 0.08) {
+          // Chase-Camera Relative Stick: Left/Right steers relative to car facing, Up drives forward, Down reverses!
+          steer = Math.max(-1, Math.min(1, joy.dx * 1.45));
+          if (!touchRev && !keys.down) {
+            if (joy.dy > 0.24) {
+              throttle = -Math.min(1, (joy.dy - 0.16) * 1.45);
+            } else {
+              throttle = Math.max(0.55, Math.min(1, joy.mag * 1.35));
+            }
+          }
         }
-        return { throttle, steer, jump: keys.jump || touchJump, boost: keys.boost || touchBoost };
+        if (touchRev) {
+          throttle = -1.0;
+        } else if (boostHeld && throttle >= 0) {
+          throttle = 1.0;
+        }
+        return { throttle, steer, jump: keys.jump || touchJump, boost: boostHeld && throttle >= 0 };
       }
 
       function resolveArenaChoice() {
@@ -1773,6 +1796,7 @@
         joy.mag = 0;
         touchJump = false;
         touchBoost = false;
+        touchRev = false;
 
         initThreeScene();
         spawnCars();
@@ -1990,23 +2014,35 @@
       }
 
       function syncThreeTransforms(dt) {
+        const THREE = window.THREE;
+        const upAxis = THREE && THREE.Vector3 ? new THREE.Vector3(0, 1, 0) : null;
         for (const c of cars) {
           if (!c.mesh) continue;
           const bowl = getBowlElevation(c.x, c.z);
-          let bankPitch = 0;
-          let bankRoll = 0;
-          if ((bowl.slopeAng > 0.02 || c.onWall) && c.y <= Math.max(bowl.y + 0.5, WALL_TOP_Y)) {
-            const cAx = getObbAxes(c.yaw);
-            const bankAngle = c.onWall ? Math.PI * 0.47 : Math.min(Math.PI * 0.47, bowl.slopeAng);
-            bankPitch = (bowl.nx * cAx.fx + bowl.nz * cAx.fz) * bankAngle;
-            bankRoll = -(bowl.nx * cAx.rx + bowl.nz * cAx.rz) * bankAngle;
-          }
           c.mesh.position.set(c.x, c.y, c.z);
-          c.mesh.rotation.set(c.pitch, -c.yaw, c.roll);
+          if (upAxis && THREE.Quaternion && c.mesh.quaternion) {
+            const qYaw = new THREE.Quaternion().setFromAxisAngle(upAxis, -c.yaw);
+            if (bowl.slopeAng > 0.01 && c.y <= bowl.y + 0.9) {
+              const sSin = Math.sin(bowl.slopeAng);
+              const sCos = Math.cos(bowl.slopeAng);
+              const surfN = new THREE.Vector3(-bowl.nx * sSin, sCos, -bowl.nz * sSin).normalize();
+              const qBank = new THREE.Quaternion().setFromUnitVectors(upAxis, surfN);
+              c.mesh.quaternion.multiplyQuaternions(qBank, qYaw);
+            } else {
+              c.mesh.quaternion.copy(qYaw);
+            }
+          } else {
+            c.mesh.rotation.set(0, -c.yaw, 0);
+          }
+
+          if (c.chassisGroup) {
+            // Rollover / jump pitch & roll rotates wheels + body cleanly together!
+            c.chassisGroup.rotation.set(c.pitch, 0, c.roll);
+          }
           if (c.sprung) {
             const squash = Math.max(0.88, 1.0 - (100 - c.armor) * 0.0012);
             c.sprung.position.y = c.suspBounce;
-            c.sprung.rotation.set(c.suspPitch + bankPitch, 0, c.suspRoll + bankRoll);
+            c.sprung.rotation.set(c.suspPitch, 0, c.suspRoll);
             c.sprung.scale.set(1.0 + (1.0 - squash) * 0.35, 1.0, squash);
           }
           if (c.flame) {
@@ -2034,15 +2070,31 @@
         camera.lookAt(camLook.x, camLook.y, camLook.z);
       }
 
+      function isDesktopPC() {
+        if (typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || "")) {
+          return false;
+        }
+        if (typeof window !== "undefined" && window.matchMedia) {
+          try {
+            if (window.matchMedia("(pointer: coarse)").matches) return false;
+          } catch (e) {
+            // Ignore matchMedia error in test contexts
+          }
+        }
+        return true;
+      }
+
       function getJoystickGeometry() {
-        return { cx: Math.max(66, Math.min(82, w * 0.22)), cy: h - 76, r: 50 };
+        return { cx: Math.max(68, Math.min(86, w * 0.22)), cy: h - 78, r: 52 };
       }
 
       function getActionButtons() {
-        const bw = Math.min(116, Math.max(92, w * 0.28));
+        const pc = isDesktopPC();
+        const bw = pc ? Math.min(144, Math.max(118, w * 0.34)) : Math.min(116, Math.max(94, w * 0.28));
         return {
-          boost: { x: w - bw - 14, y: h - 116, w: bw, h: 46 },
-          jump: { x: w - bw - 14, y: h - 62, w: bw, h: 46 }
+          boost: { x: w - bw - 14, y: h - 156, w: bw, h: 42 },
+          jump: { x: w - bw - 14, y: h - 106, w: bw, h: 42 },
+          rev: { x: w - bw - 14, y: h - 56, w: bw, h: 42 }
         };
       }
 
@@ -2159,45 +2211,57 @@
 
         drawCircularRadar(targetCtx);
 
-        // Mobile Controls HUD
+        // Mobile Controls HUD: Camera-Relative Drive Stick (▲ FWD / ▼ REV / ◀ ▶ STEER) + Right Action Stack
         targetCtx.save();
         const jg = getJoystickGeometry();
-        targetCtx.fillStyle = "rgba(15, 23, 42, 0.65)";
+        targetCtx.fillStyle = "rgba(15, 23, 42, 0.68)";
         targetCtx.beginPath();
         targetCtx.arc(jg.cx, jg.cy, jg.r, 0, Math.PI * 2);
         targetCtx.fill();
         targetCtx.strokeStyle = joy.active ? "#38bdf8" : "rgba(148, 163, 184, 0.55)";
         targetCtx.lineWidth = 2;
         targetCtx.stroke();
+
+        // Directional ticks so chase-cam steering + reverse is immediately self-explanatory
+        targetCtx.fillStyle = "rgba(226, 232, 240, 0.65)";
+        targetCtx.font = "800 9.5px system-ui, sans-serif";
+        targetCtx.textAlign = "center";
+        targetCtx.fillText("▲ FWD", jg.cx, jg.cy - jg.r + 13);
+        targetCtx.fillText("▼ REV", jg.cx, jg.cy + jg.r - 6);
+        targetCtx.fillText("◀", jg.cx - jg.r + 10, jg.cy + 3);
+        targetCtx.fillText("▶", jg.cx + jg.r - 10, jg.cy + 3);
+
         const puckX = jg.cx + joy.dx * (jg.r - 12);
         const puckY = jg.cy + joy.dy * (jg.r - 12);
-        targetCtx.fillStyle = joy.active ? "#38bdf8" : "#cbd5e1";
+        targetCtx.fillStyle = joy.dy > 0.24 && joy.active ? "#fb7185" : joy.active ? "#38bdf8" : "#cbd5e1";
         targetCtx.beginPath();
         targetCtx.arc(puckX, puckY, 15, 0, Math.PI * 2);
         targetCtx.fill();
 
+        const pcMode = isDesktopPC();
         const btns = getActionButtons();
         for (const [rect, label, active, col] of [
-          [btns.boost, "🔥 BOOST", touchBoost || keys.boost, "#0284c7"],
-          [btns.jump, "🦘 JUMP", touchJump || keys.jump, "#ea580c"]
+          [btns.boost, pcMode ? "🔥 BOOST (B)" : "🔥 BOOST", touchBoost || keys.boost, "#0284c7"],
+          [btns.jump, pcMode ? "🦘 JUMP (Space)" : "🦘 JUMP", touchJump || keys.jump, "#ea580c"],
+          [btns.rev, pcMode ? "◀ REV (S)" : "◀ REV", touchRev || keys.down, "#dc2626"]
         ]) {
-          targetCtx.fillStyle = active ? col : "rgba(15, 23, 42, 0.78)";
+          targetCtx.fillStyle = active ? col : "rgba(15, 23, 42, 0.8)";
           targetCtx.beginPath();
-          targetCtx.roundRect(rect.x, rect.y, rect.w, rect.h, 12);
+          targetCtx.roundRect(rect.x, rect.y, rect.w, rect.h, 11);
           targetCtx.fill();
           targetCtx.strokeStyle = active ? "#fde047" : "rgba(148, 163, 184, 0.5)";
           targetCtx.lineWidth = 1.8;
           targetCtx.stroke();
           targetCtx.fillStyle = "#ffffff";
-          targetCtx.font = "800 13px system-ui, sans-serif";
+          targetCtx.font = label.length > 10 ? "800 11.5px system-ui, sans-serif" : "800 13px system-ui, sans-serif";
           targetCtx.textAlign = "center";
-          targetCtx.fillText(label, rect.x + rect.w * 0.5, rect.y + 28);
+          targetCtx.fillText(label, rect.x + rect.w * 0.5, rect.y + 26);
         }
         targetCtx.restore();
       }
 
       function isInsideRect(px, py, r) {
-        return px >= r.x && px <= r.x + r.w && py >= r.y && py <= r.y + r.h;
+        return px >= r.x - 4 && px <= r.x + r.w + 4 && py >= r.y - 4 && py <= r.y + r.h + 4;
       }
 
       function updateJoyVector(px, py) {
@@ -2248,6 +2312,11 @@
           touchJump = true;
           return;
         }
+        if (isInsideRect(px, py, btns.rev)) {
+          activePointers.set(id, { mode: "rev" });
+          touchRev = true;
+          return;
+        }
         activePointers.set(id, { mode: "joy" });
         joy.active = true;
         updateJoyVector(px, py);
@@ -2266,6 +2335,7 @@
         activePointers.delete(id);
         if (info && info.mode === "boost") touchBoost = false;
         if (info && info.mode === "jump") touchJump = false;
+        if (info && info.mode === "rev") touchRev = false;
         if (info && info.mode === "joy") {
           joy.active = false;
           joy.dx = 0;

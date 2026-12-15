@@ -637,10 +637,13 @@ test("Pet Racer 3D tracks 6 named circuits, drift momentum, thumb-circle steerin
   inst.onPointerUp(300, 480, 3);
   inst.onPointerUp(118, 420, 2);
 
-  // Also check Space key triggers brake cleanly
+  // Also check holding Brake past stop engages Reverse on Pet Racer 3D (Space or Brake button)
   inst.onKeyDown(" ");
-  inst.update(0.03);
-  assert.equal(inst.getDebugState().isBraking, true, "Expected Space key to trigger brake");
+  for (let i = 0; i < 35; i++) inst.update(0.03);
+  const revSt = inst.getDebugState();
+  assert.equal(revSt.isBraking, true, "Expected Space key to trigger brake");
+  const fwdAfterHold = revSt.vx * Math.sin(revSt.heading) - revSt.vz * Math.cos(revSt.heading);
+  assert(fwdAfterHold < -2.5, `Expected holding Brake/Space past standstill to reverse (fwd=${fwdAfterHold.toFixed(1)})`);
   inst.onKeyUp(" ");
 
   // Verify smashable props/NPCs exist close to track shoulder & driving into one launches it flying
@@ -784,7 +787,7 @@ test("Demolition Derby 3D resolves 2D OBB SAT impulses, 5 wall-ride arenas, Spac
   const bowlEdge = getBowlElevation(dbg.arenaRx - 1.1, 0);
   assert.equal(bowlFlat.y, 0);
   assert(bowlRim.y > 0.5 && bowlRim.slopeAng > 0.5, "Outer quarter-pipe rim must slope up smoothly");
-  assert(bowlEdge.slopeAng > 1.35 && bowlEdge.y >= 6.5, `Quarter-pipe wall edge should smoothly approach vertical (ang=${bowlEdge.slopeAng.toFixed(2)}, y=${bowlEdge.y.toFixed(1)})`);
+  assert(bowlEdge.slopeAng > 1.2 && bowlEdge.y >= 4.2, `Quarter-pipe wall edge should steepen smoothly (~75 deg bank, ang=${bowlEdge.slopeAng.toFixed(2)}, y=${bowlEdge.y.toFixed(1)})`);
 
   const carList = getCars();
   const a = carList[0];
@@ -864,10 +867,22 @@ test("Demolition Derby 3D resolves 2D OBB SAT impulses, 5 wall-ride arenas, Spac
   ramInst.update(0.03);
   assert(botA.aiReverseTimer > 0 || botB.aiReverseTimer > 0, "Wedged AI bots must immediately trigger reverse + retarget");
 
-  // Verify driving fast into the outer bowl climbs smoothly up onto the vertical wall
-  rp.x = ramInst.getDebugState().arenaRx - 1.2; rp.z = 0; rp.y = 7.5; rp.vx = 12; rp.vz = 22; rp.vy = 0;
+  // Verify outer bowl keeps traction & mobile chase-cam thumbstick reverses when pulled down or tapping REV button
+  rp.x = ramInst.getDebugState().arenaRx - 2.0; rp.z = 0; rp.y = bowlEdge.y; rp.vx = 0; rp.vz = 18; rp.vy = 0;
   ramInst.update(0.03);
-  assert(rp.vy > 4 || rp.onWall, `Fast car at vertical quarter-pipe wall must climb/drive on wall (vy=${rp.vy}, y=${rp.y})`);
+  assert(rp.onWall && rp.y >= 2.0, `Fast car on outer banked wall must ride elevated bowl with traction (onWall=${rp.onWall}, y=${rp.y})`);
+
+  rp.x = 0; rp.z = 0; rp.y = 0; rp.vx = 0; rp.vz = 0; rp.yaw = 0;
+  ramInst.onPointerDown(78, 490, 9); // Pull down on left thumb circle -> reverse (+Z when yaw=0)
+  for (let i = 0; i < 12; i++) ramInst.update(0.03);
+  ramInst.onPointerUp(78, 490, 9);
+  assert(rp.vz > 1.5, `Pulling thumbstick DOWN in chase cam must drive in reverse (vz=${rp.vz.toFixed(1)})`);
+
+  rp.vx = 0; rp.vz = 0; rp.yaw = 0;
+  ramInst.onPointerDown(300, 480, 10); // Hold bottom-right REV button
+  for (let i = 0; i < 12; i++) ramInst.update(0.03);
+  ramInst.onPointerUp(300, 480, 10);
+  assert(rp.vz > 1.5, `Holding bottom-right REV button must reverse smoothly (vz=${rp.vz.toFixed(1)})`);
 
   for (let t = 0; t < 140; t++) ramInst.update(0.03); // ~4.2s into brawl
   const playerChasers = rCars.slice(1).filter((bot) => !bot.wrecked && bot.aiTargetId === 0).length;

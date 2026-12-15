@@ -662,11 +662,12 @@ test("Pet Racer 3D tracks closed circuit gates, drift momentum, thumb-circle ste
   assert.equal(endScore, score);
 });
 
-test("Demolition Derby 3D resolves 2D OBB SAT impulses, ramp rollover recovery & Test-Lab-only gating", () => {
+test("Demolition Derby 3D resolves 2D OBB SAT impulses, banked bowl, 3 maps, Space jump & Test-Lab-only gating", () => {
   const sandbox = loadMiniGamesSandbox();
   const derbySpec = sandbox.window.MiniGameLab.getGames().find((g) => g.id === "demolition-derby");
   assert(derbySpec, "demolition-derby mini-game must be registered");
   assert.equal(derbySpec.labOnly, true);
+  assert(Array.isArray(derbySpec.scenarios) && derbySpec.scenarios.length === 3, "Demolition Derby 3D should expose 3 arenas");
 
   const lab = sandbox.window.MiniGameLab;
   assert.equal(lab.getGames({ excludeLabOnly: true }).some((g) => g.id === "demolition-derby"), false);
@@ -693,13 +694,35 @@ test("Demolition Derby 3D resolves 2D OBB SAT impulses, ramp rollover recovery &
     createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
   };
 
-  const inst = derbySpec.create(ctx, api);
+  // Verify each of the 3 bigger arenas loads & has a clear forward spawn lane for player
+  for (const sc of derbySpec.scenarios) {
+    const aInst = derbySpec.create(ctx, api, { scenarioId: sc.id });
+    aInst.init();
+    const mst = aInst.getDebugState();
+    assert.equal(mst.mapId, sc.id);
+    assert(mst.arenaRx >= 56, `Arena ${sc.id} should be ~55% bigger (rx=${mst.arenaRx})`);
+    // Driving straight forward for 1.5s from spawn should not hit any pillar
+    aInst.onKeyDown("ArrowUp");
+    for (let s = 0; s < 30; s++) aInst.update(0.03);
+    aInst.onKeyUp("ArrowUp");
+    assert(aInst.getDebugState().armor === 100, `Player spawn path on ${sc.id} must be clear of pillars`);
+    aInst.draw(ctx, 360, 520);
+    aInst.destroy();
+  }
+
+  const inst = derbySpec.create(ctx, api, { scenarioId: "thunder-bowl" });
   inst.init();
   const dbg = inst.getDebugState();
   assert.equal(dbg.carCount, 5);
+  assert.equal(dbg.mapId, "thunder-bowl");
 
   // Verify 2D OBB SAT detects angled overlap & resolves rotational + linear impulse
-  const { testObbVsObb, resolveObbImpulse, applyZoneImpact, deformZoneVertices, getCars } = inst._physicsDebug;
+  const { testObbVsObb, resolveObbImpulse, applyZoneImpact, deformZoneVertices, getBowlElevation, getCars } = inst._physicsDebug;
+  const bowlFlat = getBowlElevation(0, 0);
+  const bowlRim = getBowlElevation(dbg.arenaRx * 0.9, 0);
+  assert.equal(bowlFlat.y, 0);
+  assert(bowlRim.y > 0.5 && bowlRim.slope > 0, "Outer arena perimeter must gradually ramp upward like a stadium bowl");
+
   const carList = getCars();
   const a = carList[0];
   const b = carList[1];
@@ -724,17 +747,28 @@ test("Demolition Derby 3D resolves 2D OBB SAT impulses, ramp rollover recovery &
   assert(b.armor < 100, "Heavy impacts must lower zone armor");
   assert(b.attachedMask < 127, `Heavy side hit must detach panel bit from bitmask (got ${b.attachedMask})`);
 
-  // Verify ramp airborne, suspension bounce & rollover ground recovery
-  a.x = -18; a.z = 0; a.y = 0; a.vy = 0; a.roll = 0; a.vRoll = 0; a.vx = 18; a.vz = 0; a.yaw = Math.PI * 0.5;
+  // Verify Space jump, 'b' key Boost, ramp airborne, suspension bounce & rollover ground recovery
+  a.x = 0; a.z = 0; a.y = 0; a.vy = 0;
+  inst.onKeyDown(" ");
+  inst.update(0.03);
+  inst.onKeyUp(" ");
+  assert(inst.getDebugState().y > 0.1, "Pressing Space must launch player car jump");
+
+  a.x = -26; a.z = 2; a.y = 0; a.vy = 0; a.roll = 0; a.vRoll = 0; a.vx = 18; a.vz = 0; a.yaw = Math.PI * 0.5;
   inst.onKeyDown("ArrowRight");
   inst.onKeyDown("ArrowUp");
-  inst.onKeyDown("Shift");
-  for (let i = 0; i < 45; i++) inst.update(0.03);
-  inst.onKeyUp("Shift");
+  inst.onKeyDown("b");
+  let sawBoost = false;
+  for (let i = 0; i < 45; i++) {
+    inst.update(0.03);
+    if (inst.getDebugState().isBoosting) sawBoost = true;
+  }
+  inst.onKeyUp("b");
   inst.onKeyUp("ArrowRight");
   inst.onKeyUp("ArrowUp");
+  assert(sawBoost, "Pressing 'b' key must activate BOOST");
   assert(inst.getDebugState().y >= 0, "Car must settle cleanly on or above arena floor after jump/rollover");
-  assert(inst.getDebugState().nitro < 100, "Holding Nitro must consume Nitro gauge");
+  assert(inst.getDebugState().nitro < 100, "Holding Boost must consume gauge");
 
   // Chunk 3: AI bots actively move, low-HP spawns fire/smoke particles, repair pickup heals & last-pet-standing finishes cleanly
   const { getPickups } = inst._physicsDebug;

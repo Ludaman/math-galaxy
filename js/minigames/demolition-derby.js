@@ -17,19 +17,91 @@
     { body: "#f97316", accent: "#0f172a" }
   ];
 
+  const ARENA_MAPS = [
+    {
+      id: "thunder-bowl",
+      icon: "🏟️",
+      label: "THUNDER BOWL",
+      rx: 58,
+      rz: 46,
+      floorColor: "#854d0e",
+      bankColor: "#a16207",
+      pillars: [
+        { x: -22, z: -13, r: 2.5 },
+        { x: 22, z: 13, r: 2.5 }
+      ],
+      ramps: [
+        { x: -26, z: 2, halfW: 3.8, halfL: 5.0, dirX: 1, dirZ: 0 },
+        { x: 26, z: -2, halfW: 3.8, halfL: 5.0, dirX: -1, dirZ: 0 }
+      ]
+    },
+    {
+      id: "canyon-cross",
+      icon: "🏜️",
+      label: "CANYON CROSS",
+      rx: 60,
+      rz: 50,
+      floorColor: "#9a5b13",
+      bankColor: "#b45309",
+      pillars: [
+        { x: -21, z: -16, r: 2.6 },
+        { x: 21, z: -16, r: 2.6 },
+        { x: -21, z: 16, r: 2.6 },
+        { x: 21, z: 16, r: 2.6 }
+      ],
+      ramps: [
+        { x: 0, z: 0, halfW: 5.0, halfL: 5.2, dirX: 0, dirZ: -1 }
+      ]
+    },
+    {
+      id: "reactor-dome",
+      icon: "⚡",
+      label: "REACTOR DOME",
+      rx: 56,
+      rz: 56,
+      floorColor: "#475569",
+      bankColor: "#334155",
+      pillars: [
+        { x: 22, z: 0, r: 2.6 },
+        { x: -11, z: 19, r: 2.6 },
+        { x: -11, z: -19, r: 2.6 }
+      ],
+      ramps: [
+        { x: -18, z: 0, halfW: 3.8, halfL: 4.8, dirX: 1, dirZ: 0 },
+        { x: 11, z: -16, halfW: 4.2, halfL: 4.2, dirX: -0.6, dirZ: 0.8 },
+        { x: 11, z: 16, halfW: 4.2, halfL: 4.2, dirX: -0.6, dirZ: -0.8 }
+      ]
+    }
+  ];
+
+  const PET_3D_STYLES = {
+    "astro-pup": { head: "#f59e0b", ear: "#78350f", nose: "#0f172a", kind: "floppy" },
+    "cosmo-cat": { head: "#c084fc", ear: "#9333ea", nose: "#f43f5e", kind: "pointy" },
+    "byte-bunny": { head: "#f8fafc", ear: "#f472b6", nose: "#fb7185", kind: "tall" },
+    "star-fox": { head: "#fb923c", ear: "#ea580c", nose: "#0f172a", kind: "pointy" },
+    "luna-panda": { head: "#f8fafc", ear: "#0f172a", nose: "#0f172a", kind: "round" },
+    "nebula-dino": { head: "#4ade80", ear: "#15803d", nose: "#166534", kind: "crest" }
+  };
+
   window.MiniGameLab.registerGame({
     id: "demolition-derby",
     title: "Demolition Derby 3D",
     icon: "🛡️",
     labOnly: true,
     tagline:
-      "Old-school Three.js demolition derby! Custom 2D OBB physics, rollover ramps, crush zones & Math Galaxy pet drivers.",
+      "Old-school Three.js demolition derby across 3 huge banked arenas! Custom 2D OBB physics, crush zones, Space jump & 3D pet drivers.",
     controlsHint:
-      "Desktop: WASD/Arrows + Space Spin/Brake • Mobile: Left Thumb Circle + Right Handbrake/Drive",
-    create(ctx, api) {
-      const ARENA_RX = 38;
-      const ARENA_RZ = 30;
-      const WALL_BOUNCE = 0.58;
+      "Desktop: WASD/Arrows + B/Shift Boost + Space Jump • Mobile: Left Thumb Circle + Right Boost/Jump",
+    scenarios: ARENA_MAPS.map((m) => ({ id: m.id, icon: m.icon, label: m.label })),
+    create(ctx, api, createOpts) {
+      let currentArena = ARENA_MAPS[0];
+      let ARENA_RX = currentArena.rx;
+      let ARENA_RZ = currentArena.rz;
+      let PILLARS = currentArena.pillars;
+      let RAMPS = currentArena.ramps;
+      const WALL_RAMP_START = 0.72;
+      const WALL_BOWL_HEIGHT = 3.4;
+      const WALL_BOUNCE = 0.46;
       const CAR_HALF_W = 1.1;
       const CAR_HALF_L = 2.05;
       const CAR_MASS = 1.0;
@@ -45,16 +117,7 @@
       const FULL_PARTS_MASK = 127;
       const MAX_DEBRIS = 28;
 
-      const PILLARS = [
-        { x: 0, z: -11.5, r: 2.5 },
-        { x: 0, z: 11.5, r: 2.5 }
-      ];
-      const RAMPS = [
-        { x: -18, z: 0, halfW: 3.4, halfL: 4.4, dirX: 1 },
-        { x: 18, z: 0, halfW: 3.4, halfL: 4.4, dirX: -1 }
-      ];
-
-      const keys = { left: false, right: false, up: false, down: false, brake: false, boost: false };
+      const keys = { left: false, right: false, up: false, down: false, jump: false, boost: false };
       const activePointers = new Map();
 
       let w = 360;
@@ -92,9 +155,9 @@
       let engineFilter = null;
       let crunchBuffer = null;
 
-      // Mobile virtual thumb circle + right-hand brake/boost state
+      // Mobile virtual thumb circle + right-hand boost/jump state
       const joy = { active: false, dx: 0, dy: 0, mag: 0 };
-      let touchBrake = false;
+      let touchJump = false;
       let touchBoost = false;
 
       const camPos = { x: 0, y: 14, z: 32 };
@@ -701,9 +764,89 @@
         }
       }
 
+      function build3dPetDriver(petId, livery) {
+        const THREE = window.THREE;
+        const st = PET_3D_STYLES[petId] || {
+          head: livery.accent || "#f59e0b",
+          ear: livery.body || "#38bdf8",
+          nose: "#0f172a",
+          kind: "round"
+        };
+        const grp = new THREE.Group();
+        const headMat = trackMat(new THREE.MeshStandardMaterial({ color: st.head, roughness: 0.45 }));
+        const earMat = trackMat(new THREE.MeshStandardMaterial({ color: st.ear, roughness: 0.5 }));
+
+        // Torso / Racing Suit shoulders
+        const suit = new THREE.Mesh(sharedGeos.unitBox, sharedMats.steel);
+        suit.scale.set(0.68, 0.44, 0.5);
+        suit.position.set(0, 0.92, 0.16);
+        grp.add(suit);
+
+        // True 3D sculpted head oriented firmly forward (-Z)!
+        const head = new THREE.Mesh(sharedGeos.petHead, headMat);
+        head.position.set(0, 1.38, 0.12);
+        grp.add(head);
+
+        // Forward-facing dark visor goggles + nose snout (only on front -Z side!)
+        const goggles = new THREE.Mesh(sharedGeos.unitBox, sharedMats.visor);
+        goggles.scale.set(0.66, 0.22, 0.2);
+        goggles.position.set(0, 1.44, -0.25);
+        grp.add(goggles);
+
+        const snout = new THREE.Mesh(sharedGeos.unitBox, earMat);
+        snout.scale.set(0.28, 0.18, 0.22);
+        snout.position.set(0, 1.28, -0.34);
+        grp.add(snout);
+
+        const nose = new THREE.Mesh(sharedGeos.unitBox, sharedMats.tire);
+        nose.scale.set(0.14, 0.1, 0.1);
+        nose.position.set(0, 1.33, -0.45);
+        grp.add(nose);
+
+        // Species 3D ears/crest on top/back so orientation is crystal clear
+        if (st.kind === "tall") {
+          for (const ex of [-0.2, 0.2]) {
+            const ear = new THREE.Mesh(sharedGeos.unitBox, earMat);
+            ear.scale.set(0.16, 0.52, 0.16);
+            ear.position.set(ex, 1.88, 0.16);
+            grp.add(ear);
+          }
+        } else if (st.kind === "pointy") {
+          for (const ex of [-0.26, 0.26]) {
+            const ear = new THREE.Mesh(sharedGeos.earCone, earMat);
+            ear.position.set(ex, 1.78, 0.14);
+            ear.rotation.z = ex < 0 ? 0.25 : -0.25;
+            grp.add(ear);
+          }
+        } else if (st.kind === "floppy") {
+          for (const ex of [-0.42, 0.42]) {
+            const ear = new THREE.Mesh(sharedGeos.unitBox, earMat);
+            ear.scale.set(0.14, 0.42, 0.28);
+            ear.position.set(ex, 1.32, 0.16);
+            ear.rotation.z = ex < 0 ? 0.2 : -0.2;
+            grp.add(ear);
+          }
+        } else if (st.kind === "crest") {
+          for (const cz of [-0.02, 0.22, 0.42]) {
+            const fin = new THREE.Mesh(sharedGeos.earCone, earMat);
+            fin.scale.set(0.7, 0.75, 0.9);
+            fin.position.set(0, 1.78, cz);
+            grp.add(fin);
+          }
+        } else {
+          for (const ex of [-0.32, 0.32]) {
+            const ear = new THREE.Mesh(sharedGeos.petHead, earMat);
+            ear.scale.set(0.36, 0.36, 0.25);
+            ear.position.set(ex, 1.72, 0.14);
+            grp.add(ear);
+          }
+        }
+        return grp;
+      }
+
       function buildDerbyCarMesh(livery, petId) {
         if (!window.THREE || !sharedGeos) {
-          return { root: null, sprung: null, driver: null, crushPanels: null, subParts: null };
+          return { root: null, sprung: null, driver: null, flame: null, crushPanels: null, subParts: null };
         }
         const THREE = window.THREE;
         const root = new THREE.Group();
@@ -741,32 +884,79 @@
           right: makePanel(sharedGeos.panelSide, 0.94, 0.74, 0)
         };
 
-        // Detachable bitmask sub-parts
+        // --- FRONT (-Z) VISUAL CUES: Sloped Windshield + Supercharger Blower Scoop + Twin Glowing Headlights + Bullbar ---
+        const windshield = new THREE.Mesh(sharedGeos.unitBox, sharedMats.windshield);
+        windshield.scale.set(1.56, 0.44, 0.14);
+        windshield.position.set(0, 1.14, -0.56);
+        windshield.rotation.x = 0.52;
+        sprung.add(windshield);
+
+        const blower = new THREE.Mesh(sharedGeos.unitBox, sharedMats.chrome);
+        blower.scale.set(0.62, 0.28, 0.78);
+        blower.position.set(0, 1.06, -1.25);
+        sprung.add(blower);
+        const intake = new THREE.Mesh(sharedGeos.unitBox, sharedMats.tailRed);
+        intake.scale.set(0.46, 0.12, 0.1);
+        intake.position.set(0, 1.1, -1.66);
+        sprung.add(intake);
+
+        for (const hx of [-0.68, 0.68]) {
+          const hl = new THREE.Mesh(sharedGeos.unitBox, sharedMats.headlight);
+          hl.scale.set(0.36, 0.22, 0.14);
+          hl.position.set(hx, 0.78, -1.88);
+          sprung.add(hl);
+
+          const beam = new THREE.Mesh(sharedGeos.headBeam, sharedMats.headBeam);
+          beam.rotation.x = Math.PI * 0.5;
+          beam.position.set(hx, 0.44, -3.55);
+          sprung.add(beam);
+        }
+
+        // Heavy reinforced Front Bullbar bumper
         const frontBumper = new THREE.Mesh(sharedGeos.unitBox, trimMat);
-        frontBumper.scale.set(2.16, 0.34, 0.3);
-        frontBumper.position.set(0, 0.54, -2.02);
+        frontBumper.scale.set(2.22, 0.38, 0.34);
+        frontBumper.position.set(0, 0.54, -2.04);
         sprung.add(frontBumper);
 
+        // --- REAR (+Z) VISUAL CUES: Bright Red Taillight Bar + Twin Chrome Exhausts + Elevated Rear Wing ---
         const rearBumper = new THREE.Mesh(sharedGeos.unitBox, trimMat);
-        rearBumper.scale.set(2.16, 0.34, 0.3);
-        rearBumper.position.set(0, 0.54, 2.02);
+        rearBumper.scale.set(2.14, 0.32, 0.28);
+        rearBumper.position.set(0, 0.52, 2.02);
         sprung.add(rearBumper);
 
-        const spoiler = new THREE.Mesh(sharedGeos.unitBox, trimMat);
-        spoiler.scale.set(1.88, 0.14, 0.42);
-        spoiler.position.set(0, 1.18, 1.72);
-        sprung.add(spoiler);
+        const tailBar = new THREE.Mesh(sharedGeos.unitBox, sharedMats.tailRed);
+        tailBar.scale.set(1.78, 0.22, 0.14);
+        tailBar.position.set(0, 0.8, 1.88);
+        sprung.add(tailBar);
 
-        // Open roll cage hoops + roof rails around pet driver
-        for (const rz of [-0.45, 0.55]) {
+        for (const ex of [-0.52, 0.52]) {
+          const pipe = new THREE.Mesh(sharedGeos.exhaustPipe, sharedMats.chrome);
+          pipe.rotation.x = Math.PI * 0.5;
+          pipe.position.set(ex, 0.42, 2.12);
+          sprung.add(pipe);
+        }
+
+        const spoiler = new THREE.Mesh(sharedGeos.unitBox, trimMat);
+        spoiler.scale.set(1.96, 0.16, 0.52);
+        spoiler.position.set(0, 1.32, 1.72);
+        sprung.add(spoiler);
+        for (const sx of [-0.66, 0.66]) {
+          const strut = new THREE.Mesh(sharedGeos.unitBox, sharedMats.steel);
+          strut.scale.set(0.12, 0.34, 0.22);
+          strut.position.set(sx, 1.12, 1.72);
+          sprung.add(strut);
+        }
+
+        // Open roll cage hoops + roof rails around 3D pet driver
+        for (const rz of [-0.35, 0.58]) {
           const hoop = new THREE.Mesh(sharedGeos.cageHoop, sharedMats.steel);
           hoop.position.set(0, 1.0, rz);
           sprung.add(hoop);
         }
         for (const rx of [-0.72, 0.72]) {
           const bar = new THREE.Mesh(sharedGeos.unitBox, sharedMats.steel);
-          bar.scale.set(0.12, 0.12, 1.1);
-          bar.position.set(rx, 1.66, 0.05);
+          bar.scale.set(0.12, 0.12, 0.96);
+          bar.position.set(rx, 1.68, 0.12);
           sprung.add(bar);
         }
 
@@ -783,11 +973,8 @@
         makeWheel(-1.08, 0.42, 1.3);
         makeWheel(1.08, 0.42, 1.3);
 
-        const tex = createPetDriverTexture(petId, livery.body);
-        const spriteMat = trackMat(new THREE.SpriteMaterial({ map: tex, transparent: true }));
-        const driver = new THREE.Sprite(spriteMat);
-        driver.scale.set(1.38, 1.38, 1);
-        driver.position.set(0, 1.45, 0.05);
+        // 3D Pet Driver seated upright facing FORWARD (-Z) — never camera-billboarded!
+        const driver = build3dPetDriver(petId, livery);
         sprung.add(driver);
 
         const flame = new THREE.Mesh(sharedGeos.flameCone, sharedMats.flame);
@@ -812,6 +999,58 @@
             wheelFR
           }
         };
+      }
+
+      function getBowlElevation(x, z) {
+        const effRx = Math.max(10, ARENA_RX - CAR_HALF_W);
+        const effRz = Math.max(10, ARENA_RZ - CAR_HALF_W);
+        const u = x / effRx;
+        const v = z / effRz;
+        const rNorm = Math.hypot(u, v);
+        if (rNorm <= WALL_RAMP_START) return { y: 0, slope: 0, nx: 0, nz: 0, rNorm };
+        const t = Math.min(1.0, (rNorm - WALL_RAMP_START) / (1.0 - WALL_RAMP_START));
+        const y = WALL_BOWL_HEIGHT * t * t;
+        const slope = 2 * WALL_BOWL_HEIGHT * t / (1.0 - WALL_RAMP_START);
+        const gx = u / effRx;
+        const gz = v / effRz;
+        const gm = Math.hypot(gx, gz) || 1;
+        return { y, slope, nx: gx / gm, nz: gz / gm, rNorm };
+      }
+
+      function buildBowlMeshGeometry(rx, rz) {
+        const THREE = window.THREE;
+        const segs = 48;
+        const rings = 6;
+        const positions = [];
+        const uvs = [];
+        const indices = [];
+
+        for (let r = 0; r <= rings; r++) {
+          const frac = WALL_RAMP_START + ((1.0 - WALL_RAMP_START) * r) / rings;
+          const t = r / rings;
+          const yPos = WALL_BOWL_HEIGHT * t * t;
+          for (let s = 0; s <= segs; s++) {
+            const ang = (s / segs) * Math.PI * 2;
+            positions.push(Math.cos(ang) * rx * frac, yPos, Math.sin(ang) * rz * frac);
+            uvs.push(s / segs, t);
+          }
+        }
+        const stride = segs + 1;
+        for (let r = 0; r < rings; r++) {
+          for (let s = 0; s < segs; s++) {
+            const a = r * stride + s;
+            const b = a + 1;
+            const c = a + stride;
+            const d = c + 1;
+            indices.push(a, c, b, b, c, d);
+          }
+        }
+        const geo = trackGeo(new THREE.BufferGeometry());
+        geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+        geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+        geo.setIndex(indices);
+        geo.computeVertexNormals();
+        return geo;
       }
 
       function initThreeScene() {
@@ -876,17 +1115,29 @@
           panelEnd: trackGeo(new THREE.BoxGeometry(2.04, 0.54, 1.32, 5, 2, 3)),
           panelSide: trackGeo(new THREE.BoxGeometry(0.28, 0.5, 2.15, 2, 2, 5)),
           wheel: trackGeo(new THREE.CylinderGeometry(0.44, 0.44, 0.36, 12)),
-          pillar: trackGeo(new THREE.CylinderGeometry(2.5, 2.5, 3.2, 16)),
+          pillar: trackGeo(new THREE.CylinderGeometry(2.5, 2.5, 3.6, 16)),
           cageHoop: trackGeo(new THREE.TorusGeometry(0.72, 0.06, 8, 14, Math.PI)),
           flameCone: trackGeo(new THREE.ConeGeometry(0.38, 1.35, 8)),
-          pickupRing: trackGeo(new THREE.TorusGeometry(0.85, 0.16, 8, 18)),
-          plane: trackGeo(new THREE.PlaneGeometry(1, 1))
+          headBeam: trackGeo(new THREE.ConeGeometry(0.75, 2.9, 10)),
+          exhaustPipe: trackGeo(new THREE.CylinderGeometry(0.11, 0.12, 0.42, 8)),
+          petHead: trackGeo(new THREE.SphereGeometry(0.42, 14, 10)),
+          earCone: trackGeo(new THREE.ConeGeometry(0.16, 0.42, 8)),
+          pickupRing: trackGeo(new THREE.TorusGeometry(0.95, 0.18, 8, 18)),
+          plane: trackGeo(new THREE.PlaneGeometry(1, 1)),
+          bowlRibbon: buildBowlMeshGeometry(ARENA_RX, ARENA_RZ)
         };
 
         sharedMats = {
-          dirt: trackMat(new THREE.MeshLambertMaterial({ map: createDirtTexture() })),
+          dirt: trackMat(new THREE.MeshLambertMaterial({ map: createDirtTexture(), color: currentArena.floorColor || "#ffffff" })),
+          bowl: trackMat(new THREE.MeshLambertMaterial({ color: currentArena.bankColor || "#a16207", side: THREE.DoubleSide })),
           tire: trackMat(new THREE.MeshLambertMaterial({ color: "#0f172a" })),
           steel: trackMat(new THREE.MeshStandardMaterial({ color: "#64748b", metalness: 0.6, roughness: 0.35 })),
+          chrome: trackMat(new THREE.MeshStandardMaterial({ color: "#e2e8f0", metalness: 0.85, roughness: 0.18 })),
+          visor: trackMat(new THREE.MeshStandardMaterial({ color: "#0284c7", metalness: 0.75, roughness: 0.15 })),
+          windshield: trackMat(new THREE.MeshStandardMaterial({ color: "#38bdf8", transparent: true, opacity: 0.55, roughness: 0.1 })),
+          headlight: trackMat(new THREE.MeshBasicMaterial({ color: "#fef08a" })),
+          headBeam: trackMat(new THREE.MeshBasicMaterial({ color: "#fef9c3", transparent: true, opacity: 0.2 })),
+          tailRed: trackMat(new THREE.MeshBasicMaterial({ color: "#ef4444" })),
           wall: trackMat(new THREE.MeshStandardMaterial({ color: "#334155", roughness: 0.7 })),
           neonWall: trackMat(new THREE.MeshBasicMaterial({ color: "#f97316" })),
           ramp: trackMat(new THREE.MeshStandardMaterial({ color: "#b45309", roughness: 0.8 })),
@@ -904,14 +1155,18 @@
         worldGroup = new THREE.Group();
         scene.add(worldGroup);
 
-        // Dirt Arena Floor
+        // Giant Stadium Floor + Smooth Gradually-Sloped Banked Bowl Apron
         const floor = new THREE.Mesh(sharedGeos.plane, sharedMats.dirt);
         floor.rotation.x = -Math.PI * 0.5;
-        floor.scale.set(ARENA_RX * 2.4, ARENA_RZ * 2.4, 1);
+        floor.scale.set(ARENA_RX * 2.25, ARENA_RZ * 2.25, 1);
+        floor.position.y = -0.02;
         worldGroup.add(floor);
 
-        // Oval Arena Barrier Perimeter Wall Segments
-        const wallCount = 36;
+        const bowlMesh = new THREE.Mesh(sharedGeos.bowlRibbon, sharedMats.bowl);
+        worldGroup.add(bowlMesh);
+
+        // Straight-Up Vertical Top Safety Fence above the bowl lip (y = WALL_BOWL_HEIGHT .. WALL_BOWL_HEIGHT + 2.4)
+        const wallCount = 48;
         for (let i = 0; i < wallCount; i++) {
           const ang = (i / wallCount) * Math.PI * 2;
           const wx = Math.cos(ang) * ARENA_RX;
@@ -919,40 +1174,46 @@
           const nextAng = ((i + 1) / wallCount) * Math.PI * 2;
           const nx = Math.cos(nextAng) * ARENA_RX;
           const nz = Math.sin(nextAng) * ARENA_RZ;
-          const segLen = Math.hypot(nx - wx, nz - wz) + 0.45;
+          const segLen = Math.hypot(nx - wx, nz - wz) + 0.5;
           const yaw = Math.atan2(nx - wx, nz - wz);
 
           const wall = new THREE.Mesh(sharedGeos.unitBox, sharedMats.wall);
-          wall.scale.set(1.2, 2.6, segLen);
-          wall.position.set((wx + nx) * 0.5, 1.3, (wz + nz) * 0.5);
+          wall.scale.set(1.2, 2.4, segLen);
+          wall.position.set((wx + nx) * 0.5, WALL_BOWL_HEIGHT + 1.0, (wz + nz) * 0.5);
           wall.rotation.y = yaw;
           worldGroup.add(wall);
 
           const strip = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonWall);
-          strip.scale.set(1.28, 0.32, segLen);
-          strip.position.set((wx + nx) * 0.5, 2.4, (wz + nz) * 0.5);
+          strip.scale.set(1.28, 0.35, segLen);
+          strip.position.set((wx + nx) * 0.5, WALL_BOWL_HEIGHT + 2.15, (wz + nz) * 0.5);
           strip.rotation.y = yaw;
           worldGroup.add(strip);
         }
 
-        // 2 Central Steel Crush Pillars
+        // Steel Crush Pillars (always clear of player spawn runway)
         for (const p of PILLARS) {
           const m = new THREE.Mesh(sharedGeos.pillar, sharedMats.steel);
-          m.position.set(p.x, 1.6, p.z);
+          m.position.set(p.x, 1.8, p.z);
           worldGroup.add(m);
           const cap = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonWall);
-          cap.scale.set(2.8, 0.35, 2.8);
-          cap.position.set(p.x, 3.3, p.z);
+          cap.scale.set(2.9, 0.35, 2.9);
+          cap.position.set(p.x, 3.7, p.z);
           worldGroup.add(cap);
         }
 
-        // 2 Opposing Arena Launch Ramps
+        // Arena Launch Ramps with glowing orange crest
         for (const r of RAMPS) {
           const m = new THREE.Mesh(sharedGeos.unitBox, sharedMats.ramp);
-          m.scale.set(r.halfW * 2, 0.55, r.halfL * 2);
-          m.position.set(r.x, 0.85, r.z);
-          m.rotation.z = -r.dirX * 0.24;
+          m.scale.set(r.halfW * 2, 0.6, r.halfL * 2);
+          m.position.set(r.x, 0.9, r.z);
+          m.rotation.z = -(r.dirX || 0) * 0.24;
+          m.rotation.x = (r.dirZ || 0) * 0.24;
           worldGroup.add(m);
+
+          const crest = new THREE.Mesh(sharedGeos.unitBox, sharedMats.neonWall);
+          crest.scale.set(r.halfW * 2, 0.16, 0.45);
+          crest.position.set(r.x, 1.25, r.z);
+          worldGroup.add(crest);
         }
       }
 
@@ -974,12 +1235,15 @@
           accent: (paint && paint.accent) || DERBY_LIVERIES[0].accent
         };
 
+        const spawnZ = Math.round(ARENA_RZ * 0.62);
+        const bx = Math.round(ARENA_RX * 0.56);
+        const bz = Math.round(ARENA_RZ * 0.48);
         return [
-          { isPlayer: true, pet: playerPet, livery: playerLivery, x: 0, z: 22, yaw: 0 },
-          { isPlayer: false, pet: rivals[0], livery: DERBY_LIVERIES[1], x: -24, z: -14, yaw: Math.PI * 0.72 },
-          { isPlayer: false, pet: rivals[1], livery: DERBY_LIVERIES[2], x: 24, z: -14, yaw: -Math.PI * 0.72 },
-          { isPlayer: false, pet: rivals[2], livery: DERBY_LIVERIES[3], x: -24, z: 14, yaw: Math.PI * 0.28 },
-          { isPlayer: false, pet: rivals[3], livery: DERBY_LIVERIES[4], x: 24, z: 14, yaw: -Math.PI * 0.28 }
+          { isPlayer: true, pet: playerPet, livery: playerLivery, x: 0, z: spawnZ, yaw: 0 },
+          { isPlayer: false, pet: rivals[0], livery: DERBY_LIVERIES[1], x: -bx, z: -bz, yaw: Math.PI * 0.74 },
+          { isPlayer: false, pet: rivals[1], livery: DERBY_LIVERIES[2], x: bx, z: -bz, yaw: -Math.PI * 0.74 },
+          { isPlayer: false, pet: rivals[2], livery: DERBY_LIVERIES[3], x: -bx, z: Math.round(bz * 0.5), yaw: Math.PI * 0.32 },
+          { isPlayer: false, pet: rivals[3], livery: DERBY_LIVERIES[4], x: bx, z: Math.round(bz * 0.5), yaw: -Math.PI * 0.32 }
         ];
       }
 
@@ -1025,6 +1289,7 @@
             smokeTimer: 0,
             dustTimer: 0,
             rampCooldown: 0,
+            jumpCooldown: 0,
             attachedMask: FULL_PARTS_MASK,
             zones: { front: 0, rear: 0, left: 0, right: 0 },
             quantized: { front: 0, rear: 0, left: 0, right: 0 },
@@ -1048,9 +1313,8 @@
         if (pickups.length >= 2) return;
         const kind = forceKind || (Math.random() < 0.55 ? "wrench" : "nitro");
         const ang = Math.random() * Math.PI * 2;
-        const rad = 8 + Math.random() * 14;
-        const px = Math.cos(ang) * rad;
-        const pz = Math.sin(ang) * rad * 0.8;
+        const px = Math.cos(ang) * ARENA_RX * (0.28 + Math.random() * 0.34);
+        const pz = Math.sin(ang) * ARENA_RZ * (0.28 + Math.random() * 0.34);
         let mesh = null;
         if (worldGroup && window.THREE && sharedGeos) {
           mesh = new window.THREE.Mesh(
@@ -1064,7 +1328,7 @@
       }
 
       function computeBotInputs(bot, dt) {
-        if (bot.wrecked) return { throttle: 0, steer: 0, brake: true, boost: false };
+        if (bot.wrecked) return { throttle: 0, steer: 0, jump: false, boost: false };
 
         const spd = Math.hypot(bot.vx, bot.vz);
         if (spd < 1.8) {
@@ -1079,80 +1343,103 @@
 
         if (bot.aiReverseTimer > 0) {
           bot.aiReverseTimer -= dt;
-          return { throttle: -0.9, steer: bot.id % 2 === 0 ? 1 : -1, brake: false, boost: false };
+          return { throttle: -0.85, steer: bot.id % 2 === 0 ? 1 : -1, jump: false, boost: false };
         }
 
-        const ell = (bot.x / (ARENA_RX - 4)) ** 2 + (bot.z / (ARENA_RZ - 4)) ** 2;
+        const ell = (bot.x / (ARENA_RX * 0.72)) ** 2 + (bot.z / (ARENA_RZ * 0.72)) ** 2;
         let tgtX = 0;
         let tgtZ = 0;
         let tgtDist = 999;
 
-        if (ell > 0.88) {
-          tgtX = 0;
+        // Spawn grace window (elapsed < 2.8s): bots spread into the bowl & spar each other instead of rushing player
+        const allowPlayerTarget = elapsed >= 2.8;
+        if (ell > 0.92) {
+          tgtX = (bot.id - 2.5) * 6;
           tgtZ = 0;
         } else {
           let bestTarget = null;
           let bestScore = Infinity;
           for (const other of cars) {
             if (other === bot || other.wrecked) continue;
+            if (!allowPlayerTarget && other.isPlayer) continue;
             const d = Math.hypot(other.x - bot.x, other.z - bot.z);
-            const scoreDist = d - (other.isPlayer ? 5.0 : 0) - (100 - other.armor) * 0.08;
+            const scoreDist = d - (100 - other.armor) * 0.04;
             if (scoreDist < bestScore) {
               bestScore = scoreDist;
               bestTarget = other;
             }
           }
           if (bestTarget) {
-            tgtX = bestTarget.x + bestTarget.vx * 0.25;
-            tgtZ = bestTarget.z + bestTarget.vz * 0.25;
+            tgtX = bestTarget.x + bestTarget.vx * 0.2;
+            tgtZ = bestTarget.z + bestTarget.vz * 0.2;
             tgtDist = Math.hypot(tgtX - bot.x, tgtZ - bot.z);
           }
         }
 
         const wantYaw = Math.atan2(tgtX - bot.x, -(tgtZ - bot.z));
         const delta = wrapAngle(wantYaw - bot.yaw);
-        const steer = Math.max(-1, Math.min(1, delta * 2.1));
-        const boost = Math.abs(delta) < 0.22 && tgtDist < 17 && bot.nitro > 45;
-        return { throttle: 0.95, steer, brake: Math.abs(delta) > 1.35 && spd > 14, boost };
+        const steer = Math.max(-1, Math.min(1, delta * 2.0));
+        // Gentle AI pacing — never boost off spawn, moderate burst only on clean mid-range openings
+        const boost =
+          elapsed >= 3.6 &&
+          Math.abs(delta) < 0.16 &&
+          tgtDist > 7 &&
+          tgtDist < 16 &&
+          bot.nitro > 72;
+        const throttle = elapsed < 2.0 ? 0.74 : Math.abs(delta) > 0.8 ? 0.76 : 0.92;
+        return { throttle, steer, jump: false, boost };
       }
 
-      function stepCarMotion(car, throttle, steer, isBraking, wantsBoost, dt) {
+      function stepCarMotion(car, throttle, steer, wantsJump, wantsBoost, dt) {
         if (car.rampCooldown > 0) car.rampCooldown = Math.max(0, car.rampCooldown - dt);
+        if (car.jumpCooldown > 0) car.jumpCooldown = Math.max(0, car.jumpCooldown - dt);
 
         const canBoost = !car.wrecked && wantsBoost && car.nitro > 4;
         car.isBoosting = canBoost;
         if (canBoost) {
           car.nitro = Math.max(0, car.nitro - 38 * dt);
         } else if (!car.wrecked) {
-          car.nitro = Math.min(100, car.nitro + 9 * dt);
+          car.nitro = Math.min(100, car.nitro + 10.5 * dt);
         }
 
         const ax = getObbAxes(car.yaw);
         let fwd = car.vx * ax.fx + car.vz * ax.fz;
         let lat = car.vx * ax.rx + car.vz * ax.rz;
 
-        const turnFactor = Math.min(1.0, Math.abs(fwd) / 4.0 + 0.32);
-        const turnTorque = steer * (isBraking ? 3.9 : 2.95) * turnFactor * (fwd >= -0.6 ? 1 : -1);
+        const bowl = getBowlElevation(car.x, car.z);
+        const groundY = bowl.y;
+        const grounded = car.y <= groundY + 0.24;
+
+        // Space / Jump button hydraulic bunny hop!
+        if (!car.wrecked && wantsJump && grounded && car.jumpCooldown <= 0) {
+          car.vy = 11.4;
+          car.jumpCooldown = 0.95;
+          car.vSuspBounce += 3.2;
+          car.pitch = 0.15;
+          if (car.isPlayer) playSound("ko");
+        }
+
+        const turnFactor = Math.min(1.0, Math.abs(fwd) / 4.0 + 0.35);
+        const turnTorque = steer * 3.0 * turnFactor * (fwd >= -0.6 ? 1 : -1);
         car.yaw = wrapAngle(car.yaw + (turnTorque + car.omega * 0.72) * dt);
         car.omega *= Math.exp(-5.4 * dt);
 
-        if (!car.wrecked && car.y <= 0.15) {
-          const maxSpd = canBoost ? 36 : 26;
-          const accel = canBoost ? 42 : 27;
+        if (!car.wrecked && grounded) {
+          const baseMax = car.isPlayer ? 27 : 23.5;
+          const boostMax = car.isPlayer ? 37 : 31.5;
+          const maxSpd = canBoost ? boostMax : baseMax;
+          const accel = (canBoost ? 42 : 27) * (car.isPlayer ? 1.0 : 0.88);
           if (throttle > 0.05) {
             fwd += throttle * accel * dt;
             car.vPitch += throttle * 0.9 * dt;
           } else if (throttle < -0.05) {
-            fwd += throttle * 22 * dt;
+            fwd += throttle * 24 * dt;
             car.vPitch -= 0.9 * dt;
           }
-          fwd = Math.max(-11, Math.min(maxSpd, fwd));
+          fwd = Math.max(-12, Math.min(maxSpd, fwd));
 
-          if (isBraking) {
-            fwd *= Math.exp(-3.2 * dt);
-            car.vPitch -= 1.4 * dt;
-          } else if (Math.abs(throttle) < 0.05) {
-            fwd *= Math.exp(-1.5 * dt);
+          if (Math.abs(throttle) < 0.05) {
+            fwd *= Math.exp(-1.55 * dt);
           }
           car.vSuspRoll += steer * Math.min(1, Math.abs(fwd) / 14) * 3.8 * dt;
         } else if (car.wrecked) {
@@ -1175,19 +1462,27 @@
         fwd = wVx * nAx.fx + wVz * nAx.fz;
         lat = wVx * nAx.rx + wVz * nAx.rz;
 
-        const latGrip = car.y > 0.15 ? 0.35 : isBraking ? 2.4 : 5.8;
+        const latGrip = !grounded ? 0.35 : 5.4;
         lat *= Math.exp(-latGrip * dt);
 
         car.vx = fwd * nAx.fx + lat * nAx.rx;
         car.vz = fwd * nAx.fz + lat * nAx.rz;
+
+        // Smooth stadium bowl inward gravity banking force so cars curve back naturally instead of slamming flat walls
+        if (grounded && bowl.slope > 0.01) {
+          const bankPush = bowl.slope * 2.15;
+          car.vx -= bowl.nx * bankPush * dt;
+          car.vz -= bowl.nz * bankPush * dt;
+        }
+
         car.x += car.vx * dt;
         car.z += car.vz * dt;
 
-        // Ramp launch triggers airborne rollover jump
-        if (car.y <= 0.1 && car.rampCooldown <= 0 && Math.abs(fwd) > 9.5) {
+        // Ramp launch triggers higher airborne stunt jump
+        if (grounded && car.rampCooldown <= 0 && Math.abs(fwd) > 9.0) {
           for (const ramp of RAMPS) {
             if (Math.abs(car.x - ramp.x) < ramp.halfW && Math.abs(car.z - ramp.z) < ramp.halfL) {
-              car.vy = Math.min(11.5, Math.abs(fwd) * 0.34);
+              car.vy = Math.max(car.vy, Math.min(12.2, Math.abs(fwd) * 0.36));
               car.vRoll = steer * 2.2;
               car.pitch = 0.25;
               car.rampCooldown = 1.2;
@@ -1196,22 +1491,23 @@
           }
         }
 
-        // Lightweight airborne & 3-point ground bounce rollover state
-        if (car.y > 0 || car.vy > 0 || Math.abs(car.roll) > 0.02 || Math.abs(car.vRoll) > 0.05) {
+        // Re-evaluate bowl height at updated position + airborne rollover bounce physics
+        const newBowl = getBowlElevation(car.x, car.z);
+        const floorH = newBowl.y;
+        if (car.y > floorH || car.vy > 0 || Math.abs(car.roll) > 0.02 || Math.abs(car.vRoll) > 0.05) {
           car.vy -= 24 * dt;
           car.y += car.vy * dt;
           car.roll += car.vRoll * dt;
 
-          // Spring righting torque once near ground
-          if (car.y <= 0.1) {
+          if (car.y <= floorH + 0.12) {
             car.vRoll += (-car.roll * 18 - car.vRoll * 5.5) * dt;
           } else {
             car.vRoll *= Math.exp(-0.9 * dt);
           }
 
-          if (car.y <= 0) {
-            car.y = 0;
-            if (car.vy < -3.2) {
+          if (car.y <= floorH) {
+            car.y = floorH;
+            if (car.vy < -3.5) {
               car.vSuspBounce -= Math.min(4.5, Math.abs(car.vy) * 0.35);
               car.vy = -car.vy * 0.32;
               shakeMag = Math.max(shakeMag, car.isPlayer ? 0.65 : 0.2);
@@ -1224,9 +1520,11 @@
             }
           }
           car.pitch *= Math.exp(-4.0 * dt);
+        } else {
+          car.y = floorH;
         }
 
-        // Oval Arena Perimeter Barrier bounce
+        // Outer straight-up safety fence beyond the curved stadium bowl
         const u = car.x / (ARENA_RX - CAR_HALF_W);
         const v = car.z / (ARENA_RZ - CAR_HALF_W);
         const ell = u * u + v * v;
@@ -1243,11 +1541,11 @@
           if (vn > 0) {
             car.vx -= (1 + WALL_BOUNCE) * vn * nx;
             car.vz -= (1 + WALL_BOUNCE) * vn * nz;
-            if (car.isPlayer && vn > 7) playSound("hit");
+            if (car.isPlayer && vn > 9) playSound("hit");
           }
         }
 
-        // Central Steel Crush Pillars bounce
+        // Steel Crush Pillars bounce
         for (const p of PILLARS) {
           const dx = car.x - p.x;
           const dz = car.z - p.z;
@@ -1262,7 +1560,7 @@
             if (vn < 0) {
               car.vx -= (1 + WALL_BOUNCE) * vn * nx;
               car.vz -= (1 + WALL_BOUNCE) * vn * nz;
-              if (car.isPlayer && Math.abs(vn) > 6) playSound("hit");
+              if (car.isPlayer && Math.abs(vn) > 7) playSound("hit");
             }
           }
         }
@@ -1277,7 +1575,18 @@
           steer = Math.max(-1, Math.min(1, delta * 2.0));
           throttle = Math.max(0.38, Math.min(1, joy.mag * 1.25));
         }
-        return { throttle, steer, brake: keys.brake || touchBrake, boost: keys.boost || touchBoost };
+        return { throttle, steer, jump: keys.jump || touchJump, boost: keys.boost || touchBoost };
+      }
+
+      function resolveArenaChoice() {
+        const launchId =
+          (createOpts && createOpts.scenarioId) ||
+          (api.getLaunchOpts && api.getLaunchOpts() && api.getLaunchOpts().scenarioId);
+        if (launchId) {
+          const found = ARENA_MAPS.find((m) => m.id === launchId);
+          if (found) return found;
+        }
+        return ARENA_MAPS[Math.floor(Math.random() * ARENA_MAPS.length)];
       }
 
       function init() {
@@ -1285,6 +1594,12 @@
         const sz = api.getSize();
         w = sz.width || 360;
         h = sz.height || 520;
+
+        currentArena = resolveArenaChoice();
+        ARENA_RX = currentArena.rx;
+        ARENA_RZ = currentArena.rz;
+        PILLARS = currentArena.pillars;
+        RAMPS = currentArena.ramps;
 
         debrisPool.length = 0;
         pickups.length = 0;
@@ -1303,7 +1618,7 @@
         joy.dx = 0;
         joy.dy = 0;
         joy.mag = 0;
-        touchBrake = false;
+        touchJump = false;
         touchBoost = false;
 
         initThreeScene();
@@ -1337,7 +1652,7 @@
         const pCar = cars[playerIdx];
         if (pCar && !pCar.wrecked) {
           const pIn = computePlayerDrive(pCar);
-          stepCarMotion(pCar, pIn.throttle, pIn.steer, pIn.brake, pIn.boost, dt);
+          stepCarMotion(pCar, pIn.throttle, pIn.steer, pIn.jump, pIn.boost, dt);
           updateAudioEngine(Math.hypot(pCar.vx, pCar.vz), pCar.isBoosting);
         } else {
           updateAudioEngine(0, false);
@@ -1346,7 +1661,7 @@
         for (const bot of cars) {
           if (!bot.isPlayer) {
             const bi = computeBotInputs(bot, dt);
-            stepCarMotion(bot, bi.throttle, bi.steer, bi.brake, bi.boost, dt);
+            stepCarMotion(bot, bi.throttle, bi.steer, bi.jump, bi.boost, dt);
           }
         }
 
@@ -1409,8 +1724,8 @@
               if (mag > 2.2) {
                 const pushX = b.x - a.x;
                 const pushZ = b.z - a.z;
-                const bMult = a.isBoosting ? 1.55 : 1.0;
-                const aMult = b.isBoosting ? 1.55 : 0.8;
+                const bMult = (a.isBoosting ? 1.55 : 1.0) * (b.isPlayer ? 0.78 : 1.15);
+                const aMult = (b.isBoosting ? 1.55 : 0.85) * (a.isPlayer ? 0.78 : 1.15);
                 applyZoneImpact(a, hit.contactX, hit.contactZ, mag, -pushX, -pushZ, aMult, b);
                 applyZoneImpact(b, hit.contactX, hit.contactZ, mag, pushX, pushZ, bMult, a);
                 spawnSpriteParticles("spark", hit.contactX, 0.9, hit.contactZ, 6, 12);
@@ -1488,12 +1803,21 @@
       function syncThreeTransforms(dt) {
         for (const c of cars) {
           if (!c.mesh) continue;
+          const bowl = getBowlElevation(c.x, c.z);
+          let bankPitch = 0;
+          let bankRoll = 0;
+          if (bowl.slope > 0.02 && c.y <= bowl.y + 0.35) {
+            const cAx = getObbAxes(c.yaw);
+            const bankAngle = Math.min(0.45, bowl.slope * 0.022);
+            bankPitch = (bowl.nx * cAx.fx + bowl.nz * cAx.fz) * bankAngle;
+            bankRoll = -(bowl.nx * cAx.rx + bowl.nz * cAx.rz) * bankAngle;
+          }
           c.mesh.position.set(c.x, c.y, c.z);
           c.mesh.rotation.set(c.pitch, -c.yaw, c.roll);
           if (c.sprung) {
             const squash = Math.max(0.88, 1.0 - (100 - c.armor) * 0.0012);
             c.sprung.position.y = c.suspBounce;
-            c.sprung.rotation.set(c.suspPitch, 0, c.suspRoll);
+            c.sprung.rotation.set(c.suspPitch + bankPitch, 0, c.suspRoll + bankRoll);
             c.sprung.scale.set(1.0 + (1.0 - squash) * 0.35, 1.0, squash);
           }
           if (c.flame) {
@@ -1506,14 +1830,14 @@
         if (!scene || !camera || !p) return;
         const ax = getObbAxes(p.yaw);
         const alpha = 1 - Math.exp(-7.0 * Math.max(0.008, dt));
-        const desiredCamX = p.x - ax.fx * 14.5;
-        const desiredCamZ = p.z - ax.fz * 14.5;
+        const desiredCamX = p.x - ax.fx * 16.0;
+        const desiredCamZ = p.z - ax.fz * 16.0;
         camPos.x = lerp(camPos.x, desiredCamX, alpha);
-        camPos.y = lerp(camPos.y, 11.5 + p.y * 0.45, alpha);
+        camPos.y = lerp(camPos.y, 12.6 + p.y * 0.45, alpha);
         camPos.z = lerp(camPos.z, desiredCamZ, alpha);
-        camLook.x = lerp(camLook.x, p.x + ax.fx * 5.0, alpha);
+        camLook.x = lerp(camLook.x, p.x + ax.fx * 5.2, alpha);
         camLook.y = 1.0 + p.y * 0.4;
-        camLook.z = lerp(camLook.z, p.z + ax.fz * 5.0, alpha);
+        camLook.z = lerp(camLook.z, p.z + ax.fz * 5.2, alpha);
 
         const sx = (Math.random() - 0.5) * shakeMag * 0.9;
         const sy = (Math.random() - 0.5) * shakeMag * 0.7;
@@ -1529,22 +1853,23 @@
         const bw = Math.min(116, Math.max(92, w * 0.28));
         return {
           boost: { x: w - bw - 14, y: h - 116, w: bw, h: 46 },
-          brake: { x: w - bw - 14, y: h - 62, w: bw, h: 46 }
+          jump: { x: w - bw - 14, y: h - 62, w: bw, h: 46 }
         };
       }
 
       function drawFallbackArena(targetCtx) {
         targetCtx.fillStyle = "#451a03";
         targetCtx.fillRect(0, 0, w, h);
+        const sc = Math.min((w - 40) / (ARENA_RX * 2), (h - 90) / (ARENA_RZ * 2));
         targetCtx.strokeStyle = "#f97316";
         targetCtx.lineWidth = 4;
         targetCtx.beginPath();
-        targetCtx.ellipse(w * 0.5, h * 0.5, 130, 105, 0, 0, Math.PI * 2);
+        targetCtx.ellipse(w * 0.5, h * 0.5, ARENA_RX * sc, ARENA_RZ * sc, 0, 0, Math.PI * 2);
         targetCtx.stroke();
 
         for (const c of cars) {
           targetCtx.save();
-          targetCtx.translate(w * 0.5 + c.x * 3.1, h * 0.5 + c.z * 3.1);
+          targetCtx.translate(w * 0.5 + c.x * sc, h * 0.5 + c.z * sc);
           targetCtx.rotate(c.yaw);
           targetCtx.fillStyle = c.livery.body;
           targetCtx.fillRect(-7, -12, 14, 24);
@@ -1566,8 +1891,9 @@
         targetCtx.lineWidth = 1.8;
         targetCtx.stroke();
 
-        const sx = (rad - 6) / ARENA_RX;
-        const sz = (rad - 6) / ARENA_RX;
+        const maxR = Math.max(ARENA_RX, ARENA_RZ);
+        const sx = (rad - 6) / maxR;
+        const sz = (rad - 6) / maxR;
         targetCtx.strokeStyle = "rgba(148, 163, 184, 0.35)";
         targetCtx.lineWidth = 1.2;
         targetCtx.beginPath();
@@ -1628,7 +1954,7 @@
 
         targetCtx.fillStyle = "#cbd5e1";
         targetCtx.font = "700 11px system-ui, sans-serif";
-        targetCtx.fillText(`KOs: ${koCount} • Hits: ${hitCount} (${combo}x)`, 18, 44);
+        targetCtx.fillText(`${currentArena.icon} ${currentArena.label} • KOs ${koCount} (${combo}x)`, 18, 44);
 
         const barW = cardW - 22;
         targetCtx.fillStyle = "rgba(30, 41, 59, 0.9)";
@@ -1663,8 +1989,8 @@
 
         const btns = getActionButtons();
         for (const [rect, label, active, col] of [
-          [btns.boost, "🔥 NITRO", touchBoost || keys.boost, "#0284c7"],
-          [btns.brake, "🛑 SPIN", touchBrake || keys.brake, "#ea580c"]
+          [btns.boost, "🔥 BOOST", touchBoost || keys.boost, "#0284c7"],
+          [btns.jump, "🦘 JUMP", touchJump || keys.jump, "#ea580c"]
         ]) {
           targetCtx.fillStyle = active ? col : "rgba(15, 23, 42, 0.78)";
           targetCtx.beginPath();
@@ -1707,8 +2033,8 @@
         if (key === "ArrowRight" || key === "d" || key === "D") keys.right = true;
         if (key === "ArrowUp" || key === "w" || key === "W") keys.up = true;
         if (key === "ArrowDown" || key === "s" || key === "S") keys.down = true;
-        if (key === " ") keys.brake = true;
-        if (key === "Shift") keys.boost = true;
+        if (key === " ") keys.jump = true;
+        if (key === "b" || key === "B" || key === "Shift") keys.boost = true;
       }
 
       function onKeyUp(key) {
@@ -1716,8 +2042,8 @@
         if (key === "ArrowRight" || key === "d" || key === "D") keys.right = false;
         if (key === "ArrowUp" || key === "w" || key === "W") keys.up = false;
         if (key === "ArrowDown" || key === "s" || key === "S") keys.down = false;
-        if (key === " ") keys.brake = false;
-        if (key === "Shift") keys.boost = false;
+        if (key === " ") keys.jump = false;
+        if (key === "b" || key === "B" || key === "Shift") keys.boost = false;
       }
 
       function onPointerDown(px, py, pointerId) {
@@ -1728,9 +2054,9 @@
           touchBoost = true;
           return;
         }
-        if (isInsideRect(px, py, btns.brake)) {
-          activePointers.set(id, { mode: "brake" });
-          touchBrake = true;
+        if (isInsideRect(px, py, btns.jump)) {
+          activePointers.set(id, { mode: "jump" });
+          touchJump = true;
           return;
         }
         activePointers.set(id, { mode: "joy" });
@@ -1750,7 +2076,7 @@
         const info = activePointers.get(id);
         activePointers.delete(id);
         if (info && info.mode === "boost") touchBoost = false;
-        if (info && info.mode === "brake") touchBrake = false;
+        if (info && info.mode === "jump") touchJump = false;
         if (info && info.mode === "joy") {
           joy.active = false;
           joy.dx = 0;
@@ -1813,6 +2139,9 @@
           const p = cars[playerIdx] || {};
           return {
             phase,
+            mapId: currentArena.id,
+            arenaRx: ARENA_RX,
+            arenaRz: ARENA_RZ,
             x: p.x || 0,
             y: p.y || 0,
             z: p.z || 0,
@@ -1822,6 +2151,7 @@
             yaw: p.yaw || 0,
             omega: p.omega || 0,
             roll: p.roll || 0,
+            isBoosting: Boolean(p.isBoosting),
             hitCount,
             carCount: cars.length,
             armor: p.armor != null ? p.armor : 100,
@@ -1839,6 +2169,7 @@
           resolveObbImpulse,
           applyZoneImpact,
           deformZoneVertices,
+          getBowlElevation,
           getCars: () => cars,
           getDebris: () => debrisPool,
           getPickups: () => pickups

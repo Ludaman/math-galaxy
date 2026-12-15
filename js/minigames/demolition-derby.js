@@ -724,9 +724,25 @@
           }
         }
 
+        // Break & turn off front headlights individually/jointly when the nose takes damage
+        if (zoneName === "front" && car.headlightsState) {
+          if (zVal >= 8 && rightDot <= 0.2) breakHeadlight(car, 0);
+          if (zVal >= 8 && rightDot >= -0.2) breakHeadlight(car, 1);
+          if (zVal >= 14) {
+            breakHeadlight(car, 0);
+            breakHeadlight(car, 1);
+          }
+        }
+        if (zoneName === "rear" && zVal >= 14 && car.tailBar && sharedMats) {
+          car.tailBar.material = sharedMats.tire;
+        }
+
         if (car.armor <= 0 && !car.wrecked) {
           car.wrecked = true;
           car.armor = 0;
+          breakHeadlight(car, 0);
+          breakHeadlight(car, 1);
+          if (car.tailBar && sharedMats) car.tailBar.material = sharedMats.tire;
           spawnSpriteParticles("fire", car.x, 1.0, car.z, 12, 9);
           spawnSpriteParticles("smoke", car.x, 1.4, car.z, 8, 7);
           if (car.lastAttacker && car.lastAttacker.isPlayer) {
@@ -900,6 +916,7 @@
         intake.position.set(0, 1.1, -1.66);
         sprung.add(intake);
 
+        const headlightMeshes = [];
         for (const hx of [-0.68, 0.68]) {
           const hl = new THREE.Mesh(sharedGeos.unitBox, sharedMats.headlight);
           hl.scale.set(0.36, 0.22, 0.14);
@@ -910,6 +927,7 @@
           beam.rotation.x = Math.PI * 0.5;
           beam.position.set(hx, 0.44, -3.55);
           sprung.add(beam);
+          headlightMeshes.push({ lamp: hl, beam });
         }
 
         // Heavy reinforced Front Bullbar bumper
@@ -988,6 +1006,8 @@
           sprung,
           driver,
           flame,
+          tailBar,
+          headlightMeshes,
           crushPanels,
           subParts: {
             frontBumper,
@@ -999,6 +1019,18 @@
             wheelFR
           }
         };
+      }
+
+      function breakHeadlight(car, idx) {
+        if (!car || !car.headlightsState || !car.headlightsState[idx]) return;
+        car.headlightsState[idx] = false;
+        const hl = car.headlightMeshes && car.headlightMeshes[idx];
+        if (hl) {
+          if (hl.beam) hl.beam.visible = false;
+          if (hl.lamp && sharedMats && sharedMats.tire) {
+            hl.lamp.material = sharedMats.tire;
+          }
+        }
       }
 
       function getBowlElevation(x, z) {
@@ -1305,6 +1337,9 @@
             sprung: vis.sprung,
             driver: vis.driver,
             flame: vis.flame,
+            tailBar: vis.tailBar,
+            headlightMeshes: vis.headlightMeshes || [],
+            headlightsState: [true, true],
             crushPanels: vis.crushPanels,
             subParts: vis.subParts
           });

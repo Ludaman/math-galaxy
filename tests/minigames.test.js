@@ -778,6 +778,14 @@ test("Demolition Derby 3D resolves 2D OBB SAT impulses, banked bowl, 3 maps, Spa
   assert(b.armor < 100, "Heavy impacts must lower zone armor");
   assert(b.attachedMask < 127, `Heavy side hit must detach panel bit from bitmask (got ${b.attachedMask})`);
 
+  // Verify front impacts break & switch off headlights
+  assert.equal(b.headlightsState[0], true);
+  assert.equal(b.headlightsState[1], true);
+  const bAx = { fx: Math.sin(b.yaw), fz: -Math.cos(b.yaw) };
+  applyZoneImpact(b, b.x + bAx.fx * 1.5, b.z + bAx.fz * 1.5, 25, 0, 0, 1.0);
+  applyZoneImpact(b, b.x + bAx.fx * 1.5, b.z + bAx.fz * 1.5, 25, 0, 0, 1.0);
+  assert.equal(b.headlightsState.some((on) => !on), true, "Front bumper trauma must turn broken headlights off");
+
   // Verify Space jump, 'b' key Boost, ramp airborne, suspension bounce & rollover ground recovery
   a.x = 0; a.z = 0; a.y = 0; a.vy = 0;
   inst.onKeyDown(" ");

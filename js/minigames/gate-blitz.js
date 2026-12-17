@@ -61,10 +61,27 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     let lastSoundAt = 0;
     let over = false;
     let builderOverlay = null;
+    let wizardBackdrop = null;
+    let builderScrollTime = 0;
+    let builderDrag = null;
     let editBtnRect = null;
+    let restartBtnRect = null;
+
+    const BUILDER_PX_PER_SEC = 74;
 
     function cloneLevel(lv) {
       return LEVELS.parseLevelText(LEVELS.serializeLevelText(lv));
+    }
+
+    function createBlankCustomLevel() {
+      return {
+        id: "custom-level-1",
+        title: "My Custom Level",
+        icon: "🛠️",
+        seed: 101,
+        desc: "Custom level built on the Gate Blitz bridge.",
+        events: []
+      };
     }
 
     function resolveInitialLevel() {
@@ -75,13 +92,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         return { level: cloneLevel(opts.customLevel), isBuilder: false };
       }
       if (opts.scenarioId === "builder") {
-        const starter = custom[0] ? cloneLevel(custom[0]) : cloneLevel(builtins[0]);
-        if (!custom[0]) {
-          starter.id = "custom-mission-1";
-          starter.title = "My Custom Level";
-          starter.icon = "🛠️";
-        }
-        return { level: starter, isBuilder: true };
+        return { level: createBlankCustomLevel(), isBuilder: true };
       }
       const all = [...builtins, ...custom];
       const matched = opts.scenarioId ? all.find((l) => l.id === opts.scenarioId) : null;
@@ -102,6 +113,26 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       return g.leftX + g.laneW * 1.5;
     }
 
+    function xToLane(px) {
+      const g = getBridgeGeom();
+      if (px < g.leftX + g.laneW) return "L";
+      if (px > g.leftX + g.laneW * 2) return "R";
+      return "C";
+    }
+
+    function getBuilderBaselineY() {
+      return Math.max(210, h - 102);
+    }
+
+    function builderTimeToY(t) {
+      return getBuilderBaselineY() - (t - builderScrollTime) * BUILDER_PX_PER_SEC;
+    }
+
+    function builderYToTime(y) {
+      const raw = builderScrollTime + (getBuilderBaselineY() - y) / BUILDER_PX_PER_SEC;
+      return Math.max(0, Math.min(60, Math.round(raw * 2) / 2));
+    }
+
     function startLevel(lvObj, fromBuilder) {
       activeLevel = cloneLevel(lvObj);
       cameFromBuilder = Boolean(fromBuilder);
@@ -109,7 +140,6 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       hideBuilderDom();
 
       rng = LEVELS.createSeededRng(activeLevel.seed || 101);
-      const g = getBridgeGeom();
       player = {
         x: w * 0.5,
         y: Math.max(200, h - 78),
@@ -139,12 +169,26 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       targetX = null;
       lastSoundAt = 0;
       over = false;
-      editBtnRect = cameFromBuilder ? { x: w - 84, y: 58, w: 72, h: 24 } : null;
+      if (cameFromBuilder) {
+        editBtnRect = { x: w - 76, y: 58, w: 64, h: 24 };
+        restartBtnRect = { x: w - 154, y: 58, w: 72, h: 24 };
+      } else {
+        editBtnRect = null;
+        restartBtnRect = null;
+      }
 
       api.setScore(0);
     }
 
+    function closeWizardModal() {
+      if (wizardBackdrop && wizardBackdrop.parentNode) {
+        wizardBackdrop.parentNode.removeChild(wizardBackdrop);
+      }
+      wizardBackdrop = null;
+    }
+
     function hideBuilderDom() {
+      closeWizardModal();
       if (builderOverlay && builderOverlay.parentNode) {
         builderOverlay.parentNode.removeChild(builderOverlay);
       }
@@ -154,176 +198,531 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     function openBuilderMode() {
       mode = "builder";
       over = false;
+      editBtnRect = null;
+      restartBtnRect = null;
       const container = api.getContainer ? api.getContainer() : null;
       if (!container) return;
       renderBuilderDom(container);
     }
 
-    function renderBuilderDom(container) {
-      hideBuilderDom();
+    function refreshBuilderHudSummary() {
+      if (!builderOverlay || !builderLevel) return;
+      const titleBadge = builderOverlay.querySelector("#gb-builder-title-badge");
+      if (titleBadge) {
+        titleBadge.textContent = `🛠️ ${builderLevel.title} (${builderLevel.events.length})`;
+      }
+      const scrubber = builderOverlay.querySelector("#gb-time-scrubber");
+      if (scrubber) scrubber.value = String(builderScrollTime);
+      const timeLabel = builderOverlay.querySelector("#gb-time-readout");
+      if (timeLabel) timeLabel.textContent = `@${builderScrollTime.toFixed(1)}s`;
+    }
+
+    function openPlaceWizard(initLane, initTime) {
+      const container = api.getContainer ? api.getContainer() : null;
+      if (!container || !builderLevel) return;
+      closeWizardModal();
+
+      let lane = initLane || "C";
+      let evTime = Math.max(0, Number(initTime) || 0);
+      let step = "category"; // "category" | "math-op" | "math-val" | "scenery" | "bonus" | "enemy" | "hp"
+      let chosenMathOp = "*";
+      let chosenProp = "barrel";
+      let chosenDrop = "none";
+      let chosenBonus = "weapon:twin-pulse";
+      let chosenEnemy = "grunt";
+
+      const backdrop = document.createElement("div");
+      backdrop.className = "gb-wizard-backdrop";
+      container.appendChild(backdrop);
+      wizardBackdrop = backdrop;
+
+      const laneName = () => (lane === "L" ? "Left Lane" : lane === "R" ? "Right Lane" : "Center Lane");
+
+      const finishPlace = (evObj) => {
+        builderLevel.events.push(evObj);
+        builderLevel.events.sort((a, b) => a.t - b.t);
+        closeWizardModal();
+        refreshBuilderHudSummary();
+      };
+
+      const renderStep = () => {
+        const headHtml = `
+          <div class="gb-wizard-head">
+            <div>
+              <h4>📍 ${laneName()} • @${evTime.toFixed(1)}s</h4>
+              <div class="gb-wiz-chips" style="margin-top:4px;">
+                <button type="button" class="gb-wiz-chip" data-tadj="-0.5">-0.5s</button>
+                <button type="button" class="gb-wiz-chip" data-tadj="0.5">+0.5s</button>
+                <button type="button" class="gb-wiz-chip ${lane === "L" ? "active" : ""}" data-lane="L">L</button>
+                <button type="button" class="gb-wiz-chip ${lane === "C" ? "active" : ""}" data-lane="C">C</button>
+                <button type="button" class="gb-wiz-chip ${lane === "R" ? "active" : ""}" data-lane="R">R</button>
+              </div>
+            </div>
+            <button type="button" class="ghost-btn" id="gb-wiz-close">✕</button>
+          </div>
+        `;
+
+        let bodyHtml = "";
+        if (step === "category") {
+          bodyHtml = `
+            <div><strong>What do you want to place here?</strong></div>
+            <div class="gb-wizard-grid">
+              <button type="button" class="gb-wiz-tile" id="gb-pick-math">🟢🔴 Math Barrier<small>Multiply, Divide, Add, Subtract</small></button>
+              <button type="button" class="gb-wiz-tile" id="gb-pick-scenery">🚧 Shoot Barrier<small>Barrels, Fence, Wall, Car, Bus</small></button>
+              <button type="button" class="gb-wiz-tile" id="gb-pick-bonus">🔫 Gun / Army Bonus<small>New Weapons or +Army Pods</small></button>
+              <button type="button" class="gb-wiz-tile" id="gb-pick-enemy">👾 Enemy Aliens<small>5 Alien Types, Qty &amp; Health</small></button>
+            </div>
+            <button type="button" class="gb-wiz-chip" id="gb-pick-hp">📈 Add Enemy HP Checkpoint (Scale Future Waves)</button>
+          `;
+        } else if (step === "math-op") {
+          bodyHtml = `
+            <div><strong>Pick Math Barrier Type:</strong></div>
+            <div class="gb-wizard-grid">
+              <button type="button" class="gb-wiz-tile" data-mop="*">✖️ Multiply (×)<small>Grow army fast</small></button>
+              <button type="button" class="gb-wiz-tile" data-mop="+">➕ Add (+)<small>Add army units</small></button>
+              <button type="button" class="gb-wiz-tile" data-mop="-">➖ Subtract (−)<small>Hazard: lose units</small></button>
+              <button type="button" class="gb-wiz-tile" data-mop="/">➗ Divide (÷)<small>Hazard: split army</small></button>
+            </div>
+            <div><button type="button" class="ghost-btn" id="gb-wiz-back">← Back</button></div>
+          `;
+        } else if (step === "math-val") {
+          const sym = chosenMathOp === "*" ? "×" : chosenMathOp === "/" ? "÷" : chosenMathOp === "-" ? "−" : "+";
+          const presets = chosenMathOp === "*" || chosenMathOp === "/" ? [2, 3, 4, 5] : [2, 3, 4, 6, 8, 10];
+          bodyHtml = `
+            <div><strong>Choose ${sym} Value:</strong></div>
+            <div class="gb-wiz-chips">
+              ${presets.map((v) => `<button type="button" class="gb-wiz-chip" data-mval="${v}">${sym}${v}</button>`).join("")}
+            </div>
+            <div class="gb-builder-top-actions">
+              <label>Custom: <input id="gb-wiz-mcustom" type="number" min="1" max="50" value="${presets[0]}" style="width:66px;" /></label>
+              <button type="button" class="primary-btn" id="gb-wiz-place-math">✅ Place ${sym} Barrier</button>
+              <button type="button" class="ghost-btn" id="gb-wiz-back">← Back</button>
+            </div>
+          `;
+        } else if (step === "scenery") {
+          bodyHtml = `
+            <div><strong>1. Pick Scenery Obstacle:</strong></div>
+            <div class="gb-wiz-chips">
+              ${(LEVELS.PROP_CATALOG || []).map((p) => `<button type="button" class="gb-wiz-chip ${chosenProp === p.id ? "active" : ""}" data-sprop="${p.id}">${p.icon} ${p.label}</button>`).join("")}
+            </div>
+            <div><strong>2. Barrier Health (HP):</strong></div>
+            <div class="gb-wiz-chips">
+              ${[15, 30, 50, 80, 120].map((v) => `<button type="button" class="gb-wiz-chip" data-shp="${v}">${v} HP</button>`).join("")}
+              <input id="gb-wiz-scenery-hp" type="number" min="5" max="1000" value="35" style="width:68px;" />
+            </div>
+            <div><strong>3. Hidden Reward Inside (Optional):</strong></div>
+            <select id="gb-wiz-scenery-drop">
+              <option value="none" ${chosenDrop === "none" ? "selected" : ""}>No Drop</option>
+              <option value="squad:+2" ${chosenDrop === "squad:+2" ? "selected" : ""}>👥 +2 Army</option>
+              <option value="squad:+4" ${chosenDrop === "squad:+4" ? "selected" : ""}>👥 +4 Army</option>
+              ${LEVELS.WEAPON_CATALOG.filter((wp) => wp.id !== "blaster").map((wp) => `<option value="weapon:${wp.id}" ${chosenDrop === `weapon:${wp.id}` ? "selected" : ""}>${wp.icon} ${wp.label}</option>`).join("")}
+            </select>
+            <div class="gb-builder-top-actions">
+              <button type="button" class="primary-btn" id="gb-wiz-place-scenery">✅ Place Barrier</button>
+              <button type="button" class="ghost-btn" id="gb-wiz-back">← Back</button>
+            </div>
+          `;
+        } else if (step === "bonus") {
+          const bonusOpts = [
+            ...LEVELS.WEAPON_CATALOG.filter((wp) => wp.id !== "blaster").map((wp) => ({ val: `weapon:${wp.id}`, label: `${wp.icon} ${wp.label}` })),
+            { val: "squad:+2", label: "👥 +2 Army" },
+            { val: "squad:+4", label: "👥 +4 Army" }
+          ];
+          bodyHtml = `
+            <div><strong>1. Pick Weapon / Bonus Reward:</strong></div>
+            <div class="gb-wiz-chips">
+              ${bonusOpts.map((b) => `<button type="button" class="gb-wiz-chip ${chosenBonus === b.val ? "active" : ""}" data-bopt="${b.val}">${b.label}</button>`).join("")}
+            </div>
+            <div><strong>2. Crate HP to Break Open:</strong> <input id="gb-wiz-bonus-hp" type="number" min="5" max="500" value="25" style="width:68px;" /></div>
+            <div class="gb-builder-top-actions">
+              <button type="button" class="primary-btn" id="gb-wiz-place-bonus">✅ Place Bonus</button>
+              <button type="button" class="ghost-btn" id="gb-wiz-back">← Back</button>
+            </div>
+          `;
+        } else if (step === "enemy") {
+          bodyHtml = `
+            <div><strong>1. Pick Enemy Alien (5 Types):</strong></div>
+            <div class="gb-wiz-chips">
+              ${Object.values(ENEMY_TYPES).map((e) => `<button type="button" class="gb-wiz-chip ${chosenEnemy === e.id ? "active" : ""}" data-etype="${e.id}">${e.icon} ${e.label}</button>`).join("")}
+            </div>
+            <div class="gb-builder-top-actions">
+              <label>How Many: <input id="gb-wiz-eqty" type="number" min="1" max="15" value="${chosenEnemy === "boss" ? 1 : 4}" style="width:56px;" /></label>
+              <label>Each HP: <input id="gb-wiz-ehp" type="number" min="4" max="2000" value="${chosenEnemy === "boss" ? 200 : chosenEnemy === "shield" ? 55 : 15}" style="width:68px;" /></label>
+            </div>
+            <div class="gb-builder-top-actions">
+              <button type="button" class="primary-btn" id="gb-wiz-place-enemy">✅ Place Enemies</button>
+              <button type="button" class="ghost-btn" id="gb-wiz-back">← Back</button>
+            </div>
+          `;
+        } else if (step === "hp") {
+          bodyHtml = `
+            <div><strong>Scale Enemy HP from @${evTime.toFixed(1)}s onward:</strong></div>
+            <div class="gb-wiz-chips">
+              ${[1.4, 1.8, 2.2, 3.0].map((m) => `<button type="button" class="gb-wiz-chip" data-hpm="${m}">×${m.toFixed(1)} HP</button>`).join("")}
+            </div>
+            <div class="gb-builder-top-actions">
+              <label>Custom: <input id="gb-wiz-hpval" type="number" step="0.1" min="1" max="15" value="1.6" style="width:66px;" /></label>
+              <button type="button" class="primary-btn" id="gb-wiz-place-hp">✅ Place HP Scale</button>
+              <button type="button" class="ghost-btn" id="gb-wiz-back">← Back</button>
+            </div>
+          `;
+        }
+
+        backdrop.innerHTML = `<div class="gb-wizard-card">${headHtml}${bodyHtml}</div>`;
+
+        const q = (sel) => backdrop.querySelector(sel);
+        const qa = (sel) => backdrop.querySelectorAll(sel);
+        const closeBtn = q("#gb-wiz-close");
+        if (closeBtn) closeBtn.addEventListener("click", closeWizardModal);
+
+        qa("[data-tadj]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            evTime = Math.max(0, Number((evTime + Number(btn.getAttribute("data-tadj"))).toFixed(1)));
+            renderStep();
+          });
+        });
+        qa("[data-lane]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            lane = btn.getAttribute("data-lane") || "C";
+            renderStep();
+          });
+        });
+
+        const backBtn = q("#gb-wiz-back");
+        if (backBtn) {
+          backBtn.addEventListener("click", () => {
+            step = step === "math-val" ? "math-op" : "category";
+            renderStep();
+          });
+        }
+
+        const pickMath = q("#gb-pick-math");
+        if (pickMath) pickMath.addEventListener("click", () => { step = "math-op"; renderStep(); });
+        const pickScenery = q("#gb-pick-scenery");
+        if (pickScenery) pickScenery.addEventListener("click", () => { step = "scenery"; renderStep(); });
+        const pickBonus = q("#gb-pick-bonus");
+        if (pickBonus) pickBonus.addEventListener("click", () => { step = "bonus"; renderStep(); });
+        const pickEnemy = q("#gb-pick-enemy");
+        if (pickEnemy) pickEnemy.addEventListener("click", () => { step = "enemy"; renderStep(); });
+        const pickHp = q("#gb-pick-hp");
+        if (pickHp) pickHp.addEventListener("click", () => { step = "hp"; renderStep(); });
+
+        qa("[data-mop]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            chosenMathOp = btn.getAttribute("data-mop") || "*";
+            step = "math-val";
+            renderStep();
+          });
+        });
+        qa("[data-mval]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const val = Math.max(1, Number(btn.getAttribute("data-mval")) || 2);
+            const isSub = chosenMathOp === "-" || chosenMathOp === "/";
+            finishPlace({ t: evTime, kind: isSub ? "sub" : "gate", lane, op: chosenMathOp, val });
+          });
+        });
+        const placeMathBtn = q("#gb-wiz-place-math");
+        if (placeMathBtn) {
+          placeMathBtn.addEventListener("click", () => {
+            const val = Math.max(1, Number(q("#gb-wiz-mcustom") && q("#gb-wiz-mcustom").value) || 2);
+            const isSub = chosenMathOp === "-" || chosenMathOp === "/";
+            finishPlace({ t: evTime, kind: isSub ? "sub" : "gate", lane, op: chosenMathOp, val });
+          });
+        }
+
+        qa("[data-sprop]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            chosenProp = btn.getAttribute("data-sprop") || "barrel";
+            renderStep();
+          });
+        });
+        qa("[data-shp]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const inp = q("#gb-wiz-scenery-hp");
+            if (inp) inp.value = btn.getAttribute("data-shp") || "35";
+          });
+        });
+        const dropSel = q("#gb-wiz-scenery-drop");
+        if (dropSel) dropSel.addEventListener("change", () => { chosenDrop = dropSel.value; });
+        const placeSceneryBtn = q("#gb-wiz-place-scenery");
+        if (placeSceneryBtn) {
+          placeSceneryBtn.addEventListener("click", () => {
+            const hp = Math.max(5, Number(q("#gb-wiz-scenery-hp") && q("#gb-wiz-scenery-hp").value) || 30);
+            const drop = (q("#gb-wiz-scenery-drop") && q("#gb-wiz-scenery-drop").value) || "none";
+            finishPlace({ t: evTime, kind: "box", lane, hp, prop: chosenProp, drop });
+          });
+        }
+
+        qa("[data-bopt]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            chosenBonus = btn.getAttribute("data-bopt") || "weapon:twin-pulse";
+            renderStep();
+          });
+        });
+        const placeBonusBtn = q("#gb-wiz-place-bonus");
+        if (placeBonusBtn) {
+          placeBonusBtn.addEventListener("click", () => {
+            const hp = Math.max(5, Number(q("#gb-wiz-bonus-hp") && q("#gb-wiz-bonus-hp").value) || 25);
+            if (chosenBonus.startsWith("weapon:")) {
+              finishPlace({ t: evTime, kind: "weapon", lane, weaponId: chosenBonus.slice(7), hp });
+            } else {
+              finishPlace({ t: evTime, kind: "box", lane, hp, prop: "barrel", drop: chosenBonus });
+            }
+          });
+        }
+
+        qa("[data-etype]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            chosenEnemy = btn.getAttribute("data-etype") || "grunt";
+            renderStep();
+          });
+        });
+        const placeEnemyBtn = q("#gb-wiz-place-enemy");
+        if (placeEnemyBtn) {
+          placeEnemyBtn.addEventListener("click", () => {
+            const count = Math.max(1, Math.min(15, Number(q("#gb-wiz-eqty") && q("#gb-wiz-eqty").value) || 4));
+            const hp = Math.max(4, Number(q("#gb-wiz-ehp") && q("#gb-wiz-ehp").value) || 15);
+            finishPlace({ t: evTime, kind: "wave", enemyType: chosenEnemy, lane, count, hp });
+          });
+        }
+
+        qa("[data-hpm]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const mult = Math.max(0.5, Number(btn.getAttribute("data-hpm")) || 1.5);
+            finishPlace({ t: evTime, kind: "hp", mult });
+          });
+        });
+        const placeHpBtn = q("#gb-wiz-place-hp");
+        if (placeHpBtn) {
+          placeHpBtn.addEventListener("click", () => {
+            const mult = Math.max(0.5, Number(q("#gb-wiz-hpval") && q("#gb-wiz-hpval").value) || 1.5);
+            finishPlace({ t: evTime, kind: "hp", mult });
+          });
+        }
+      };
+
+      renderStep();
+    }
+
+    function openInspectModal(evIdx) {
+      const container = api.getContainer ? api.getContainer() : null;
+      if (!container || !builderLevel || !builderLevel.events[evIdx]) return;
+      closeWizardModal();
+      const ev = builderLevel.events[evIdx];
+
+      const backdrop = document.createElement("div");
+      backdrop.className = "gb-wizard-backdrop";
+      container.appendChild(backdrop);
+      wizardBackdrop = backdrop;
+
+      const describeEv = () => {
+        if (ev.kind === "gate" || ev.kind === "sub") {
+          const sym = ev.op === "*" ? "×" : ev.op === "/" ? "÷" : ev.op === "-" ? "−" : "+";
+          return `${ev.kind === "gate" ? "🟢" : "🔴"} Math Barrier (${sym}${ev.val})`;
+        }
+        if (ev.kind === "box") return `🚧 ${ev.prop || "barrel"} (${ev.hp} HP • ${ev.drop})`;
+        if (ev.kind === "weapon") return `🔫 Weapon Crate (${ev.weaponId} • ${ev.hp} HP)`;
+        if (ev.kind === "wave") {
+          const sp = ENEMY_TYPES[ev.enemyType] || ENEMY_TYPES.grunt;
+          return `${sp.icon} ${sp.label} ×${ev.count} (${ev.hp} HP)`;
+        }
+        return `📈 HP Scale ×${Number(ev.mult).toFixed(1)}`;
+      };
+
+      const renderInspect = () => {
+        backdrop.innerHTML = `
+          <div class="gb-wizard-card">
+            <div class="gb-wizard-head">
+              <h4>✏️ ${describeEv()}</h4>
+              <button type="button" class="ghost-btn" id="gb-insp-close">✕</button>
+            </div>
+            <div>Time: <strong>@${Number(ev.t).toFixed(1)}s</strong> • Lane: <strong>${ev.lane || "ALL"}</strong></div>
+            <div class="gb-wiz-chips">
+              <button type="button" class="gb-wiz-chip" id="gb-insp-m">-0.5s</button>
+              <button type="button" class="gb-wiz-chip" id="gb-insp-p">+0.5s</button>
+              <button type="button" class="danger-ghost-btn" id="gb-insp-del">🗑️ Delete</button>
+            </div>
+          </div>
+        `;
+        const q = (sel) => backdrop.querySelector(sel);
+        if (q("#gb-insp-close")) q("#gb-insp-close").addEventListener("click", closeWizardModal);
+        if (q("#gb-insp-m")) {
+          q("#gb-insp-m").addEventListener("click", () => {
+            ev.t = Math.max(0, Number((ev.t - 0.5).toFixed(1)));
+            builderLevel.events.sort((a, b) => a.t - b.t);
+            renderInspect();
+          });
+        }
+        if (q("#gb-insp-p")) {
+          q("#gb-insp-p").addEventListener("click", () => {
+            ev.t = Number((ev.t + 0.5).toFixed(1));
+            builderLevel.events.sort((a, b) => a.t - b.t);
+            renderInspect();
+          });
+        }
+        if (q("#gb-insp-del")) {
+          q("#gb-insp-del").addEventListener("click", () => {
+            builderLevel.events.splice(evIdx, 1);
+            closeWizardModal();
+            refreshBuilderHudSummary();
+          });
+        }
+      };
+
+      renderInspect();
+    }
+
+    function openSaveIoModal() {
+      const container = api.getContainer ? api.getContainer() : null;
+      if (!container || !builderLevel) return;
+      closeWizardModal();
+
       const builtins = LEVELS.getBuiltinLevels();
       const customList = LEVELS.loadCustomLevels();
-      const lv = builderLevel || cloneLevel(builtins[0]);
+      const allPresets = [
+        { group: "Blank", lv: createBlankCustomLevel() },
+        ...builtins.map((b) => ({ group: "Built-in", lv: b })),
+        ...customList.map((c) => ({ group: "Saved", lv: c }))
+      ];
+      const st = LEVELS.estimateLevelStats(builderLevel);
+
+      const backdrop = document.createElement("div");
+      backdrop.className = "gb-wizard-backdrop";
+      backdrop.innerHTML = `
+        <div class="gb-wizard-card">
+          <div class="gb-wizard-head">
+            <h4>💾 Save, Load &amp; Export Level</h4>
+            <button type="button" class="ghost-btn" id="gb-io-close">✕</button>
+          </div>
+          <div style="font-size:0.75rem;color:#93c5fd;">~${st.durationSec}s • Total HP: ${st.totalHp} • Enemies: ${st.enemyCount} • ${st.byteSize} B</div>
+          <label>Name: <input id="gb-title-input" type="text" maxlength="40" value="${builderLevel.title.replace(/"/g, "&quot;")}" /></label>
+          <label>Load Template / Saved:
+            <select id="gb-preset-select">
+              ${allPresets.map((p) => `<option value="${p.lv.id}" ${p.lv.id === builderLevel.id ? "selected" : ""}>[${p.group}] ${p.lv.icon || "🛠️"} ${p.lv.title}</option>`).join("")}
+            </select>
+          </label>
+          <div class="gb-builder-top-actions">
+            <button type="button" class="primary-btn" id="gb-save-btn">💾 Save Local</button>
+            <button type="button" class="ghost-btn" id="gb-export-btn">📤 Copy Text</button>
+            <button type="button" class="ghost-btn" id="gb-download-btn">⬇️ .txt</button>
+            <button type="button" class="ghost-btn" id="gb-import-btn">📥 Load Text</button>
+          </div>
+          <span id="gb-builder-status" class="gb-status-msg"></span>
+          <textarea id="gb-level-text" class="gb-level-textarea" rows="5" aria-label="Level text">${LEVELS.serializeLevelText(builderLevel)}</textarea>
+        </div>
+      `;
+      container.appendChild(backdrop);
+      wizardBackdrop = backdrop;
+
+      const q = (sel) => backdrop.querySelector(sel);
+      const setStatus = (msg) => {
+        const s = q("#gb-builder-status");
+        if (s) s.textContent = msg;
+      };
+      const syncMeta = () => {
+        const t = q("#gb-title-input");
+        if (t && t.value.trim()) builderLevel.title = t.value.trim();
+        if (!builderLevel.id || LEVELS.getBuiltinLevels().some((b) => b.id === builderLevel.id)) {
+          const slug = builderLevel.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "custom";
+          builderLevel.id = `custom-${slug}-${(builderLevel.seed || 101) % 1000}`;
+        }
+      };
+
+      if (q("#gb-io-close")) q("#gb-io-close").addEventListener("click", closeWizardModal);
+      if (q("#gb-preset-select")) {
+        q("#gb-preset-select").addEventListener("change", (e) => {
+          const picked = e.target.value;
+          const match = allPresets.find((p) => p.lv.id === picked);
+          if (match) {
+            builderLevel = cloneLevel(match.lv);
+            builderScrollTime = 0;
+            closeWizardModal();
+            refreshBuilderHudSummary();
+          }
+        });
+      }
+      if (q("#gb-save-btn")) {
+        q("#gb-save-btn").addEventListener("click", () => {
+          syncMeta();
+          LEVELS.saveCustomLevel(builderLevel);
+          refreshBuilderHudSummary();
+          const ta = q("#gb-level-text");
+          if (ta) ta.value = LEVELS.serializeLevelText(builderLevel);
+          setStatus("Saved locally on this browser!");
+        });
+      }
+      if (q("#gb-export-btn")) {
+        q("#gb-export-btn").addEventListener("click", () => {
+          syncMeta();
+          const txt = LEVELS.serializeLevelText(builderLevel);
+          const ta = q("#gb-level-text");
+          if (ta) ta.value = txt;
+          if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(txt).then(() => setStatus("Level text copied!"), () => setStatus("Copy text from box below."));
+          } else {
+            setStatus("Copy text from box below.");
+          }
+        });
+      }
+      if (q("#gb-download-btn")) {
+        q("#gb-download-btn").addEventListener("click", () => {
+          syncMeta();
+          const txt = LEVELS.serializeLevelText(builderLevel);
+          try {
+            const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = `${builderLevel.id || "gate-blitz-level"}.txt`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+            setStatus("Downloaded .txt!");
+          } catch (_err) {
+            setStatus("Copy text directly from box below.");
+          }
+        });
+      }
+      if (q("#gb-import-btn")) {
+        q("#gb-import-btn").addEventListener("click", () => {
+          const ta = q("#gb-level-text");
+          if (!ta || !ta.value.trim()) {
+            setStatus("Paste level text first.");
+            return;
+          }
+          builderLevel = LEVELS.parseLevelText(ta.value);
+          builderScrollTime = 0;
+          closeWizardModal();
+          refreshBuilderHudSummary();
+        });
+      }
+    }
+
+    function renderBuilderDom(container) {
+      hideBuilderDom();
+      const lv = builderLevel || createBlankCustomLevel();
       builderLevel = lv;
 
       const wrap = document.createElement("div");
-      wrap.className = "gb-builder-overlay";
-
-      const stats = LEVELS.estimateLevelStats(lv);
-      const allPresets = [
-        ...builtins.map((b) => ({ group: "Built-in", lv: b })),
-        ...customList.map((c) => ({ group: "Saved Custom", lv: c }))
-      ];
-
-      const presetOptsHtml = allPresets
-        .map(
-          (item) =>
-            `<option value="${item.lv.id}" ${item.lv.id === lv.id ? "selected" : ""}>[${item.group}] ${item.lv.icon || "🗺️"} ${item.lv.title}</option>`
-        )
-        .join("");
-
-      const enemyOptsHtml = Object.values(ENEMY_TYPES)
-        .map((e) => `<option value="${e.id}">${e.icon} ${e.label} (${e.hpMult}x base)</option>`)
-        .join("");
-
-      const weaponOptsHtml = LEVELS.WEAPON_CATALOG.filter((wp) => wp.id !== "blaster")
-        .map((wp) => `<option value="${wp.id}">${wp.icon} ${wp.label}</option>`)
-        .join("");
-
-      const defaultNextT =
-        lv.events.length > 0 ? Number((lv.events[lv.events.length - 1].t + 1.8).toFixed(1)) : 0.0;
-
+      wrap.className = "gb-builder-hud";
       wrap.innerHTML = `
-        <div class="gb-builder-card">
-          <div class="gb-builder-head">
-            <div>
-              <h3>🛠️ Gate Blitz Level Builder</h3>
-              <div class="gb-stats-pill" id="gb-stats-pill">~${stats.durationSec}s • Total HP: ${stats.totalHp} • Enemies: ${stats.enemyCount} • Est. Max Squad: ${stats.estPeakSquad}x • ${stats.byteSize} B</div>
-            </div>
-            <div class="gb-head-actions">
-              <button type="button" class="primary-btn gb-playtest-btn" id="gb-playtest-btn">▶ Playtest</button>
-              <button type="button" class="secondary-btn" id="gb-save-btn">💾 Save Local</button>
-            </div>
+        <div class="gb-builder-top" id="gb-builder-bar">
+          <strong id="gb-builder-title-badge">🛠️ ${lv.title} (${lv.events.length})</strong>
+          <div class="gb-builder-top-actions">
+            <button type="button" class="primary-btn" id="gb-playtest-btn">▶ Playtest</button>
+            <button type="button" class="ghost-btn" id="gb-restart-builder-btn" title="Clear board">↻ Reset</button>
+            <button type="button" class="ghost-btn" id="gb-io-toggle-btn">💾 Save / Text</button>
           </div>
-
-          <div class="gb-row gb-meta-row">
-            <label>Load:
-              <select id="gb-preset-select">
-                ${presetOptsHtml}
-                <option value="__new__">➕ New Blank Level</option>
-              </select>
-            </label>
-            <label>Name:
-              <input id="gb-title-input" type="text" maxlength="40" value="${lv.title.replace(/"/g, "&quot;")}" />
-            </label>
-            <label>Seed:
-              <input id="gb-seed-input" type="number" min="1" max="999999" value="${lv.seed}" style="width:76px;" />
-            </label>
-            <button type="button" class="ghost-btn" id="gb-delete-btn" title="Delete custom level">🗑️</button>
+        </div>
+        <div class="gb-builder-bottom">
+          <div class="gb-builder-scrubber-row">
+            <button type="button" class="ghost-btn" id="gb-scroll-down">⬇️ −2s</button>
+            <input id="gb-time-scrubber" type="range" min="0" max="50" step="0.5" value="${builderScrollTime}" aria-label="Mission timeline" />
+            <span id="gb-time-readout" style="min-width:44px;text-align:center;font-weight:700;">@${builderScrollTime.toFixed(1)}s</span>
+            <button type="button" class="ghost-btn" id="gb-scroll-up">⬆️ +2s</button>
           </div>
-
-          <div class="gb-palette">
-            <div class="gb-palette-timing">
-              <label>Time (s): <input id="gb-ev-time" type="number" step="0.5" min="0" max="300" value="${defaultNextT}" style="width:68px;" /></label>
-              <button type="button" class="ghost-btn" id="gb-time-plus">+1.5s</button>
-              <label>Lane:
-                <select id="gb-ev-lane">
-                  <option value="L">Left</option>
-                  <option value="C" selected>Center</option>
-                  <option value="R">Right</option>
-                </select>
-              </label>
-            </div>
-
-            <div class="gb-tool-grid">
-              <div class="gb-tool-box">
-                <strong>✖️ Boost Gate</strong>
-                <div class="gb-tool-controls">
-                  <select id="gb-gate-expr">
-                    <option value="+2">+2</option>
-                    <option value="+4">+4</option>
-                    <option value="+6">+6</option>
-                    <option value="x2">×2</option>
-                    <option value="x3">×3</option>
-                  </select>
-                  <button type="button" class="ghost-btn" id="gb-add-gate">+ Add</button>
-                </div>
-              </div>
-
-              <div class="gb-tool-box">
-                <strong>➖ Subtraction</strong>
-                <div class="gb-tool-controls">
-                  <select id="gb-sub-expr">
-                    <option value="-2">−2</option>
-                    <option value="-4">−4</option>
-                    <option value="-6">−6</option>
-                    <option value="/2">÷2</option>
-                  </select>
-                  <button type="button" class="ghost-btn" id="gb-add-sub">+ Add</button>
-                </div>
-              </div>
-
-              <div class="gb-tool-box">
-                <strong>🚧 Roadblock Scenery</strong>
-                <div class="gb-tool-controls">
-                  <select id="gb-box-prop">
-                    ${(LEVELS.PROP_CATALOG || []).map((p) => `<option value="${p.id}">${p.icon} ${p.label}</option>`).join("")}
-                  </select>
-                  <input id="gb-box-hp" type="number" min="5" max="500" value="30" style="width:54px;" title="Roadblock HP" />
-                  <select id="gb-box-drop">
-                    <option value="none">No Drop</option>
-                    <option value="squad:+2">+2 Army</option>
-                    <option value="squad:+4">+4 Army</option>
-                    ${LEVELS.WEAPON_CATALOG.filter((wp) => wp.id !== "blaster").map((wp) => `<option value="weapon:${wp.id}">${wp.icon} ${wp.label}</option>`).join("")}
-                  </select>
-                  <button type="button" class="ghost-btn" id="gb-add-box">+ Add</button>
-                </div>
-              </div>
-
-              <div class="gb-tool-box">
-                <strong>🔫 Weapon Crate</strong>
-                <div class="gb-tool-controls">
-                  <select id="gb-weapon-id">${weaponOptsHtml}</select>
-                  <input id="gb-weapon-hp" type="number" min="5" max="500" value="35" style="width:54px;" title="Weapon Crate HP" />
-                  <button type="button" class="ghost-btn" id="gb-add-weapon">+ Add</button>
-                </div>
-              </div>
-
-              <div class="gb-tool-box gb-tool-wide">
-                <strong>👾 Enemy Wave (5 Types)</strong>
-                <div class="gb-tool-controls">
-                  <select id="gb-enemy-type">${enemyOptsHtml}</select>
-                  <label>Qty:<input id="gb-enemy-count" type="number" min="1" max="15" value="4" style="width:46px;" /></label>
-                  <label>HP:<input id="gb-enemy-hp" type="number" min="4" max="2000" value="20" style="width:56px;" /></label>
-                  <button type="button" class="ghost-btn" id="gb-add-wave">+ Add</button>
-                </div>
-              </div>
-
-              <div class="gb-tool-box">
-                <strong>📈 HP Scaling</strong>
-                <div class="gb-tool-controls">
-                  <input id="gb-hp-mult" type="number" step="0.2" min="1.0" max="10" value="1.6" style="width:56px;" />
-                  <button type="button" class="ghost-btn" id="gb-add-hp">+ Add</button>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div class="gb-timeline-head">
-            <strong>📋 Level Timeline (${lv.events.length} items)</strong>
-            <button type="button" class="ghost-btn" id="gb-clear-events">Clear All</button>
-          </div>
-          <div class="gb-timeline-list" id="gb-timeline-list"></div>
-
-          <div class="gb-io-section">
-            <div class="gb-io-actions">
-              <button type="button" class="ghost-btn" id="gb-export-btn">📤 Export Text &amp; Copy</button>
-              <button type="button" class="ghost-btn" id="gb-download-btn">⬇️ Download .txt</button>
-              <button type="button" class="ghost-btn" id="gb-import-btn">📥 Load From Text</button>
-              <span id="gb-builder-status" class="gb-status-msg"></span>
-            </div>
-            <textarea id="gb-level-text" class="gb-level-textarea" rows="5" aria-label="Level text definition">${LEVELS.serializeLevelText(lv)}</textarea>
-          </div>
+          <div class="gb-builder-tip">Tap any lane on the bridge to add • Tap an item to remove • Drag up/down to scroll time</div>
         </div>
       `;
 
@@ -336,252 +735,31 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         if (node) node.addEventListener(evt, fn);
       };
 
-      const setStatus = (msg) => {
-        const el = q("#gb-builder-status");
-        if (el) el.textContent = msg;
-      };
-
-      const syncMetaFromInputs = () => {
-        const tNode = q("#gb-title-input");
-        const sNode = q("#gb-seed-input");
-        if (tNode && tNode.value.trim()) lv.title = tNode.value.trim();
-        if (sNode && sNode.value) lv.seed = Math.max(1, parseInt(sNode.value, 10) || 101);
-        if (!lv.id || LEVELS.getBuiltinLevels().some((b) => b.id === lv.id)) {
-          const slug = lv.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "custom";
-          lv.id = `custom-${slug}-${lv.seed % 1000}`;
-        }
-      };
-
-      const refreshTimelineAndText = () => {
-        lv.events.sort((a, b) => a.t - b.t);
-        const st = LEVELS.estimateLevelStats(lv);
-        const pill = q("#gb-stats-pill");
-        if (pill) {
-          pill.textContent = `~${st.durationSec}s • Total HP: ${st.totalHp} • Enemies: ${st.enemyCount} • Est. Max Squad: ${st.estPeakSquad}x • ${st.byteSize} B`;
-        }
-        const ta = q("#gb-level-text");
-        if (ta) ta.value = LEVELS.serializeLevelText(lv);
-
-        const listEl = q("#gb-timeline-list");
-        if (!listEl) return;
-        listEl.innerHTML = "";
-        if (lv.events.length === 0) {
-          listEl.innerHTML = `<div class="muted" style="padding:8px;">No events yet — add gates, boxes, weapons, enemies, or HP checkpoints above!</div>`;
-          return;
-        }
-        lv.events.forEach((ev, idx) => {
-          const row = document.createElement("div");
-          row.className = "gb-ev-row";
-          let badge = "";
-          if (ev.kind === "gate") badge = `✖️ Gate [${ev.lane}] ${ev.op === "*" ? "×" : "+"}${ev.val}`;
-          else if (ev.kind === "sub") badge = `➖ Sub [${ev.lane}] ${ev.op === "/" ? "÷" : "−"}${ev.val}`;
-          else if (ev.kind === "box") badge = `🚧 ${ev.prop || "barrel"} [${ev.lane}] ${ev.hp}HP (${ev.drop})`;
-          else if (ev.kind === "weapon") badge = `🔫 Weapon [${ev.lane}] ${ev.weaponId} (${ev.hp}HP)`;
-          else if (ev.kind === "wave") {
-            const spec = ENEMY_TYPES[ev.enemyType] || ENEMY_TYPES.grunt;
-            badge = `${spec.icon} ${spec.label} [${ev.lane}] ×${ev.count} @ ${ev.hp}HP`;
-          } else if (ev.kind === "hp") badge = `📈 HP Scale ×${Number(ev.mult).toFixed(2)}`;
-
-          row.innerHTML = `
-            <span class="gb-ev-time">@${Number(ev.t).toFixed(1)}s</span>
-            <span class="gb-ev-label">${badge}</span>
-            <div class="gb-ev-btns">
-              <button type="button" class="ghost-btn" data-act="earlier" title="-0.5s">-0.5</button>
-              <button type="button" class="ghost-btn" data-act="later" title="+0.5s">+0.5</button>
-              <button type="button" class="ghost-btn" data-act="del" title="Remove">✕</button>
-            </div>
-          `;
-          const btnEarlier = row.querySelector('[data-act="earlier"]');
-          const btnLater = row.querySelector('[data-act="later"]');
-          const btnDel = row.querySelector('[data-act="del"]');
-          if (btnEarlier) {
-            btnEarlier.addEventListener("click", () => {
-              ev.t = Math.max(0, Number((ev.t - 0.5).toFixed(1)));
-              refreshTimelineAndText();
-            });
-          }
-          if (btnLater) {
-            btnLater.addEventListener("click", () => {
-              ev.t = Number((ev.t + 0.5).toFixed(1));
-              refreshTimelineAndText();
-            });
-          }
-          if (btnDel) {
-            btnDel.addEventListener("click", () => {
-              lv.events.splice(idx, 1);
-              refreshTimelineAndText();
-            });
-          }
-          listEl.appendChild(row);
-        });
-      };
-
-      const readTimeAndLane = () => {
-        const tNode = q("#gb-ev-time");
-        const lNode = q("#gb-ev-lane");
-        return {
-          t: Math.max(0, Number(tNode && tNode.value) || 0),
-          lane: (lNode && lNode.value) || "C"
-        };
-      };
-
-      const bumpNextTime = () => {
-        const elT = q("#gb-ev-time");
-        if (elT) elT.value = Number((Number(elT.value || 0) + 1.5).toFixed(1));
-      };
-
-      on("#gb-time-plus", "click", bumpNextTime);
-
-      on("#gb-add-gate", "click", () => {
-        const { t, lane } = readTimeAndLane();
-        const raw = (q("#gb-gate-expr") && q("#gb-gate-expr").value) || "+2";
-        const op = raw.startsWith("x") ? "*" : "+";
-        const val = Number(raw.slice(1)) || 2;
-        lv.events.push({ t, kind: "gate", lane, op, val });
-        bumpNextTime();
-        refreshTimelineAndText();
-      });
-
-      on("#gb-add-sub", "click", () => {
-        const { t, lane } = readTimeAndLane();
-        const raw = (q("#gb-sub-expr") && q("#gb-sub-expr").value) || "-2";
-        const op = raw.startsWith("/") ? "/" : "-";
-        const val = Number(raw.slice(1)) || 2;
-        lv.events.push({ t, kind: "sub", lane, op, val });
-        bumpNextTime();
-        refreshTimelineAndText();
-      });
-
-      on("#gb-add-box", "click", () => {
-        const { t, lane } = readTimeAndLane();
-        const hp = Math.max(5, Number(q("#gb-box-hp") && q("#gb-box-hp").value) || 30);
-        const prop = (q("#gb-box-prop") && q("#gb-box-prop").value) || "barrel";
-        const drop = (q("#gb-box-drop") && q("#gb-box-drop").value) || "none";
-        lv.events.push({ t, kind: "box", lane, hp, prop, drop });
-        bumpNextTime();
-        refreshTimelineAndText();
-      });
-
-      on("#gb-add-weapon", "click", () => {
-        const { t, lane } = readTimeAndLane();
-        const weaponId = (q("#gb-weapon-id") && q("#gb-weapon-id").value) || "twin-pulse";
-        const hp = Math.max(5, Number(q("#gb-weapon-hp") && q("#gb-weapon-hp").value) || 35);
-        lv.events.push({ t, kind: "weapon", lane, weaponId, hp });
-        bumpNextTime();
-        refreshTimelineAndText();
-      });
-
-      on("#gb-add-wave", "click", () => {
-        const { t, lane } = readTimeAndLane();
-        const enemyType = (q("#gb-enemy-type") && q("#gb-enemy-type").value) || "grunt";
-        const count = Math.max(1, Math.min(15, Number(q("#gb-enemy-count") && q("#gb-enemy-count").value) || 4));
-        const hp = Math.max(4, Number(q("#gb-enemy-hp") && q("#gb-enemy-hp").value) || 20);
-        lv.events.push({ t, kind: "wave", enemyType, lane, count, hp });
-        bumpNextTime();
-        refreshTimelineAndText();
-      });
-
-      on("#gb-add-hp", "click", () => {
-        const { t } = readTimeAndLane();
-        const mult = Math.max(0.5, Number(q("#gb-hp-mult") && q("#gb-hp-mult").value) || 1.5);
-        lv.events.push({ t, kind: "hp", mult });
-        refreshTimelineAndText();
-      });
-
-      on("#gb-clear-events", "click", () => {
-        lv.events = [];
-        refreshTimelineAndText();
-      });
-
-      on("#gb-preset-select", "change", (e) => {
-        const picked = e.target.value;
-        if (picked === "__new__") {
-          builderLevel = {
-            id: `custom-level-${Date.now() % 10000}`,
-            title: "New Custom Level",
-            icon: "🛠️",
-            seed: 505,
-            desc: "Custom layout",
-            events: []
-          };
-          renderBuilderDom(container);
-          return;
-        }
-        const match = [...builtins, ...LEVELS.loadCustomLevels()].find((x) => x.id === picked);
-        if (match) {
-          builderLevel = cloneLevel(match);
-          renderBuilderDom(container);
-        }
-      });
-
-      on("#gb-save-btn", "click", () => {
-        syncMetaFromInputs();
-        LEVELS.saveCustomLevel(lv);
-        setStatus("Saved locally on this browser!");
-        renderBuilderDom(container);
-      });
-
-      on("#gb-delete-btn", "click", () => {
-        if (LEVELS.getBuiltinLevels().some((b) => b.id === lv.id)) {
-          setStatus("Built-in templates cannot be deleted.");
-          return;
-        }
-        LEVELS.deleteCustomLevel(lv.id);
-        builderLevel = cloneLevel(builtins[0]);
-        renderBuilderDom(container);
-      });
-
       on("#gb-playtest-btn", "click", () => {
-        syncMetaFromInputs();
-        LEVELS.saveCustomLevel(lv);
-        startLevel(lv, true);
+        LEVELS.saveCustomLevel(builderLevel);
+        startLevel(builderLevel, true);
+      });
+      on("#gb-restart-builder-btn", "click", () => {
+        builderLevel.events = [];
+        builderScrollTime = 0;
+        closeWizardModal();
+        refreshBuilderHudSummary();
+      });
+      on("#gb-io-toggle-btn", "click", openSaveIoModal);
+      on("#gb-scroll-down", "click", () => {
+        builderScrollTime = Math.max(0, Number((builderScrollTime - 2).toFixed(1)));
+        refreshBuilderHudSummary();
+      });
+      on("#gb-scroll-up", "click", () => {
+        builderScrollTime = Math.min(50, Number((builderScrollTime + 2).toFixed(1)));
+        refreshBuilderHudSummary();
+      });
+      on("#gb-time-scrubber", "input", (e) => {
+        builderScrollTime = Math.max(0, Math.min(50, Number(e.target.value) || 0));
+        refreshBuilderHudSummary();
       });
 
-      on("#gb-export-btn", "click", () => {
-        syncMetaFromInputs();
-        const txt = LEVELS.serializeLevelText(lv);
-        const ta = q("#gb-level-text");
-        if (ta) ta.value = txt;
-        if (typeof navigator !== "undefined" && navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(txt).then(
-            () => setStatus("Level text copied!"),
-            () => setStatus("Text ready below to copy.")
-          );
-        } else {
-          setStatus("Text ready below to copy.");
-        }
-      });
-
-      on("#gb-download-btn", "click", () => {
-        syncMetaFromInputs();
-        const txt = LEVELS.serializeLevelText(lv);
-        try {
-          const blob = new Blob([txt], { type: "text/plain;charset=utf-8" });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement("a");
-          a.href = url;
-          a.download = `${lv.id || "gate-blitz-level"}.txt`;
-          document.body.appendChild(a);
-          a.click();
-          a.remove();
-          URL.revokeObjectURL(url);
-          setStatus("Downloaded .txt file!");
-        } catch (_err) {
-          setStatus("Copy text directly from box below.");
-        }
-      });
-
-      on("#gb-import-btn", "click", () => {
-        const ta = q("#gb-level-text");
-        if (!ta || !ta.value.trim()) {
-          setStatus("Paste level text first.");
-          return;
-        }
-        builderLevel = LEVELS.parseLevelText(ta.value);
-        renderBuilderDom(container);
-      });
-
-      refreshTimelineAndText();
+      refreshBuilderHudSummary();
     }
 
     function init() {
@@ -1072,13 +1250,8 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       }
     }
 
-    function draw(c) {
-      api.drawStarfield(c, w, h, stars, elapsed * 45);
-      if (mode === "builder") return;
-
+    function drawBridgeSurface(c, dashOff) {
       const g = getBridgeGeom();
-
-      // Bridge surface & 3 scrolling lanes
       c.save();
       c.fillStyle = "rgba(15, 23, 42, 0.88)";
       c.fillRect(g.leftX, 0, g.bridgeW, h);
@@ -1095,7 +1268,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       c.strokeStyle = "rgba(148, 163, 184, 0.22)";
       c.lineWidth = 2;
       c.setLineDash([20, 28]);
-      c.lineDashOffset = -scrollY;
+      c.lineDashOffset = dashOff;
       for (let lane = 1; lane <= 2; lane++) {
         const lx = g.leftX + g.laneW * lane;
         c.beginPath();
@@ -1105,6 +1278,438 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       }
       c.setLineDash([]);
       c.restore();
+    }
+
+    function drawHpBar(c, cx, topY, barW, hpVal, maxVal, fillCol) {
+      const pctHp = Math.max(0, Math.min(1, hpVal / Math.max(1, maxVal)));
+      c.fillStyle = "rgba(2, 6, 23, 0.85)";
+      c.fillRect(cx - barW * 0.5, topY, barW, 7);
+      c.fillStyle = fillCol || "#ef4444";
+      c.fillRect(cx - barW * 0.5 + 1, topY + 1, (barW - 2) * pctHp, 5);
+      c.fillStyle = "#f8fafc";
+      c.font = "bold 9px system-ui, sans-serif";
+      c.textAlign = "center";
+      c.textBaseline = "bottom";
+      c.fillText(String(Math.ceil(hpVal)), cx, topY - 1);
+    }
+
+    function drawMathOvalGate(c, gt) {
+      const isGood = gt.kind === "gate";
+      c.save();
+      c.fillStyle = isGood ? "rgba(16, 185, 129, 0.34)" : "rgba(239, 68, 68, 0.36)";
+      c.strokeStyle = isGood ? "#4ade80" : "#f87171";
+      c.lineWidth = 3;
+      c.beginPath();
+      c.ellipse(gt.x, gt.y, gt.w * 0.47, 17, 0, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+
+      c.strokeStyle = isGood ? "rgba(187, 247, 208, 0.65)" : "rgba(254, 202, 202, 0.65)";
+      c.lineWidth = 1.4;
+      c.beginPath();
+      c.ellipse(gt.x, gt.y, gt.w * 0.41, 12, 0, 0, Math.PI * 2);
+      c.stroke();
+
+      c.fillStyle = "#ffffff";
+      c.font = "bold 15px system-ui, sans-serif";
+      c.textAlign = "center";
+      c.textBaseline = "middle";
+      c.fillText(gt.label, gt.x, gt.y - 2);
+      c.fillStyle = isGood ? "#bbf7d0" : "#fecaca";
+      c.font = "bold 8px system-ui, sans-serif";
+      c.fillText(isGood ? "ARMY BOOST" : "DANGER", gt.x, gt.y + 10);
+      c.restore();
+    }
+
+    function drawSceneryObstacle(c, bx) {
+      const hasWeapon = bx.drop.startsWith("weapon:");
+      const prop = bx.prop || "barrel";
+      c.save();
+      c.translate(bx.x, bx.y);
+      const hw = bx.w * 0.5;
+      const hh = bx.h * 0.5;
+
+      if (bx.flash > 0) {
+        c.fillStyle = "#fef08a";
+        c.beginPath();
+        c.roundRect(-hw, -hh, bx.w, bx.h, 6);
+        c.fill();
+      } else if (prop === "barrel") {
+        for (const dx of [-hw * 0.42, hw * 0.42]) {
+          c.fillStyle = "#dc2626";
+          c.strokeStyle = "#fca5a5";
+          c.lineWidth = 2;
+          c.beginPath();
+          c.ellipse(dx, 0, 12, 15, 0, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          c.fillStyle = "#facc15";
+          c.fillRect(dx - 9, -3, 18, 6);
+        }
+      } else if (prop === "fence") {
+        c.fillStyle = "#78350f";
+        c.fillRect(-hw, -4, bx.w, 8);
+        c.fillStyle = "#facc15";
+        for (let sx = -hw + 4; sx < hw - 4; sx += 14) {
+          c.fillRect(sx, -hh + 3, 7, bx.h - 6);
+        }
+        c.strokeStyle = "#0f172a";
+        c.lineWidth = 2;
+        c.strokeRect(-hw, -hh + 2, bx.w, bx.h - 4);
+      } else if (prop === "wall") {
+        c.fillStyle = "#64748b";
+        c.strokeStyle = "#cbd5e1";
+        c.lineWidth = 2;
+        c.fillRect(-hw, -hh + 3, bx.w, bx.h - 6);
+        c.strokeRect(-hw, -hh + 3, bx.w, bx.h - 6);
+        c.strokeStyle = "#334155";
+        c.beginPath();
+        c.moveTo(-hw, 0);
+        c.lineTo(hw, 0);
+        c.moveTo(0, -hh + 3);
+        c.lineTo(0, 0);
+        c.moveTo(-hw * 0.45, 0);
+        c.lineTo(-hw * 0.45, hh - 3);
+        c.moveTo(hw * 0.45, 0);
+        c.lineTo(hw * 0.45, hh - 3);
+        c.stroke();
+      } else if (prop === "car" || prop === "bus") {
+        const isBus = prop === "bus";
+        c.fillStyle = "#0f172a";
+        for (const wx of [-hw + 6, hw - 12]) {
+          c.fillRect(wx, -hh - 2, 6, 8);
+          c.fillRect(wx, hh - 6, 6, 8);
+        }
+        c.fillStyle = isBus ? "#ca8a04" : "#b45309";
+        c.strokeStyle = isBus ? "#fde047" : "#fb923c";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.roundRect(-hw, -hh + 2, bx.w, bx.h - 4, 6);
+        c.fill();
+        c.stroke();
+        c.fillStyle = "#38bdf8";
+        c.fillRect(-hw + 8, -hh + 6, bx.w - 16, 7);
+        c.strokeStyle = "#0f172a";
+        c.beginPath();
+        c.moveTo(-6, -hh + 6);
+        c.lineTo(4, -hh + 13);
+        c.stroke();
+      } else if (prop === "gate") {
+        c.fillStyle = "#334155";
+        c.strokeStyle = "#94a3b8";
+        c.lineWidth = 2.5;
+        c.fillRect(-hw, -hh + 4, bx.w, bx.h - 8);
+        c.strokeRect(-hw, -hh + 4, bx.w, bx.h - 8);
+        for (let gx = -hw + 8; gx < hw; gx += 10) {
+          c.beginPath();
+          c.moveTo(gx, -hh + 4);
+          c.lineTo(gx, hh - 4);
+          c.stroke();
+        }
+      } else {
+        c.fillStyle = "#312e81";
+        c.strokeStyle = "#c084fc";
+        c.lineWidth = 2.5;
+        c.beginPath();
+        c.roundRect(-hw, -hh, bx.w, bx.h, 7);
+        c.fill();
+        c.stroke();
+      }
+
+      if (hasWeapon) {
+        const wSpec = WEAPONS[bx.drop.slice(7)];
+        c.fillStyle = "#ffffff";
+        c.font = "15px system-ui, sans-serif";
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillText(wSpec ? wSpec.icon : "🔫", 0, 1);
+      } else if (bx.drop.startsWith("squad:")) {
+        c.fillStyle = "#4ade80";
+        c.font = "bold 10px system-ui, sans-serif";
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillText(`+${bx.drop.slice(7)} ARMY`, 0, 1);
+      }
+      c.restore();
+
+      drawHpBar(c, bx.x, bx.y - hh - 9, Math.max(36, bx.w * 0.78), bx.hp, bx.maxHp, hasWeapon ? "#c084fc" : "#f59e0b");
+    }
+
+    function drawAlienMonster(c, en) {
+      c.save();
+      c.translate(en.x, en.y);
+      const fill = en.flash > 0 ? "#ffffff" : en.color;
+
+      if (en.type === "sprinter") {
+        c.fillStyle = "rgba(254, 240, 138, 0.55)";
+        c.beginPath();
+        c.ellipse(-en.r * 0.9, -2, en.r * 0.55, en.r * 0.3, -0.35, 0, Math.PI * 2);
+        c.ellipse(en.r * 0.9, -2, en.r * 0.55, en.r * 0.3, 0.35, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = fill;
+        c.strokeStyle = "#fef9c3";
+        c.lineWidth = 1.8;
+        c.beginPath();
+        c.ellipse(0, 0, en.r * 0.78, en.r * 1.05, 0, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.strokeStyle = "#fde047";
+        c.lineWidth = 2.2;
+        c.beginPath();
+        c.moveTo(-4, en.r * 0.8);
+        c.lineTo(-7, en.r * 1.25);
+        c.moveTo(4, en.r * 0.8);
+        c.lineTo(7, en.r * 1.25);
+        c.stroke();
+      } else if (en.type === "zigzag") {
+        c.strokeStyle = fill;
+        c.lineWidth = 2.4;
+        for (let tIdx = -1; tIdx <= 1; tIdx++) {
+          c.beginPath();
+          c.moveTo(tIdx * 5, en.r * 0.3);
+          c.lineTo(tIdx * 8 + Math.sin((en.phase || 0) + tIdx) * 3, en.r * 1.15);
+          c.stroke();
+        }
+        c.fillStyle = fill;
+        c.strokeStyle = "#e0f2fe";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(0, -2, en.r * 0.88, Math.PI, 0);
+        c.lineTo(en.r * 0.88, en.r * 0.45);
+        c.lineTo(-en.r * 0.88, en.r * 0.45);
+        c.closePath();
+        c.fill();
+        c.stroke();
+      } else if (en.type === "shield") {
+        c.fillStyle = "#e2e8f0";
+        c.beginPath();
+        c.moveTo(-en.r * 0.65, -en.r * 0.6);
+        c.lineTo(-en.r * 1.05, -en.r * 1.2);
+        c.lineTo(-en.r * 0.25, -en.r * 0.85);
+        c.moveTo(en.r * 0.65, -en.r * 0.6);
+        c.lineTo(en.r * 1.05, -en.r * 1.2);
+        c.lineTo(en.r * 0.25, -en.r * 0.85);
+        c.fill();
+        c.fillStyle = fill;
+        c.strokeStyle = "#e9d5ff";
+        c.lineWidth = 2.4;
+        c.beginPath();
+        c.roundRect(-en.r * 0.92, -en.r * 0.82, en.r * 1.84, en.r * 1.64, 7);
+        c.fill();
+        c.stroke();
+      } else if (en.type === "boss") {
+        c.fillStyle = "#fecaca";
+        c.beginPath();
+        c.moveTo(-en.r * 0.6, -en.r * 0.7);
+        c.lineTo(-en.r * 1.15, -en.r * 1.25);
+        c.lineTo(-en.r * 0.2, -en.r * 0.9);
+        c.moveTo(en.r * 0.6, -en.r * 0.7);
+        c.lineTo(en.r * 1.15, -en.r * 1.25);
+        c.lineTo(en.r * 0.2, -en.r * 0.9);
+        c.fill();
+        c.fillStyle = fill;
+        c.strokeStyle = "#fecaca";
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(0, 0, en.r, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = "#ffffff";
+        for (const fx of [-10, 0, 10]) {
+          c.beginPath();
+          c.moveTo(fx - 3, en.r * 0.35);
+          c.lineTo(fx + 3, en.r * 0.35);
+          c.lineTo(fx, en.r * 0.68);
+          c.closePath();
+          c.fill();
+        }
+      } else {
+        c.strokeStyle = "#bbf7d0";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.moveTo(-5, -en.r * 0.75);
+        c.lineTo(-9, -en.r * 1.25);
+        c.moveTo(5, -en.r * 0.75);
+        c.lineTo(9, -en.r * 1.25);
+        c.stroke();
+        c.fillStyle = fill;
+        c.strokeStyle = "#dcfce7";
+        c.lineWidth = 2;
+        c.beginPath();
+        c.arc(0, 0, en.r, 0, Math.PI * 2);
+        c.fill();
+        c.stroke();
+        c.fillStyle = "#064e3b";
+        c.fillRect(-6, 4, 12, 3);
+      }
+
+      c.fillStyle = en.type === "boss" || en.type === "sprinter" ? "#fef08a" : "#0f172a";
+      if (en.type === "zigzag") {
+        c.beginPath();
+        c.arc(0, -1, 4.2, 0, Math.PI * 2);
+        c.fill();
+        c.fillStyle = "#ef4444";
+        c.beginPath();
+        c.arc(0, -1, 1.8, 0, Math.PI * 2);
+        c.fill();
+      } else {
+        const er = en.type === "boss" ? 4.2 : 2.6;
+        c.beginPath();
+        c.arc(-en.r * 0.35, -2, er, 0, Math.PI * 2);
+        c.arc(en.r * 0.35, -2, er, 0, Math.PI * 2);
+        c.fill();
+        if (en.type === "boss") {
+          c.beginPath();
+          c.arc(0, -en.r * 0.35, 3.4, 0, Math.PI * 2);
+          c.fill();
+        }
+      }
+      c.restore();
+
+      drawHpBar(
+        c,
+        en.x,
+        en.y - en.r - 12,
+        en.type === "boss" ? 68 : Math.max(26, en.r * 1.9),
+        en.hp,
+        en.maxHp,
+        en.type === "boss" ? "#ef4444" : en.color
+      );
+    }
+
+    function drawBuilderBridge(c) {
+      const g = getBridgeGeom();
+      drawBridgeSurface(c, -(builderScrollTime * BUILDER_PX_PER_SEC) % 48);
+
+      const baseY = getBuilderBaselineY();
+      // Horizontal timeline rulers every 1.0s
+      const minT = Math.max(0, Math.floor(builderScrollTime - 1));
+      const maxT = Math.min(60, Math.ceil(builderScrollTime + baseY / BUILDER_PX_PER_SEC + 1));
+      c.save();
+      for (let tMark = minT; tMark <= maxT; tMark += 1) {
+        const yMark = builderTimeToY(tMark);
+        if (yMark < 48 || yMark > h - 68) continue;
+        c.strokeStyle = tMark % 5 === 0 ? "rgba(56, 189, 248, 0.38)" : "rgba(148, 163, 184, 0.16)";
+        c.lineWidth = tMark % 5 === 0 ? 1.6 : 1;
+        c.beginPath();
+        c.moveTo(g.leftX, yMark);
+        c.lineTo(g.rightX, yMark);
+        c.stroke();
+        c.fillStyle = tMark % 5 === 0 ? "#38bdf8" : "#94a3b8";
+        c.font = "bold 10px monospace";
+        c.textAlign = "left";
+        c.textBaseline = "bottom";
+        c.fillText(`@${tMark.toFixed(1)}s`, g.leftX + 4, yMark - 2);
+      }
+
+      // Hero spawn line preview at bottom
+      c.strokeStyle = "rgba(74, 222, 128, 0.5)";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.moveTo(g.leftX, baseY);
+      c.lineTo(g.rightX, baseY);
+      c.stroke();
+      const petImg = api.getSprite("pet");
+      c.save();
+      c.translate(w * 0.5, baseY);
+      c.fillStyle = "rgba(15, 23, 42, 0.85)";
+      c.strokeStyle = "#38bdf8";
+      c.lineWidth = 2;
+      c.beginPath();
+      c.arc(0, 0, 16, 0, Math.PI * 2);
+      c.fill();
+      c.stroke();
+      if (petImg && petImg.complete && petImg.naturalWidth > 0) {
+        c.drawImage(petImg, -13, -13, 26, 26);
+      } else {
+        c.fillStyle = "#38bdf8";
+        c.beginPath();
+        c.arc(0, 0, 9, 0, Math.PI * 2);
+        c.fill();
+      }
+      c.restore();
+
+      // Render every placed event in builderLevel at its exact lane & scrolled Y
+      const evs = builderLevel ? builderLevel.events : [];
+      if (evs.length === 0) {
+        c.fillStyle = "rgba(148, 163, 184, 0.72)";
+        c.font = "bold 13px system-ui, sans-serif";
+        c.textAlign = "center";
+        c.fillText("Bridge is empty — tap any lane above to place items!", w * 0.5, Math.max(120, baseY - 120));
+      }
+
+      let curMult = 1;
+      for (let i = 0; i < evs.length; i++) {
+        const ev = evs[i];
+        if (ev.kind === "hp") {
+          curMult = ev.mult;
+        }
+        const ey = builderTimeToY(ev.t);
+        if (ey < 32 || ey > h - 55) continue;
+
+        if (ev.kind === "hp") {
+          c.fillStyle = "rgba(251, 191, 36, 0.18)";
+          c.fillRect(g.leftX, ey - 10, g.bridgeW, 20);
+          c.fillStyle = "#fbbf24";
+          c.font = "bold 11px system-ui, sans-serif";
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          c.fillText(`📈 Enemy HP ×${Number(ev.mult).toFixed(1)} from here`, w * 0.5, ey);
+          continue;
+        }
+
+        const ex = laneToX(ev.lane);
+        if (ev.kind === "gate" || ev.kind === "sub") {
+          const sym = ev.op === "*" ? "×" : ev.op === "/" ? "÷" : ev.op === "-" ? "−" : "+";
+          drawMathOvalGate(c, { x: ex, y: ey, w: g.laneW - 10, kind: ev.kind, label: `${sym}${ev.val}` });
+        } else if (ev.kind === "box" || ev.kind === "weapon") {
+          const propKind = ev.kind === "weapon" ? "weapon-crate" : (ev.prop || "barrel");
+          const dropVal = ev.kind === "weapon" ? `weapon:${ev.weaponId}` : (ev.drop || "none");
+          drawSceneryObstacle(c, {
+            x: ex,
+            y: ey,
+            w: propKind === "bus" || propKind === "car" ? g.laneW - 10 : g.laneW - 16,
+            h: propKind === "bus" ? 42 : 34,
+            hp: ev.hp,
+            maxHp: ev.hp,
+            prop: propKind,
+            drop: dropVal,
+            flash: 0
+          });
+        } else if (ev.kind === "wave") {
+          const sp = ENEMY_TYPES[ev.enemyType] || ENEMY_TYPES.grunt;
+          const scaledHp = Math.round((ev.hp || 12) * curMult);
+          drawAlienMonster(c, {
+            type: ev.enemyType,
+            x: ex,
+            y: ey,
+            r: sp.radius,
+            hp: scaledHp,
+            maxHp: scaledHp,
+            color: sp.color,
+            phase: 0,
+            flash: 0
+          });
+          if ((ev.count || 1) > 1) {
+            c.fillStyle = "#f8fafc";
+            c.font = "bold 10px system-ui, sans-serif";
+            c.textAlign = "center";
+            c.fillText(`×${ev.count}`, ex + sp.radius + 11, ey + 2);
+          }
+        }
+      }
+      c.restore();
+    }
+
+    function draw(c) {
+      api.drawStarfield(c, w, h, stars, (mode === "builder" ? builderScrollTime * 45 : elapsed * 45));
+      if (mode === "builder") {
+        drawBuilderBridge(c);
+        return;
+      }
+
+      const g = getBridgeGeom();
+      drawBridgeSurface(c, -scrollY);
 
       // Defense line
       c.strokeStyle = "rgba(56, 189, 248, 0.26)";
@@ -1114,167 +1719,8 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       c.lineTo(g.rightX, player.y + 18);
       c.stroke();
 
-      // Colorful Glowing Oval Math Portals (+ / × = Grow Army, − / ÷ = Lose Army)
-      const drawHpBar = (cx, topY, barW, hpVal, maxVal, fillCol) => {
-        const pctHp = Math.max(0, Math.min(1, hpVal / Math.max(1, maxVal)));
-        c.fillStyle = "rgba(2, 6, 23, 0.85)";
-        c.fillRect(cx - barW * 0.5, topY, barW, 7);
-        c.fillStyle = fillCol || "#ef4444";
-        c.fillRect(cx - barW * 0.5 + 1, topY + 1, (barW - 2) * pctHp, 5);
-        c.fillStyle = "#f8fafc";
-        c.font = "bold 9px system-ui, sans-serif";
-        c.textAlign = "center";
-        c.textBaseline = "bottom";
-        c.fillText(String(Math.ceil(hpVal)), cx, topY - 1);
-      };
-
-      for (let i = 0; i < gates.length; i++) {
-        const gt = gates[i];
-        const isGood = gt.kind === "gate";
-        c.save();
-        // Translucent colorful glowing oval
-        c.fillStyle = isGood ? "rgba(16, 185, 129, 0.34)" : "rgba(239, 68, 68, 0.36)";
-        c.strokeStyle = isGood ? "#4ade80" : "#f87171";
-        c.lineWidth = 3;
-        c.beginPath();
-        c.ellipse(gt.x, gt.y, gt.w * 0.47, 17, 0, 0, Math.PI * 2);
-        c.fill();
-        c.stroke();
-
-        c.strokeStyle = isGood ? "rgba(187, 247, 208, 0.65)" : "rgba(254, 202, 202, 0.65)";
-        c.lineWidth = 1.4;
-        c.beginPath();
-        c.ellipse(gt.x, gt.y, gt.w * 0.41, 12, 0, 0, Math.PI * 2);
-        c.stroke();
-
-        c.fillStyle = "#ffffff";
-        c.font = "bold 15px system-ui, sans-serif";
-        c.textAlign = "center";
-        c.textBaseline = "middle";
-        c.fillText(gt.label, gt.x, gt.y - 2);
-        c.fillStyle = isGood ? "#bbf7d0" : "#fecaca";
-        c.font = "bold 8px system-ui, sans-serif";
-        c.fillText(isGood ? "ARMY BOOST" : "DANGER", gt.x, gt.y + 10);
-        c.restore();
-      }
-
-      // Destructible Scenery Obstacles (Barrels, Fences, Walls, Wrecked Cars, Buses, Iron Gates, Weapon Lockers)
-      for (let i = 0; i < boxes.length; i++) {
-        const bx = boxes[i];
-        const hasWeapon = bx.drop.startsWith("weapon:");
-        const prop = bx.prop || "barrel";
-        c.save();
-        c.translate(bx.x, bx.y);
-        const hw = bx.w * 0.5;
-        const hh = bx.h * 0.5;
-
-        if (bx.flash > 0) {
-          c.fillStyle = "#fef08a";
-          c.beginPath();
-          c.roundRect(-hw, -hh, bx.w, bx.h, 6);
-          c.fill();
-        } else if (prop === "barrel") {
-          for (const dx of [-hw * 0.42, hw * 0.42]) {
-            c.fillStyle = "#dc2626";
-            c.strokeStyle = "#fca5a5";
-            c.lineWidth = 2;
-            c.beginPath();
-            c.ellipse(dx, 0, 12, 15, 0, 0, Math.PI * 2);
-            c.fill();
-            c.stroke();
-            c.fillStyle = "#facc15";
-            c.fillRect(dx - 9, -3, 18, 6);
-          }
-        } else if (prop === "fence") {
-          c.fillStyle = "#78350f";
-          c.fillRect(-hw, -4, bx.w, 8);
-          c.fillStyle = "#facc15";
-          for (let sx = -hw + 4; sx < hw - 4; sx += 14) {
-            c.fillRect(sx, -hh + 3, 7, bx.h - 6);
-          }
-          c.strokeStyle = "#0f172a";
-          c.lineWidth = 2;
-          c.strokeRect(-hw, -hh + 2, bx.w, bx.h - 4);
-        } else if (prop === "wall") {
-          c.fillStyle = "#64748b";
-          c.strokeStyle = "#cbd5e1";
-          c.lineWidth = 2;
-          c.fillRect(-hw, -hh + 3, bx.w, bx.h - 6);
-          c.strokeRect(-hw, -hh + 3, bx.w, bx.h - 6);
-          c.strokeStyle = "#334155";
-          c.beginPath();
-          c.moveTo(-hw, 0);
-          c.lineTo(hw, 0);
-          c.moveTo(0, -hh + 3);
-          c.lineTo(0, 0);
-          c.moveTo(-hw * 0.45, 0);
-          c.lineTo(-hw * 0.45, hh - 3);
-          c.moveTo(hw * 0.45, 0);
-          c.lineTo(hw * 0.45, hh - 3);
-          c.stroke();
-        } else if (prop === "car" || prop === "bus") {
-          const isBus = prop === "bus";
-          c.fillStyle = "#0f172a";
-          for (const wx of [-hw + 6, hw - 12]) {
-            c.fillRect(wx, -hh - 2, 6, 8);
-            c.fillRect(wx, hh - 6, 6, 8);
-          }
-          c.fillStyle = isBus ? "#ca8a04" : "#b45309";
-          c.strokeStyle = isBus ? "#fde047" : "#fb923c";
-          c.lineWidth = 2;
-          c.beginPath();
-          c.roundRect(-hw, -hh + 2, bx.w, bx.h - 4, 6);
-          c.fill();
-          c.stroke();
-          // Cracked windshield & roof detail
-          c.fillStyle = "#38bdf8";
-          c.fillRect(-hw + 8, -hh + 6, bx.w - 16, 7);
-          c.strokeStyle = "#0f172a";
-          c.beginPath();
-          c.moveTo(-6, -hh + 6);
-          c.lineTo(4, -hh + 13);
-          c.stroke();
-        } else if (prop === "gate") {
-          c.fillStyle = "#334155";
-          c.strokeStyle = "#94a3b8";
-          c.lineWidth = 2.5;
-          c.fillRect(-hw, -hh + 4, bx.w, bx.h - 8);
-          c.strokeRect(-hw, -hh + 4, bx.w, bx.h - 8);
-          for (let gx = -hw + 8; gx < hw; gx += 10) {
-            c.beginPath();
-            c.moveTo(gx, -hh + 4);
-            c.lineTo(gx, hh - 4);
-            c.stroke();
-          }
-        } else {
-          // Weapon Locker Crate
-          c.fillStyle = "#312e81";
-          c.strokeStyle = "#c084fc";
-          c.lineWidth = 2.5;
-          c.beginPath();
-          c.roundRect(-hw, -hh, bx.w, bx.h, 7);
-          c.fill();
-          c.stroke();
-        }
-
-        if (hasWeapon) {
-          const wSpec = WEAPONS[bx.drop.slice(7)];
-          c.fillStyle = "#ffffff";
-          c.font = "15px system-ui, sans-serif";
-          c.textAlign = "center";
-          c.textBaseline = "middle";
-          c.fillText(wSpec ? wSpec.icon : "🔫", 0, 1);
-        } else if (bx.drop.startsWith("squad:")) {
-          c.fillStyle = "#4ade80";
-          c.font = "bold 10px system-ui, sans-serif";
-          c.textAlign = "center";
-          c.textBaseline = "middle";
-          c.fillText(`+${bx.drop.slice(7)} ARMY`, 0, 1);
-        }
-        c.restore();
-
-        drawHpBar(bx.x, bx.y - hh - 9, Math.max(36, bx.w * 0.78), bx.hp, bx.maxHp, hasWeapon ? "#c084fc" : "#f59e0b");
-      }
+      for (let i = 0; i < gates.length; i++) drawMathOvalGate(c, gates[i]);
+      for (let i = 0; i < boxes.length; i++) drawSceneryObstacle(c, boxes[i]);
 
       // Collectible drops (Weapons or +Army Reinforcements)
       for (let i = 0; i < drops.length; i++) {
@@ -1297,156 +1743,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         c.restore();
       }
 
-      // 5 Expressive Alien Enemy Types + Health Bars
-      for (let i = 0; i < enemies.length; i++) {
-        const en = enemies[i];
-        c.save();
-        c.translate(en.x, en.y);
-        const fill = en.flash > 0 ? "#ffffff" : en.color;
-
-        if (en.type === "sprinter") {
-          // Zapper Bug: wings + segmented body + pincers + glowing eyes
-          c.fillStyle = "rgba(254, 240, 138, 0.55)";
-          c.beginPath();
-          c.ellipse(-en.r * 0.9, -2, en.r * 0.55, en.r * 0.3, -0.35, 0, Math.PI * 2);
-          c.ellipse(en.r * 0.9, -2, en.r * 0.55, en.r * 0.3, 0.35, 0, Math.PI * 2);
-          c.fill();
-          c.fillStyle = fill;
-          c.strokeStyle = "#fef9c3";
-          c.lineWidth = 1.8;
-          c.beginPath();
-          c.ellipse(0, 0, en.r * 0.78, en.r * 1.05, 0, 0, Math.PI * 2);
-          c.fill();
-          c.stroke();
-          // Pincer mandibles pointing down toward player
-          c.strokeStyle = "#fde047";
-          c.lineWidth = 2.2;
-          c.beginPath();
-          c.moveTo(-4, en.r * 0.8);
-          c.lineTo(-7, en.r * 1.25);
-          c.moveTo(4, en.r * 0.8);
-          c.lineTo(7, en.r * 1.25);
-          c.stroke();
-        } else if (en.type === "zigzag") {
-          // Void Squid: dome + waving tentacles
-          c.strokeStyle = fill;
-          c.lineWidth = 2.4;
-          for (let tIdx = -1; tIdx <= 1; tIdx++) {
-            c.beginPath();
-            c.moveTo(tIdx * 5, en.r * 0.3);
-            c.lineTo(tIdx * 8 + Math.sin(en.phase + tIdx) * 3, en.r * 1.15);
-            c.stroke();
-          }
-          c.fillStyle = fill;
-          c.strokeStyle = "#e0f2fe";
-          c.lineWidth = 2;
-          c.beginPath();
-          c.arc(0, -2, en.r * 0.88, Math.PI, 0);
-          c.lineTo(en.r * 0.88, en.r * 0.45);
-          c.lineTo(-en.r * 0.88, en.r * 0.45);
-          c.closePath();
-          c.fill();
-          c.stroke();
-        } else if (en.type === "shield") {
-          // Cyber Brute: horned armored monster
-          c.fillStyle = "#e2e8f0";
-          c.beginPath();
-          c.moveTo(-en.r * 0.65, -en.r * 0.6);
-          c.lineTo(-en.r * 1.05, -en.r * 1.2);
-          c.lineTo(-en.r * 0.25, -en.r * 0.85);
-          c.moveTo(en.r * 0.65, -en.r * 0.6);
-          c.lineTo(en.r * 1.05, -en.r * 1.2);
-          c.lineTo(en.r * 0.25, -en.r * 0.85);
-          c.fill();
-          c.fillStyle = fill;
-          c.strokeStyle = "#e9d5ff";
-          c.lineWidth = 2.4;
-          c.beginPath();
-          c.roundRect(-en.r * 0.92, -en.r * 0.82, en.r * 1.84, en.r * 1.64, 7);
-          c.fill();
-          c.stroke();
-        } else if (en.type === "boss") {
-          // Alien Mothership / War Boss: twin war horns, armored skull plates, 3 eyes & fangs
-          c.fillStyle = "#fecaca";
-          c.beginPath();
-          c.moveTo(-en.r * 0.6, -en.r * 0.7);
-          c.lineTo(-en.r * 1.15, -en.r * 1.25);
-          c.lineTo(-en.r * 0.2, -en.r * 0.9);
-          c.moveTo(en.r * 0.6, -en.r * 0.7);
-          c.lineTo(en.r * 1.15, -en.r * 1.25);
-          c.lineTo(en.r * 0.2, -en.r * 0.9);
-          c.fill();
-          c.fillStyle = fill;
-          c.strokeStyle = "#fecaca";
-          c.lineWidth = 3;
-          c.beginPath();
-          c.arc(0, 0, en.r, 0, Math.PI * 2);
-          c.fill();
-          c.stroke();
-          // Fangs
-          c.fillStyle = "#ffffff";
-          for (const fx of [-10, 0, 10]) {
-            c.beginPath();
-            c.moveTo(fx - 3, en.r * 0.35);
-            c.lineTo(fx + 3, en.r * 0.35);
-            c.lineTo(fx, en.r * 0.68);
-            c.closePath();
-            c.fill();
-          }
-        } else {
-          // Slime Alien Grunt: antennae + lumpy alien head + toothy grin
-          c.strokeStyle = "#bbf7d0";
-          c.lineWidth = 2;
-          c.beginPath();
-          c.moveTo(-5, -en.r * 0.75);
-          c.lineTo(-9, -en.r * 1.25);
-          c.moveTo(5, -en.r * 0.75);
-          c.lineTo(9, -en.r * 1.25);
-          c.stroke();
-          c.fillStyle = fill;
-          c.strokeStyle = "#dcfce7";
-          c.lineWidth = 2;
-          c.beginPath();
-          c.arc(0, 0, en.r, 0, Math.PI * 2);
-          c.fill();
-          c.stroke();
-          c.fillStyle = "#064e3b";
-          c.fillRect(-6, 4, 12, 3);
-        }
-
-        // Alien glowing eyes
-        c.fillStyle = en.type === "boss" || en.type === "sprinter" ? "#fef08a" : "#0f172a";
-        if (en.type === "zigzag") {
-          c.beginPath();
-          c.arc(0, -1, 4.2, 0, Math.PI * 2);
-          c.fill();
-          c.fillStyle = "#ef4444";
-          c.beginPath();
-          c.arc(0, -1, 1.8, 0, Math.PI * 2);
-          c.fill();
-        } else {
-          const er = en.type === "boss" ? 4.2 : 2.6;
-          c.beginPath();
-          c.arc(-en.r * 0.35, -2, er, 0, Math.PI * 2);
-          c.arc(en.r * 0.35, -2, er, 0, Math.PI * 2);
-          c.fill();
-          if (en.type === "boss") {
-            c.beginPath();
-            c.arc(0, -en.r * 0.35, 3.4, 0, Math.PI * 2);
-            c.fill();
-          }
-        }
-        c.restore();
-
-        drawHpBar(
-          en.x,
-          en.y - en.r - 12,
-          en.type === "boss" ? 68 : Math.max(26, en.r * 1.9),
-          en.hp,
-          en.maxHp,
-          en.type === "boss" ? "#ef4444" : en.color
-        );
-      }
+      for (let i = 0; i < enemies.length; i++) drawAlienMonster(c, enemies[i]);
 
       // Bullets
       for (let i = 0; i < bullets.length; i++) {
@@ -1582,6 +1879,19 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       c.fillStyle = "#38bdf8";
       c.fillRect(22, 38, (w - 44) * pct, 5);
 
+      if (restartBtnRect) {
+        c.fillStyle = "rgba(30, 41, 59, 0.92)";
+        c.strokeStyle = "#4ade80";
+        c.lineWidth = 1.5;
+        c.beginPath();
+        c.roundRect(restartBtnRect.x, restartBtnRect.y, restartBtnRect.w, restartBtnRect.h, 8);
+        c.fill();
+        c.stroke();
+        c.fillStyle = "#f8fafc";
+        c.font = "bold 11px system-ui, sans-serif";
+        c.textAlign = "center";
+        c.fillText("↻ Restart", restartBtnRect.x + restartBtnRect.w * 0.5, restartBtnRect.y + 12);
+      }
       if (editBtnRect) {
         c.fillStyle = "rgba(30, 41, 59, 0.92)";
         c.strokeStyle = "#38bdf8";
@@ -1602,10 +1912,23 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       w = newW;
       h = newH;
       if (player) player.y = Math.max(200, h - 78);
-      if (cameFromBuilder) editBtnRect = { x: w - 84, y: 58, w: 72, h: 24 };
+      if (cameFromBuilder) {
+        editBtnRect = { x: w - 76, y: 58, w: 64, h: 24 };
+        restartBtnRect = { x: w - 154, y: 58, w: 72, h: 24 };
+      }
     }
 
     function onKeyDown(key) {
+      if (mode === "builder") {
+        if (key === "ArrowUp" || key === "w" || key === "W") {
+          builderScrollTime = Math.min(50, Number((builderScrollTime + 1.5).toFixed(1)));
+          refreshBuilderHudSummary();
+        } else if (key === "ArrowDown" || key === "s" || key === "S") {
+          builderScrollTime = Math.max(0, Number((builderScrollTime - 1.5).toFixed(1)));
+          refreshBuilderHudSummary();
+        }
+        return;
+      }
       if (key === "ArrowLeft" || key === "a" || key === "A") keys.left = true;
       if (key === "ArrowRight" || key === "d" || key === "D") keys.right = true;
     }
@@ -1615,8 +1938,42 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       if (key === "ArrowRight" || key === "d" || key === "D") keys.right = false;
     }
 
+    function handleBridgeTap(x, y) {
+      const evs = builderLevel ? builderLevel.events : [];
+      for (let i = evs.length - 1; i >= 0; i--) {
+        const ev = evs[i];
+        const iy = builderTimeToY(ev.t);
+        if (ev.kind === "hp") {
+          if (Math.abs(y - iy) <= 14) {
+            openInspectModal(i);
+            return;
+          }
+          continue;
+        }
+        const ix = laneToX(ev.lane);
+        if (Math.abs(x - ix) <= 44 && Math.abs(y - iy) <= 22) {
+          openInspectModal(i);
+          return;
+        }
+      }
+      openPlaceWizard(xToLane(x), builderYToTime(y));
+    }
+
     function onPointerDown(x, y) {
-      if (mode === "builder") return;
+      if (mode === "builder") {
+        builderDrag = { x, y, startTime: builderScrollTime, moved: false };
+        return;
+      }
+      if (
+        restartBtnRect &&
+        x >= restartBtnRect.x &&
+        x <= restartBtnRect.x + restartBtnRect.w &&
+        y >= restartBtnRect.y &&
+        y <= restartBtnRect.y + restartBtnRect.h
+      ) {
+        startLevel(builderLevel || activeLevel, true);
+        return;
+      }
       if (
         editBtnRect &&
         x >= editBtnRect.x &&
@@ -1631,12 +1988,32 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       targetX = x;
     }
 
-    function onPointerMove(x) {
-      if (mode === "builder" || !pointerActive) return;
+    function onPointerMove(x, y) {
+      if (mode === "builder") {
+        if (!builderDrag) return;
+        if (Math.hypot(x - builderDrag.x, y - builderDrag.y) > 10) {
+          builderDrag.moved = true;
+        }
+        if (builderDrag.moved) {
+          const deltaSec = (y - builderDrag.y) / BUILDER_PX_PER_SEC;
+          builderScrollTime = Math.max(0, Math.min(50, Number((builderDrag.startTime + deltaSec).toFixed(1))));
+          refreshBuilderHudSummary();
+        }
+        return;
+      }
+      if (!pointerActive) return;
       targetX = x;
     }
 
-    function onPointerUp() {
+    function onPointerUp(x, y) {
+      if (mode === "builder") {
+        const drag = builderDrag;
+        builderDrag = null;
+        if (drag && !drag.moved) {
+          handleBridgeTap(x !== undefined ? x : drag.x, y !== undefined ? y : drag.y);
+        }
+        return;
+      }
       pointerActive = false;
       targetX = null;
     }
@@ -1645,6 +2022,9 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       return {
         mode,
         levelId: activeLevel ? activeLevel.id : null,
+        builderEventCount: builderLevel ? builderLevel.events.length : 0,
+        builderScrollTime,
+        hasWizardOpen: Boolean(wizardBackdrop),
         playerX: player ? player.x : 0,
         squad: player ? player.squad : 0,
         weaponId: player ? player.weaponId : "blaster",
@@ -1672,7 +2052,8 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       onPointerMove,
       onPointerUp,
       getDebugState,
-      startCustomLevel: (lv) => startLevel(lv, true)
+      startCustomLevel: (lv) => startLevel(lv, true),
+      _testInspectWizardHtml: () => (wizardBackdrop ? wizardBackdrop.innerHTML : "")
     };
   }
 });

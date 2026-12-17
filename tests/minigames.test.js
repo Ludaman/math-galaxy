@@ -1090,17 +1090,30 @@ test("Gate Blitz enforces Test Lab gating, compact deterministic text levels, 5 
   };
   const bInst = blitzSpec.create(ctx, builderApi);
   bInst.init();
-  assert.equal(bInst.getDebugState().mode, "builder", "Builder scenario should open interactive Level Builder overlay");
+  assert.equal(bInst.getDebugState().mode, "builder", "Builder scenario should open visual tap-on-bridge builder");
+  assert.equal(bInst.getDebugState().builderEventCount, 0, "Builder should start with a blank mission bridge");
   const overlay = stageContainer.children[0];
-  assert(overlay && overlay.innerHTML.includes("gb-add-gate"), "Builder should include Multiplier Gate tool");
-  assert(overlay.innerHTML.includes("gb-add-sub"), "Builder should include Subtraction Field tool");
-  assert(overlay.innerHTML.includes("gb-add-box"), "Builder should include Roadblock Scenery tool");
-  assert(overlay.innerHTML.includes("gb-box-prop"), "Builder should include scenery prop selector");
-  assert(overlay.innerHTML.includes("gb-add-weapon"), "Builder should include Weapon Crate tool");
-  assert(overlay.innerHTML.includes("gb-add-wave"), "Builder should include Enemy Wave tool");
-  assert(overlay.innerHTML.includes("gb-add-hp"), "Builder should include Enemy HP Scaling tool");
-  assert(overlay.innerHTML.includes("gb-export-btn"), "Builder should include Export Text button");
-  assert(overlay.innerHTML.includes("gb-playtest-btn"), "Builder should include Playtest button");
+  assert(overlay && overlay.innerHTML.includes("gb-playtest-btn"), "Builder HUD should include Playtest button");
+  assert(overlay.innerHTML.includes("gb-restart-builder-btn"), "Builder HUD should include Reset button");
+  assert(overlay.innerHTML.includes("gb-time-scrubber"), "Builder HUD should include timeline scrubber");
+  assert(overlay.innerHTML.includes("gb-io-toggle-btn"), "Builder HUD should include Save/Load/Text button");
+
+  // Dragging vertically scrolls timeline cleanly; tapping empty bridge opens step-by-step wizard
+  bInst.onPointerDown(190, 220);
+  bInst.onPointerMove(190, 368);
+  bInst.onPointerUp(190, 368);
+  assert(bInst.getDebugState().builderScrollTime >= 1.5, `Vertical drag should scroll mission timeline (${bInst.getDebugState().builderScrollTime})`);
+
+  bInst.onPointerDown(85, 280);
+  bInst.onPointerUp(85, 280);
+  assert.equal(bInst.getDebugState().hasWizardOpen, true, "Tapping empty bridge lane should open placement wizard");
+  const wizHtml = bInst._testInspectWizardHtml();
+  assert(wizHtml.includes("gb-pick-math"), "Wizard step 1 should include Math Barrier choice");
+  assert(wizHtml.includes("gb-pick-scenery"), "Wizard step 1 should include Scenery Barrier choice");
+  assert(wizHtml.includes("gb-pick-bonus"), "Wizard step 1 should include Gun/Army Bonus choice");
+  assert(wizHtml.includes("gb-pick-enemy"), "Wizard step 1 should include Enemy Wave choice");
+  assert(wizHtml.includes("gb-pick-hp"), "Wizard step 1 should include HP Checkpoint choice");
+  bInst.draw(ctx);
   bInst.destroy();
 
   // Play through deterministic custom level from start to victory

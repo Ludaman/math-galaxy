@@ -46,10 +46,14 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     let boxes = [];
     let drops = [];
     let particles = [];
+    let debris = [];
+    let shockwaves = [];
+    let muzzleFlashes = [];
     let zaps = [];
     let floatTexts = [];
     let scrollY = 0;
     let elapsed = 0;
+    let shakeTime = 0;
     let nextEventIdx = 0;
     let currentHpMult = 1;
     let fireCooldown = 0;
@@ -68,6 +72,162 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     let restartBtnRect = null;
 
     const BUILDER_PX_PER_SEC = 74;
+
+    const toSvgStamp = (wPx, hPx, body) => {
+      if (typeof Image === "undefined") return null;
+      const img = new Image();
+      img.src =
+        "data:image/svg+xml;charset=utf-8," +
+        encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="${wPx}" height="${hPx}" viewBox="0 0 ${wPx} ${hPx}">${body}</svg>`
+        );
+      return img;
+    };
+
+    const ALIEN_STAMPS = (function buildGateAlienStamps() {
+      if (typeof Image === "undefined") return null;
+      const mkPair = (fn) => [toSvgStamp(96, 96, fn(0)), toSvgStamp(96, 96, fn(1))];
+      return {
+        grunt: mkPair((f) => {
+          const s = f === 0 ? -4 : 4;
+          return `
+            <defs><radialGradient id="ag" cx="40%" cy="30%" r="68%"><stop offset="0%" stop-color="#bbf7d0"/><stop offset="58%" stop-color="#22c55e"/><stop offset="100%" stop-color="#14532d"/></radialGradient></defs>
+            <path d="M32 66 Q24 82 ${20 + s} 87 M64 66 Q72 82 ${76 - s} 87" stroke="#15803d" stroke-width="7" stroke-linecap="round" fill="none"/>
+            <path d="M34 26 Q24 10 ${20 - s} 8 M62 26 Q72 10 ${76 + s} 8" stroke="#86efac" stroke-width="4" stroke-linecap="round" fill="none"/>
+            <circle cx="${20 - s}" cy="8" r="4.5" fill="#fde047"/><circle cx="${76 + s}" cy="8" r="4.5" fill="#fde047"/>
+            <ellipse cx="48" cy="49" rx="28" ry="26" fill="url(#ag)" stroke="#dcfce7" stroke-width="2.5"/>
+            <ellipse cx="38" cy="36" rx="10" ry="5" fill="#ffffff" opacity="0.28" transform="rotate(-16 38 36)"/>
+            <ellipse cx="37" cy="45" rx="7" ry="8" fill="#020617" stroke="#fef08a" stroke-width="1.5"/>
+            <ellipse cx="59" cy="45" rx="7" ry="8" fill="#020617" stroke="#fef08a" stroke-width="1.5"/>
+            <circle cx="39" cy="44" r="2.6" fill="#fef08a"/><circle cx="61" cy="44" r="2.6" fill="#fef08a"/>
+            <path d="M34 60 Q48 67 62 60" stroke="#052e16" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+            <polygon points="39,61 43,67 46,62" fill="#ffffff"/><polygon points="50,62 53,67 57,61" fill="#ffffff"/>
+          `;
+        }),
+        sprinter: mkPair((f) => {
+          const rot = f === 0 ? 15 : -10;
+          return `
+            <defs><linearGradient id="as" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fef08a"/><stop offset="55%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#78350f"/></linearGradient></defs>
+            <ellipse cx="21" cy="44" rx="18" ry="8" fill="#fef9c3" opacity="0.6" transform="rotate(${-22 + rot} 21 44)"/>
+            <ellipse cx="75" cy="44" rx="18" ry="8" fill="#fef9c3" opacity="0.6" transform="rotate(${22 - rot} 75 44)"/>
+            <ellipse cx="48" cy="48" rx="18" ry="28" fill="url(#as)" stroke="#fef9c3" stroke-width="2.5"/>
+            <path d="M34 40 L62 40 M35 55 L61 55" stroke="#78350f" stroke-width="2.5"/>
+            <path d="M38 72 L30 88 M58 72 L66 88" stroke="#fde047" stroke-width="4.5" stroke-linecap="round"/>
+            <circle cx="40" cy="54" r="5" fill="#dc2626" stroke="#fef08a" stroke-width="1.5"/>
+            <circle cx="56" cy="54" r="5" fill="#dc2626" stroke="#fef08a" stroke-width="1.5"/>
+            <circle cx="41" cy="53" r="1.8" fill="#ffffff"/><circle cx="57" cy="53" r="1.8" fill="#ffffff"/>
+          `;
+        }),
+        zigzag: mkPair((f) => {
+          const sway = f === 0 ? -5 : 5;
+          return `
+            <defs><radialGradient id="az" cx="45%" cy="30%" r="65%"><stop offset="0%" stop-color="#e0f2fe"/><stop offset="55%" stop-color="#0284c7"/><stop offset="100%" stop-color="#0c4a6e"/></radialGradient></defs>
+            <path d="M32 56 Q${24 + sway} 75 28 88 M48 58 Q${48 - sway} 78 48 90 M64 56 Q${72 + sway} 75 68 88" stroke="#38bdf8" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+            <path d="M22 54 C22 18 74 18 74 54 L66 62 L30 62 Z" fill="url(#az)" stroke="#bae6fd" stroke-width="2.4"/>
+            <circle cx="48" cy="40" r="11" fill="#0f172a" stroke="#7dd3fc" stroke-width="2"/>
+            <circle cx="48" cy="40" r="5" fill="#f43f5e"/><circle cx="46" cy="38" r="2" fill="#ffffff"/>
+          `;
+        }),
+        shield: mkPair((f) => {
+          const st = f === 0 ? 3 : -3;
+          return `
+            <defs><linearGradient id="ash" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#d8b4fe"/><stop offset="55%" stop-color="#7e22ce"/><stop offset="100%" stop-color="#3b0764"/></linearGradient></defs>
+            <rect x="24" y="${66 + st}" width="16" height="16" rx="5" fill="#581c87" stroke="#d8b4fe" stroke-width="2"/>
+            <rect x="56" y="${66 - st}" width="16" height="16" rx="5" fill="#581c87" stroke="#d8b4fe" stroke-width="2"/>
+            <polygon points="28,32 10,12 34,22" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+            <polygon points="68,32 86,12 62,22" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+            <rect x="16" y="24" width="64" height="50" rx="15" fill="url(#ash)" stroke="#e9d5ff" stroke-width="2.8"/>
+            <path d="M26 36 L70 36 L64 49 L32 49 Z" fill="#1e1b4b" stroke="#f0abfc" stroke-width="1.5"/>
+            <ellipse cx="38" cy="42" rx="5" ry="3" fill="#f43f5e"/><ellipse cx="58" cy="42" rx="5" ry="3" fill="#f43f5e"/>
+            <circle cx="48" cy="60" r="6" fill="#38bdf8" stroke="#e0f2fe" stroke-width="2"/>
+          `;
+        }),
+        boss: mkPair((f) => {
+          const glow = f === 0 ? "#ef4444" : "#f97316";
+          return `
+            <defs><radialGradient id="ab" cx="45%" cy="32%" r="65%"><stop offset="0%" stop-color="#fca5a5"/><stop offset="50%" stop-color="#dc2626"/><stop offset="100%" stop-color="#450a0a"/></radialGradient></defs>
+            <polygon points="26,28 6,6 38,18" fill="#fef2f2" stroke="#fca5a5" stroke-width="2"/>
+            <polygon points="70,28 90,6 58,18" fill="#fef2f2" stroke="#fca5a5" stroke-width="2"/>
+            <circle cx="48" cy="50" r="35" fill="url(#ab)" stroke="#fecaca" stroke-width="3"/>
+            <path d="M24 38 Q48 26 72 38" stroke="#7f1d1d" stroke-width="4" fill="none"/>
+            <circle cx="34" cy="45" r="5.5" fill="#fef08a" stroke="#450a0a" stroke-width="1.5"/>
+            <circle cx="62" cy="45" r="5.5" fill="#fef08a" stroke="#450a0a" stroke-width="1.5"/>
+            <circle cx="48" cy="34" r="4.5" fill="${glow}" stroke="#fef08a" stroke-width="1.5"/>
+            <path d="M30 62 Q48 74 66 62 Z" fill="#1e1b4b"/>
+            <polygon points="34,63 39,71 43,63" fill="#ffffff"/><polygon points="45,64 48,72 51,64" fill="#ffffff"/><polygon points="53,63 57,71 62,63" fill="#ffffff"/>
+          `;
+        })
+      };
+    })();
+
+    // Pre-baked 2.5D extruded roadblock scenery props (drop shadow + front thickness + metallic/glass sheen)
+    const PROP_STAMPS = (function buildPropStamps() {
+      if (typeof Image === "undefined") return null;
+      return {
+        barrel: toSvgStamp(128, 80, `
+          <defs><linearGradient id="pb" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#991b1b"/><stop offset="40%" stop-color="#ef4444"/><stop offset="100%" stop-color="#7f1d1d"/></linearGradient></defs>
+          <ellipse cx="42" cy="52" rx="22" ry="18" fill="#020617" opacity="0.55"/>
+          <ellipse cx="86" cy="52" rx="22" ry="18" fill="#020617" opacity="0.55"/>
+          <rect x="22" y="24" width="40" height="36" rx="10" fill="url(#pb)" stroke="#fca5a5" stroke-width="2.5"/>
+          <rect x="66" y="24" width="40" height="36" rx="10" fill="url(#pb)" stroke="#fca5a5" stroke-width="2.5"/>
+          <ellipse cx="42" cy="24" rx="20" ry="8" fill="#f87171" stroke="#fecaca" stroke-width="2"/>
+          <ellipse cx="86" cy="24" rx="20" ry="8" fill="#f87171" stroke="#fecaca" stroke-width="2"/>
+          <rect x="23" y="38" width="38" height="7" fill="#facc15"/><rect x="67" y="38" width="38" height="7" fill="#facc15"/>
+          <circle cx="48" cy="24" r="3" fill="#334155"/><circle cx="92" cy="24" r="3" fill="#334155"/>
+        `),
+        fence: toSvgStamp(128, 72, `
+          <rect x="10" y="42" width="108" height="18" rx="4" fill="#020617" opacity="0.45"/>
+          <rect x="10" y="20" width="108" height="28" rx="4" fill="#78350f" stroke="#451a03" stroke-width="2"/>
+          <polygon points="16,20 34,20 26,48 8,48" fill="#facc15"/><polygon points="48,20 66,20 58,48 40,48" fill="#facc15"/>
+          <polygon points="80,20 98,20 90,48 72,48" fill="#facc15"/><polygon points="108,20 118,20 114,48 100,48" fill="#facc15"/>
+          <rect x="10" y="14" width="14" height="44" rx="3" fill="#94a3b8" stroke="#e2e8f0" stroke-width="1.5"/>
+          <rect x="104" y="14" width="14" height="44" rx="3" fill="#94a3b8" stroke="#e2e8f0" stroke-width="1.5"/>
+          <circle cx="17" cy="18" r="4" fill="#f97316"/><circle cx="111" cy="18" r="4" fill="#f97316"/>
+        `),
+        wall: toSvgStamp(128, 76, `
+          <defs><linearGradient id="pw" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#94a3b8"/><stop offset="60%" stop-color="#64748b"/><stop offset="100%" stop-color="#334155"/></linearGradient></defs>
+          <rect x="8" y="42" width="112" height="24" rx="4" fill="#1e293b" stroke="#475569" stroke-width="2"/>
+          <rect x="8" y="16" width="112" height="32" rx="4" fill="url(#pw)" stroke="#cbd5e1" stroke-width="2.2"/>
+          <path d="M8 32 H120 M42 16 V32 M84 16 V32 M26 32 V48 M64 32 V48 M102 32 V48" stroke="#334155" stroke-width="2.5"/>
+          <path d="M54 20 L62 29 L58 40" stroke="#0f172a" stroke-width="2" fill="none"/>
+        `),
+        car: toSvgStamp(136, 84, `
+          <defs><linearGradient id="pc" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fb923c"/><stop offset="65%" stop-color="#c2410c"/><stop offset="100%" stop-color="#7c2d12"/></linearGradient></defs>
+          <rect x="14" y="46" width="108" height="26" rx="8" fill="#020617" opacity="0.55"/>
+          <rect x="20" y="10" width="18" height="10" rx="3" fill="#0f172a"/><rect x="98" y="10" width="18" height="10" rx="3" fill="#0f172a"/>
+          <rect x="20" y="54" width="18" height="10" rx="3" fill="#0f172a"/><rect x="98" y="54" width="18" height="10" rx="3" fill="#0f172a"/>
+          <rect x="14" y="16" width="108" height="44" rx="10" fill="url(#pc)" stroke="#fed7aa" stroke-width="2.4"/>
+          <rect x="34" y="21" width="52" height="32" rx="6" fill="#9a3412" stroke="#fdba74" stroke-width="1.5"/>
+          <polygon points="82,23 98,25 98,51 82,53" fill="#38bdf8" stroke="#0f172a" stroke-width="1.5"/>
+          <path d="M84 27 L94 38 L88 47" stroke="#ffffff" stroke-width="2" fill="none" opacity="0.8"/>
+          <rect x="115" y="20" width="7" height="10" rx="2" fill="#fef08a"/><rect x="115" y="46" width="7" height="10" rx="2" fill="#fef08a"/>
+        `),
+        bus: toSvgStamp(144, 88, `
+          <defs><linearGradient id="pbu" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fde047"/><stop offset="65%" stop-color="#ca8a04"/><stop offset="100%" stop-color="#713f12"/></linearGradient></defs>
+          <rect x="10" y="48" width="124" height="28" rx="8" fill="#020617" opacity="0.58"/>
+          <rect x="20" y="10" width="20" height="10" rx="3" fill="#0f172a"/><rect x="102" y="10" width="20" height="10" rx="3" fill="#0f172a"/>
+          <rect x="20" y="58" width="20" height="10" rx="3" fill="#0f172a"/><rect x="102" y="58" width="20" height="10" rx="3" fill="#0f172a"/>
+          <rect x="10" y="15" width="124" height="49" rx="9" fill="url(#pbu)" stroke="#fef9c3" stroke-width="2.5"/>
+          <rect x="22" y="20" width="18" height="10" rx="2" fill="#1e293b"/><rect x="46" y="20" width="18" height="10" rx="2" fill="#1e293b"/><rect x="70" y="20" width="18" height="10" rx="2" fill="#1e293b"/>
+          <rect x="98" y="21" width="22" height="36" rx="4" fill="#38bdf8" stroke="#0f172a" stroke-width="2"/>
+          <rect x="34" y="34" width="16" height="16" rx="3" fill="#94a3b8" stroke="#e2e8f0" stroke-width="1.5"/>
+          <rect x="62" y="34" width="16" height="16" rx="3" fill="#94a3b8" stroke="#e2e8f0" stroke-width="1.5"/>
+        `),
+        gate: toSvgStamp(128, 76, `
+          <rect x="10" y="18" width="108" height="40" rx="6" fill="#1e293b" stroke="#94a3b8" stroke-width="2.6"/>
+          <path d="M26 18 V58 M42 18 V58 M58 18 V58 M74 18 V58 M90 18 V58 M106 18 V58" stroke="#64748b" stroke-width="3"/>
+          <rect x="44" y="26" width="40" height="24" rx="5" fill="#334155" stroke="#38bdf8" stroke-width="2"/>
+          <circle cx="20" cy="24" r="4" fill="#ef4444"/><circle cx="108" cy="24" r="4" fill="#ef4444"/>
+        `),
+        "weapon-crate": toSvgStamp(120, 80, `
+          <defs><linearGradient id="pwc" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#6d28d9"/><stop offset="65%" stop-color="#312e81"/><stop offset="100%" stop-color="#1e1b4b"/></linearGradient></defs>
+          <rect x="16" y="44" width="88" height="24" rx="8" fill="#020617" opacity="0.55"/>
+          <rect x="14" y="14" width="92" height="48" rx="10" fill="url(#pwc)" stroke="#c084fc" stroke-width="2.8"/>
+          <rect x="24" y="22" width="72" height="32" rx="6" fill="#1e1b4b" stroke="#a855f7" stroke-width="1.5"/>
+          <rect x="20" y="34" width="12" height="8" rx="2" fill="#38bdf8"/><rect x="88" y="34" width="12" height="8" rx="2" fill="#38bdf8"/>
+        `)
+      };
+    })();
 
     function cloneLevel(lv) {
       return LEVELS.parseLevelText(LEVELS.serializeLevelText(lv));
@@ -121,6 +281,25 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       return "C";
     }
 
+    function getHorizonY() {
+      return 54;
+    }
+
+    function getDepthScale(screenY) {
+      const hy = getHorizonY();
+      const baseY = mode === "builder" ? getBuilderBaselineY() : (player ? player.y : Math.max(200, h - 78));
+      const tY = Math.max(0, Math.min(1.12, (screenY - hy) / Math.max(120, baseY - hy)));
+      return 0.54 + 0.46 * tY;
+    }
+
+    function projectX(worldX, screenY) {
+      return w * 0.5 + (worldX - w * 0.5) * getDepthScale(screenY);
+    }
+
+    function unprojectX(screenX, screenY) {
+      return w * 0.5 + (screenX - w * 0.5) / Math.max(0.35, getDepthScale(screenY));
+    }
+
     function getBuilderBaselineY() {
       return Math.max(210, h - 102);
     }
@@ -156,10 +335,14 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       boxes = [];
       drops = [];
       particles = [];
+      debris = [];
+      shockwaves = [];
+      muzzleFlashes = [];
       zaps = [];
       floatTexts = [];
       scrollY = 0;
       elapsed = 0;
+      shakeTime = 0;
       nextEventIdx = 0;
       currentHpMult = 1;
       fireCooldown = 0.08;
@@ -975,11 +1158,34 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         if (isEnemy) {
           kills += 1;
           score += target.type === "boss" ? 250 : target.type === "shield" ? 45 : 20;
-          emitBurst(target.x, target.y, target.color, target.type === "boss" ? 22 : 7);
+          emitBurst(target.x, target.y, target.color, target.type === "boss" ? 24 : 9);
+          if (target.type === "boss" || target.type === "shield") {
+            shockwaves.push({ x: target.x, y: target.y, maxR: target.type === "boss" ? 90 : 48, color: target.color, life: 0.3, maxLife: 0.3 });
+            shakeTime = Math.max(shakeTime, target.type === "boss" ? 0.25 : 0.08);
+          }
         } else {
           cratesBroken += 1;
           score += 30;
-          emitBurst(target.x, target.y, "#fbbf24", 10);
+          emitBurst(target.x, target.y, "#fbbf24", 12);
+          shockwaves.push({ x: target.x, y: target.y, maxR: 52, color: "#fbbf24", life: 0.24, maxLife: 0.24 });
+          shakeTime = Math.max(shakeTime, 0.09);
+          const dColor = target.prop === "car" ? "#ea580c" : target.prop === "bus" ? "#eab308" : target.prop === "wall" ? "#94a3b8" : "#f87171";
+          for (let d = 0; d < 6; d++) {
+            const ang = rng() * Math.PI * 2;
+            const spd = 65 + rng() * 120;
+            debris.push({
+              x: target.x,
+              y: target.y,
+              vx: Math.cos(ang) * spd,
+              vy: Math.sin(ang) * spd - 35,
+              rot: rng() * Math.PI,
+              vrot: (rng() - 0.5) * 14,
+              size: 4 + rng() * 5,
+              color: dColor,
+              life: 0.55 + rng() * 0.25,
+              maxLife: 0.8
+            });
+          }
           if (target.drop && target.drop !== "none") {
             drops.push({
               x: target.x,
@@ -1038,6 +1244,14 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       for (let s = 0; s < slots.length; s++) {
         const sx = player.x + slots[s].ox;
         const sy = player.y + slots[s].oy - 14;
+        muzzleFlashes.push({
+          x: sx,
+          y: sy - 4,
+          color: spec.color,
+          r: s === 0 ? 11 : 7,
+          life: 0.07,
+          maxLife: 0.07
+        });
         if (spec.kind === "twin") {
           spawnBullet(sx - 5, sy, 0);
           spawnBullet(sx + 5, sy, 0);
@@ -1079,6 +1293,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     function update(dt) {
       if (mode === "builder" || over || !player || !activeLevel) return;
       elapsed += dt;
+      shakeTime = Math.max(0, shakeTime - dt);
       scrollY = (scrollY + BRIDGE_SCROLL_SPEED * dt) % 48;
       player.invuln = Math.max(0, player.invuln - dt);
 
@@ -1144,7 +1359,8 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
             if ((en.x - b.x) ** 2 + (en.y - b.y) ** 2 <= hitR * hitR) {
               b.hitIds.add(en);
               if (b.aoe > 0) {
-                emitBurst(b.x, b.y, b.color, 8);
+                emitBurst(b.x, b.y, b.color, 12);
+                shockwaves.push({ x: b.x, y: b.y, maxR: b.aoe, color: b.color, life: 0.25, maxLife: 0.25 });
                 for (let k = 0; k < enemies.length; k++) {
                   const other = enemies[k];
                   if (!other.dead && (other.x - b.x) ** 2 + (other.y - b.y) ** 2 <= (b.aoe + other.r) ** 2) {
@@ -1285,6 +1501,23 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         zaps[i].life -= dt;
         if (zaps[i].life <= 0) zaps.splice(i, 1);
       }
+      for (let i = debris.length - 1; i >= 0; i--) {
+        const db = debris[i];
+        db.x += db.vx * dt;
+        db.y += db.vy * dt;
+        db.vy += 220 * dt;
+        db.rot += db.vrot * dt;
+        db.life -= dt;
+        if (db.life <= 0) debris.splice(i, 1);
+      }
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        shockwaves[i].life -= dt;
+        if (shockwaves[i].life <= 0) shockwaves.splice(i, 1);
+      }
+      for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
+        muzzleFlashes[i].life -= dt;
+        if (muzzleFlashes[i].life <= 0) muzzleFlashes.splice(i, 1);
+      }
       for (let i = floatTexts.length - 1; i >= 0; i--) {
         floatTexts[i].y -= 28 * dt;
         floatTexts[i].life -= dt;
@@ -1303,39 +1536,86 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       }
     }
 
-    function drawBridgeSurface(c, dashOff) {
+    function drawBridgeSurface(c, scrollVal) {
       const g = getBridgeGeom();
-      c.save();
-      c.fillStyle = "rgba(15, 23, 42, 0.88)";
-      c.fillRect(g.leftX, 0, g.bridgeW, h);
+      const hy = getHorizonY();
+      const tlX = projectX(g.leftX, hy);
+      const trX = projectX(g.rightX, hy);
+      const blX = projectX(g.leftX, h);
+      const brX = projectX(g.rightX, h);
 
-      c.strokeStyle = "rgba(56, 189, 248, 0.5)";
-      c.lineWidth = 3;
+      c.save();
+      const roadGrad = c.createLinearGradient(0, hy, 0, h);
+      roadGrad.addColorStop(0, "rgba(6, 11, 26, 0.94)");
+      roadGrad.addColorStop(0.5, "rgba(15, 23, 42, 0.92)");
+      roadGrad.addColorStop(1, "rgba(24, 36, 66, 0.96)");
+      c.fillStyle = roadGrad;
       c.beginPath();
-      c.moveTo(g.leftX, 0);
-      c.lineTo(g.leftX, h);
-      c.moveTo(g.rightX, 0);
-      c.lineTo(g.rightX, h);
+      c.moveTo(tlX, hy);
+      c.lineTo(trX, hy);
+      c.lineTo(brX, h);
+      c.lineTo(blX, h);
+      c.closePath();
+      c.fill();
+
+      // Scrolling horizontal road deck seam lines & subtle perspective glow bands
+      const seamOffset = ((Number(scrollVal) || 0) % 48 + 48) % 48;
+      for (let sy = hy + seamOffset; sy < h; sy += 48) {
+        const sc = getDepthScale(sy);
+        c.strokeStyle = `rgba(56, 189, 248, ${(0.06 + sc * 0.08).toFixed(2)})`;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(projectX(g.leftX, sy), sy);
+        c.lineTo(projectX(g.rightX, sy), sy);
+        c.stroke();
+      }
+
+      // Steel trapezoid guardrails with glowing cyan trim
+      c.strokeStyle = "rgba(56, 189, 248, 0.72)";
+      c.lineWidth = 3.5;
+      c.beginPath();
+      c.moveTo(tlX, hy);
+      c.lineTo(blX, h);
+      c.moveTo(trX, hy);
+      c.lineTo(brX, h);
       c.stroke();
 
-      c.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      // Side rail guard lights
+      for (let sy = hy + 20 + (seamOffset % 48); sy < h; sy += 56) {
+        const rSize = 2.2 * getDepthScale(sy);
+        c.fillStyle = "#38bdf8";
+        c.beginPath();
+        c.arc(projectX(g.leftX, sy), sy, rSize, 0, Math.PI * 2);
+        c.arc(projectX(g.rightX, sy), sy, rSize, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      // Perspective lane dividers
+      c.strokeStyle = "rgba(148, 163, 184, 0.28)";
       c.lineWidth = 2;
-      c.setLineDash([20, 28]);
-      c.lineDashOffset = dashOff;
+      c.setLineDash([18, 22]);
+      c.lineDashOffset = -(Number(scrollVal) || 0);
       for (let lane = 1; lane <= 2; lane++) {
         const lx = g.leftX + g.laneW * lane;
         c.beginPath();
-        c.moveTo(lx, 0);
-        c.lineTo(lx, h);
+        c.moveTo(projectX(lx, hy), hy);
+        c.lineTo(projectX(lx, h), h);
         c.stroke();
       }
       c.setLineDash([]);
+
+      // Soft horizon atmospheric fade
+      const haze = c.createLinearGradient(0, hy, 0, hy + 46);
+      haze.addColorStop(0, "rgba(5, 9, 26, 0.85)");
+      haze.addColorStop(1, "rgba(5, 9, 26, 0)");
+      c.fillStyle = haze;
+      c.fillRect(0, hy, w, 46);
       c.restore();
     }
 
     function drawHpBar(c, cx, topY, barW, hpVal, maxVal, fillCol) {
       const pctHp = Math.max(0, Math.min(1, hpVal / Math.max(1, maxVal)));
-      c.fillStyle = "rgba(2, 6, 23, 0.85)";
+      c.fillStyle = "rgba(2, 6, 23, 0.88)";
       c.fillRect(cx - barW * 0.5, topY, barW, 7);
       c.fillStyle = fillCol || "#ef4444";
       c.fillRect(cx - barW * 0.5 + 1, topY + 1, (barW - 2) * pctHp, 5);
@@ -1347,124 +1627,66 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     }
 
     function drawMathOvalGate(c, gt) {
+      const sc = getDepthScale(gt.y);
+      const px = projectX(gt.x, gt.y);
+      const py = gt.y;
       const isGood = gt.kind === "gate";
+      const rx = gt.w * 0.46 * sc;
+      const ry = Math.max(10, 17 * sc);
+
       c.save();
       c.fillStyle = isGood ? "rgba(16, 185, 129, 0.34)" : "rgba(239, 68, 68, 0.36)";
       c.strokeStyle = isGood ? "#4ade80" : "#f87171";
-      c.lineWidth = 3;
+      c.lineWidth = Math.max(1.8, 3 * sc);
       c.beginPath();
-      c.ellipse(gt.x, gt.y, gt.w * 0.47, 17, 0, 0, Math.PI * 2);
+      c.ellipse(px, py, rx, ry, 0, 0, Math.PI * 2);
       c.fill();
       c.stroke();
 
-      c.strokeStyle = isGood ? "rgba(187, 247, 208, 0.65)" : "rgba(254, 202, 202, 0.65)";
-      c.lineWidth = 1.4;
+      c.strokeStyle = isGood ? "rgba(187, 247, 208, 0.72)" : "rgba(254, 202, 202, 0.72)";
+      c.lineWidth = 1.3;
       c.beginPath();
-      c.ellipse(gt.x, gt.y, gt.w * 0.41, 12, 0, 0, Math.PI * 2);
+      c.ellipse(px, py, rx * 0.86, ry * 0.72, 0, 0, Math.PI * 2);
       c.stroke();
 
       c.fillStyle = "#ffffff";
-      c.font = "bold 15px system-ui, sans-serif";
+      c.font = `bold ${Math.max(11, Math.round(15 * sc))}px system-ui, sans-serif`;
       c.textAlign = "center";
       c.textBaseline = "middle";
-      c.fillText(gt.label, gt.x, gt.y - 2);
+      c.fillText(gt.label, px, py - 2 * sc);
       c.fillStyle = isGood ? "#bbf7d0" : "#fecaca";
-      c.font = "bold 8px system-ui, sans-serif";
-      c.fillText(isGood ? "ARMY BOOST" : "DANGER", gt.x, gt.y + 10);
+      c.font = `bold ${Math.max(7, Math.round(8 * sc))}px system-ui, sans-serif`;
+      c.fillText(isGood ? "ARMY BOOST" : "DANGER", px, py + 9 * sc);
       c.restore();
     }
 
     function drawSceneryObstacle(c, bx) {
+      const sc = getDepthScale(bx.y);
+      const px = projectX(bx.x, bx.y);
+      const py = bx.y;
       const hasWeapon = bx.drop.startsWith("weapon:");
       const prop = bx.prop || "barrel";
-      c.save();
-      c.translate(bx.x, bx.y);
-      const hw = bx.w * 0.5;
-      const hh = bx.h * 0.5;
+      const drawW = bx.w * sc;
+      const drawH = bx.h * sc;
+      const hw = drawW * 0.5;
+      const hh = drawH * 0.5;
 
+      c.save();
+      c.translate(px, py);
+      const stamp = PROP_STAMPS && PROP_STAMPS[prop];
       if (bx.flash > 0) {
         c.fillStyle = "#fef08a";
         c.beginPath();
-        c.roundRect(-hw, -hh, bx.w, bx.h, 6);
+        c.roundRect(-hw, -hh, drawW, drawH, 6 * sc);
         c.fill();
-      } else if (prop === "barrel") {
-        for (const dx of [-hw * 0.42, hw * 0.42]) {
-          c.fillStyle = "#dc2626";
-          c.strokeStyle = "#fca5a5";
-          c.lineWidth = 2;
-          c.beginPath();
-          c.ellipse(dx, 0, 12, 15, 0, 0, Math.PI * 2);
-          c.fill();
-          c.stroke();
-          c.fillStyle = "#facc15";
-          c.fillRect(dx - 9, -3, 18, 6);
-        }
-      } else if (prop === "fence") {
-        c.fillStyle = "#78350f";
-        c.fillRect(-hw, -4, bx.w, 8);
-        c.fillStyle = "#facc15";
-        for (let sx = -hw + 4; sx < hw - 4; sx += 14) {
-          c.fillRect(sx, -hh + 3, 7, bx.h - 6);
-        }
-        c.strokeStyle = "#0f172a";
-        c.lineWidth = 2;
-        c.strokeRect(-hw, -hh + 2, bx.w, bx.h - 4);
-      } else if (prop === "wall") {
-        c.fillStyle = "#64748b";
-        c.strokeStyle = "#cbd5e1";
-        c.lineWidth = 2;
-        c.fillRect(-hw, -hh + 3, bx.w, bx.h - 6);
-        c.strokeRect(-hw, -hh + 3, bx.w, bx.h - 6);
-        c.strokeStyle = "#334155";
-        c.beginPath();
-        c.moveTo(-hw, 0);
-        c.lineTo(hw, 0);
-        c.moveTo(0, -hh + 3);
-        c.lineTo(0, 0);
-        c.moveTo(-hw * 0.45, 0);
-        c.lineTo(-hw * 0.45, hh - 3);
-        c.moveTo(hw * 0.45, 0);
-        c.lineTo(hw * 0.45, hh - 3);
-        c.stroke();
-      } else if (prop === "car" || prop === "bus") {
-        const isBus = prop === "bus";
-        c.fillStyle = "#0f172a";
-        for (const wx of [-hw + 6, hw - 12]) {
-          c.fillRect(wx, -hh - 2, 6, 8);
-          c.fillRect(wx, hh - 6, 6, 8);
-        }
-        c.fillStyle = isBus ? "#ca8a04" : "#b45309";
-        c.strokeStyle = isBus ? "#fde047" : "#fb923c";
-        c.lineWidth = 2;
-        c.beginPath();
-        c.roundRect(-hw, -hh + 2, bx.w, bx.h - 4, 6);
-        c.fill();
-        c.stroke();
-        c.fillStyle = "#38bdf8";
-        c.fillRect(-hw + 8, -hh + 6, bx.w - 16, 7);
-        c.strokeStyle = "#0f172a";
-        c.beginPath();
-        c.moveTo(-6, -hh + 6);
-        c.lineTo(4, -hh + 13);
-        c.stroke();
-      } else if (prop === "gate") {
-        c.fillStyle = "#334155";
-        c.strokeStyle = "#94a3b8";
-        c.lineWidth = 2.5;
-        c.fillRect(-hw, -hh + 4, bx.w, bx.h - 8);
-        c.strokeRect(-hw, -hh + 4, bx.w, bx.h - 8);
-        for (let gx = -hw + 8; gx < hw; gx += 10) {
-          c.beginPath();
-          c.moveTo(gx, -hh + 4);
-          c.lineTo(gx, hh - 4);
-          c.stroke();
-        }
+      } else if (stamp && stamp.complete && stamp.naturalWidth > 0) {
+        c.drawImage(stamp, -drawW * 0.58, -drawH * 0.68, drawW * 1.16, drawH * 1.36);
       } else {
-        c.fillStyle = "#312e81";
-        c.strokeStyle = "#c084fc";
-        c.lineWidth = 2.5;
+        c.fillStyle = prop === "bus" ? "#ca8a04" : prop === "car" ? "#c2410c" : prop === "wall" ? "#64748b" : "#dc2626";
+        c.strokeStyle = "#f8fafc";
+        c.lineWidth = 2;
         c.beginPath();
-        c.roundRect(-hw, -hh, bx.w, bx.h, 7);
+        c.roundRect(-hw, -hh, drawW, drawH, 6 * sc);
         c.fill();
         c.stroke();
       }
@@ -1472,158 +1694,66 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       if (hasWeapon) {
         const wSpec = WEAPONS[bx.drop.slice(7)];
         c.fillStyle = "#ffffff";
-        c.font = "15px system-ui, sans-serif";
+        c.font = `${Math.max(11, Math.round(15 * sc))}px system-ui, sans-serif`;
         c.textAlign = "center";
         c.textBaseline = "middle";
-        c.fillText(wSpec ? wSpec.icon : "🔫", 0, 1);
+        c.fillText(wSpec ? wSpec.icon : "🔫", 0, 0);
       } else if (bx.drop.startsWith("squad:")) {
         c.fillStyle = "#4ade80";
-        c.font = "bold 10px system-ui, sans-serif";
+        c.font = `bold ${Math.max(8, Math.round(10 * sc))}px system-ui, sans-serif`;
         c.textAlign = "center";
         c.textBaseline = "middle";
-        c.fillText(`+${bx.drop.slice(7)} ARMY`, 0, 1);
+        c.fillText(`+${bx.drop.slice(7)} ARMY`, 0, 0);
       }
       c.restore();
 
-      drawHpBar(c, bx.x, bx.y - hh - 9, Math.max(36, bx.w * 0.78), bx.hp, bx.maxHp, hasWeapon ? "#c084fc" : "#f59e0b");
+      drawHpBar(c, px, py - hh - 9 * sc, Math.max(30, drawW * 0.78), bx.hp, bx.maxHp, hasWeapon ? "#c084fc" : "#f59e0b");
     }
 
     function drawAlienMonster(c, en) {
+      const sc = getDepthScale(en.y);
+      const px = projectX(en.x, en.y);
+      const py = en.y;
+      const rad = en.r * sc;
+
       c.save();
-      c.translate(en.x, en.y);
-      const fill = en.flash > 0 ? "#ffffff" : en.color;
+      c.translate(px, py);
 
-      if (en.type === "sprinter") {
-        c.fillStyle = "rgba(254, 240, 138, 0.55)";
-        c.beginPath();
-        c.ellipse(-en.r * 0.9, -2, en.r * 0.55, en.r * 0.3, -0.35, 0, Math.PI * 2);
-        c.ellipse(en.r * 0.9, -2, en.r * 0.55, en.r * 0.3, 0.35, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = fill;
-        c.strokeStyle = "#fef9c3";
-        c.lineWidth = 1.8;
-        c.beginPath();
-        c.ellipse(0, 0, en.r * 0.78, en.r * 1.05, 0, 0, Math.PI * 2);
-        c.fill();
-        c.stroke();
-        c.strokeStyle = "#fde047";
-        c.lineWidth = 2.2;
-        c.beginPath();
-        c.moveTo(-4, en.r * 0.8);
-        c.lineTo(-7, en.r * 1.25);
-        c.moveTo(4, en.r * 0.8);
-        c.lineTo(7, en.r * 1.25);
-        c.stroke();
-      } else if (en.type === "zigzag") {
-        c.strokeStyle = fill;
-        c.lineWidth = 2.4;
-        for (let tIdx = -1; tIdx <= 1; tIdx++) {
-          c.beginPath();
-          c.moveTo(tIdx * 5, en.r * 0.3);
-          c.lineTo(tIdx * 8 + Math.sin((en.phase || 0) + tIdx) * 3, en.r * 1.15);
-          c.stroke();
-        }
-        c.fillStyle = fill;
-        c.strokeStyle = "#e0f2fe";
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(0, -2, en.r * 0.88, Math.PI, 0);
-        c.lineTo(en.r * 0.88, en.r * 0.45);
-        c.lineTo(-en.r * 0.88, en.r * 0.45);
-        c.closePath();
-        c.fill();
-        c.stroke();
-      } else if (en.type === "shield") {
-        c.fillStyle = "#e2e8f0";
-        c.beginPath();
-        c.moveTo(-en.r * 0.65, -en.r * 0.6);
-        c.lineTo(-en.r * 1.05, -en.r * 1.2);
-        c.lineTo(-en.r * 0.25, -en.r * 0.85);
-        c.moveTo(en.r * 0.65, -en.r * 0.6);
-        c.lineTo(en.r * 1.05, -en.r * 1.2);
-        c.lineTo(en.r * 0.25, -en.r * 0.85);
-        c.fill();
-        c.fillStyle = fill;
-        c.strokeStyle = "#e9d5ff";
-        c.lineWidth = 2.4;
-        c.beginPath();
-        c.roundRect(-en.r * 0.92, -en.r * 0.82, en.r * 1.84, en.r * 1.64, 7);
-        c.fill();
-        c.stroke();
-      } else if (en.type === "boss") {
-        c.fillStyle = "#fecaca";
-        c.beginPath();
-        c.moveTo(-en.r * 0.6, -en.r * 0.7);
-        c.lineTo(-en.r * 1.15, -en.r * 1.25);
-        c.lineTo(-en.r * 0.2, -en.r * 0.9);
-        c.moveTo(en.r * 0.6, -en.r * 0.7);
-        c.lineTo(en.r * 1.15, -en.r * 1.25);
-        c.lineTo(en.r * 0.2, -en.r * 0.9);
-        c.fill();
-        c.fillStyle = fill;
-        c.strokeStyle = "#fecaca";
-        c.lineWidth = 3;
-        c.beginPath();
-        c.arc(0, 0, en.r, 0, Math.PI * 2);
-        c.fill();
-        c.stroke();
-        c.fillStyle = "#ffffff";
-        for (const fx of [-10, 0, 10]) {
-          c.beginPath();
-          c.moveTo(fx - 3, en.r * 0.35);
-          c.lineTo(fx + 3, en.r * 0.35);
-          c.lineTo(fx, en.r * 0.68);
-          c.closePath();
-          c.fill();
-        }
-      } else {
-        c.strokeStyle = "#bbf7d0";
-        c.lineWidth = 2;
-        c.beginPath();
-        c.moveTo(-5, -en.r * 0.75);
-        c.lineTo(-9, -en.r * 1.25);
-        c.moveTo(5, -en.r * 0.75);
-        c.lineTo(9, -en.r * 1.25);
-        c.stroke();
-        c.fillStyle = fill;
-        c.strokeStyle = "#dcfce7";
-        c.lineWidth = 2;
-        c.beginPath();
-        c.arc(0, 0, en.r, 0, Math.PI * 2);
-        c.fill();
-        c.stroke();
-        c.fillStyle = "#064e3b";
-        c.fillRect(-6, 4, 12, 3);
-      }
+      c.fillStyle = "rgba(2, 6, 23, 0.5)";
+      c.beginPath();
+      c.ellipse(0, rad * 0.82, rad * 0.9, rad * 0.34, 0, 0, Math.PI * 2);
+      c.fill();
 
-      c.fillStyle = en.type === "boss" || en.type === "sprinter" ? "#fef08a" : "#0f172a";
-      if (en.type === "zigzag") {
-        c.beginPath();
-        c.arc(0, -1, 4.2, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = "#ef4444";
-        c.beginPath();
-        c.arc(0, -1, 1.8, 0, Math.PI * 2);
-        c.fill();
+      const pair = ALIEN_STAMPS && ALIEN_STAMPS[en.type];
+      const fIdx = Math.floor((en.phase || 0) * 1.4) % 2;
+      const stamp = pair && pair[fIdx];
+
+      if (stamp && stamp.complete && stamp.naturalWidth > 0 && en.flash <= 0) {
+        const sSize = rad * 2.55;
+        const bobScale = 1 + Math.sin(en.phase || 0) * 0.05;
+        c.scale(1, bobScale);
+        c.drawImage(stamp, -sSize * 0.5, -sSize * 0.5, sSize, sSize);
       } else {
-        const er = en.type === "boss" ? 4.2 : 2.6;
+        c.fillStyle = en.flash > 0 ? "#ffffff" : en.color;
+        c.strokeStyle = "#f8fafc";
+        c.lineWidth = en.type === "boss" ? 3 : 2;
         c.beginPath();
-        c.arc(-en.r * 0.35, -2, er, 0, Math.PI * 2);
-        c.arc(en.r * 0.35, -2, er, 0, Math.PI * 2);
+        c.arc(0, 0, rad, 0, Math.PI * 2);
         c.fill();
-        if (en.type === "boss") {
-          c.beginPath();
-          c.arc(0, -en.r * 0.35, 3.4, 0, Math.PI * 2);
-          c.fill();
-        }
+        c.stroke();
+        c.fillStyle = "#0f172a";
+        c.beginPath();
+        c.arc(-rad * 0.34, -2, Math.max(2, rad * 0.2), 0, Math.PI * 2);
+        c.arc(rad * 0.34, -2, Math.max(2, rad * 0.2), 0, Math.PI * 2);
+        c.fill();
       }
       c.restore();
 
       drawHpBar(
         c,
-        en.x,
-        en.y - en.r - 12,
-        en.type === "boss" ? 68 : Math.max(26, en.r * 1.9),
+        px,
+        py - rad - 11 * sc,
+        en.type === "boss" ? 68 * sc : Math.max(24, rad * 1.9),
         en.hp,
         en.maxHp,
         en.type === "boss" ? "#ef4444" : en.color
@@ -1632,35 +1762,37 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
 
     function drawBuilderBridge(c) {
       const g = getBridgeGeom();
-      drawBridgeSurface(c, -(builderScrollTime * BUILDER_PX_PER_SEC) % 48);
+      drawBridgeSurface(c, builderScrollTime * BUILDER_PX_PER_SEC);
 
       const baseY = getBuilderBaselineY();
-      // Horizontal timeline rulers every 1.0s
+      const hy = getHorizonY();
       const minT = Math.max(0, Math.floor(builderScrollTime - 1));
       const maxT = Math.min(60, Math.ceil(builderScrollTime + baseY / BUILDER_PX_PER_SEC + 1));
       c.save();
       for (let tMark = minT; tMark <= maxT; tMark += 1) {
         const yMark = builderTimeToY(tMark);
-        if (yMark < 48 || yMark > h - 68) continue;
-        c.strokeStyle = tMark % 5 === 0 ? "rgba(56, 189, 248, 0.38)" : "rgba(148, 163, 184, 0.16)";
+        if (yMark < hy || yMark > h - 68) continue;
+        const lx = projectX(g.leftX, yMark);
+        const rx = projectX(g.rightX, yMark);
+        c.strokeStyle = tMark % 5 === 0 ? "rgba(56, 189, 248, 0.42)" : "rgba(148, 163, 184, 0.16)";
         c.lineWidth = tMark % 5 === 0 ? 1.6 : 1;
         c.beginPath();
-        c.moveTo(g.leftX, yMark);
-        c.lineTo(g.rightX, yMark);
+        c.moveTo(lx, yMark);
+        c.lineTo(rx, yMark);
         c.stroke();
         c.fillStyle = tMark % 5 === 0 ? "#38bdf8" : "#94a3b8";
         c.font = "bold 10px monospace";
         c.textAlign = "left";
         c.textBaseline = "bottom";
-        c.fillText(`@${tMark.toFixed(1)}s`, g.leftX + 4, yMark - 2);
+        c.fillText(`@${tMark.toFixed(1)}s`, lx + 4, yMark - 2);
       }
 
       // Hero spawn line preview at bottom
       c.strokeStyle = "rgba(74, 222, 128, 0.5)";
       c.lineWidth = 2;
       c.beginPath();
-      c.moveTo(g.leftX, baseY);
-      c.lineTo(g.rightX, baseY);
+      c.moveTo(projectX(g.leftX, baseY), baseY);
+      c.lineTo(projectX(g.rightX, baseY), baseY);
       c.stroke();
       const petImg = api.getSprite("pet");
       c.save();
@@ -1682,10 +1814,9 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       }
       c.restore();
 
-      // Render every placed event in builderLevel at its exact lane & scrolled Y
       const evs = builderLevel ? builderLevel.events : [];
       if (evs.length === 0) {
-        c.fillStyle = "rgba(148, 163, 184, 0.72)";
+        c.fillStyle = "rgba(148, 163, 184, 0.78)";
         c.font = "bold 13px system-ui, sans-serif";
         c.textAlign = "center";
         c.fillText("Bridge is empty — tap any lane above to place items!", w * 0.5, Math.max(120, baseY - 120));
@@ -1694,15 +1825,15 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       let curMult = 1;
       for (let i = 0; i < evs.length; i++) {
         const ev = evs[i];
-        if (ev.kind === "hp") {
-          curMult = ev.mult;
-        }
+        if (ev.kind === "hp") curMult = ev.mult;
         const ey = builderTimeToY(ev.t);
-        if (ey < 32 || ey > h - 55) continue;
+        if (ey < hy || ey > h - 55) continue;
 
         if (ev.kind === "hp") {
+          const lx = projectX(g.leftX, ey);
+          const rx = projectX(g.rightX, ey);
           c.fillStyle = "rgba(251, 191, 36, 0.18)";
-          c.fillRect(g.leftX, ey - 10, g.bridgeW, 20);
+          c.fillRect(lx, ey - 10, rx - lx, 20);
           c.fillStyle = "#fbbf24";
           c.font = "bold 11px system-ui, sans-serif";
           c.textAlign = "center";
@@ -1744,10 +1875,12 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
             flash: 0
           });
           if ((ev.count || 1) > 1) {
+            const pSc = getDepthScale(ey);
+            const ppx = projectX(ex, ey);
             c.fillStyle = "#f8fafc";
-            c.font = "bold 10px system-ui, sans-serif";
+            c.font = `bold ${Math.max(9, Math.round(10 * pSc))}px system-ui, sans-serif`;
             c.textAlign = "center";
-            c.fillText(`×${ev.count}`, ex + sp.radius + 11, ey + 2);
+            c.fillText(`×${ev.count}`, ppx + (sp.radius + 11) * pSc, ey + 2);
           }
         }
       }
@@ -1755,21 +1888,28 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     }
 
     function draw(c) {
+      c.save();
+      if (shakeTime > 0 && mode === "play") {
+        const mag = shakeTime * 18;
+        c.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+      }
+
       api.drawStarfield(c, w, h, stars, (mode === "builder" ? builderScrollTime * 45 : elapsed * 45));
       if (mode === "builder") {
         drawBuilderBridge(c);
+        c.restore();
         return;
       }
 
       const g = getBridgeGeom();
-      drawBridgeSurface(c, -scrollY);
+      drawBridgeSurface(c, scrollY);
 
       // Defense line
-      c.strokeStyle = "rgba(56, 189, 248, 0.26)";
+      c.strokeStyle = "rgba(56, 189, 248, 0.28)";
       c.lineWidth = 2;
       c.beginPath();
-      c.moveTo(g.leftX, player.y + 18);
-      c.lineTo(g.rightX, player.y + 18);
+      c.moveTo(projectX(g.leftX, player.y + 18), player.y + 18);
+      c.lineTo(projectX(g.rightX, player.y + 18), player.y + 18);
       c.stroke();
 
       for (let i = 0; i < gates.length; i++) drawMathOvalGate(c, gates[i]);
@@ -1778,57 +1918,108 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       // Collectible drops (Weapons or +Army Reinforcements)
       for (let i = 0; i < drops.length; i++) {
         const d = drops[i];
+        const sc = getDepthScale(d.y);
+        const px = projectX(d.x, d.y);
         const isWep = d.drop.startsWith("weapon:");
         const wep = isWep ? WEAPONS[d.drop.slice(7)] : null;
         c.save();
         c.fillStyle = "rgba(15, 23, 42, 0.92)";
         c.strokeStyle = wep ? wep.color : "#4ade80";
-        c.lineWidth = 2.5;
+        c.lineWidth = 2.5 * sc;
         c.beginPath();
-        c.arc(d.x, d.y, d.r, 0, Math.PI * 2);
+        c.arc(px, d.y, d.r * sc, 0, Math.PI * 2);
         c.fill();
         c.stroke();
         c.fillStyle = "#ffffff";
-        c.font = "13px system-ui, sans-serif";
+        c.font = `${Math.max(10, Math.round(13 * sc))}px system-ui, sans-serif`;
         c.textAlign = "center";
         c.textBaseline = "middle";
-        c.fillText(wep ? wep.icon : "👥", d.x, d.y + 1);
+        c.fillText(wep ? wep.icon : "👥", px, d.y + 1);
         c.restore();
       }
 
       for (let i = 0; i < enemies.length; i++) drawAlienMonster(c, enemies[i]);
 
-      // Bullets
-      for (let i = 0; i < bullets.length; i++) {
-        const b = bullets[i];
-        c.fillStyle = b.color;
-        c.beginPath();
-        c.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        c.fill();
-      }
-
-      // Tesla arcs
-      for (let i = 0; i < zaps.length; i++) {
-        const z = zaps[i];
+      // Flying debris chunks from smashed roadblocks
+      for (let i = 0; i < debris.length; i++) {
+        const db = debris[i];
+        const sc = getDepthScale(db.y);
+        const px = projectX(db.x, db.y);
         c.save();
-        c.strokeStyle = "#2dd4bf";
-        c.lineWidth = 2.5;
-        c.beginPath();
-        c.moveTo(z.x1, z.y1);
-        c.lineTo(z.x2, z.y2);
-        c.stroke();
+        c.translate(px, db.y);
+        c.rotate(db.rot);
+        c.globalAlpha = Math.max(0, db.life / db.maxLife);
+        c.fillStyle = db.color;
+        c.fillRect(-db.size * 0.5 * sc, -db.size * 0.5 * sc, db.size * sc, db.size * sc);
         c.restore();
       }
 
-      // Particles
+      // Additive glow pass for bullets, Tesla zaps, shockwaves, muzzle flashes & sparks
+      c.save();
+      c.globalCompositeOperation = "lighter";
+
+      for (let i = 0; i < bullets.length; i++) {
+        const b = bullets[i];
+        const sc = getDepthScale(b.y);
+        const px = projectX(b.x, b.y);
+        const rr = b.r * sc;
+        const bg = c.createRadialGradient(px, b.y, 1, px, b.y, rr * 2.1);
+        bg.addColorStop(0, "#ffffff");
+        bg.addColorStop(0.45, b.color);
+        bg.addColorStop(1, "rgba(0,0,0,0)");
+        c.fillStyle = bg;
+        c.beginPath();
+        c.arc(px, b.y, rr * 2.1, 0, Math.PI * 2);
+        c.fill();
+      }
+
+      for (let i = 0; i < zaps.length; i++) {
+        const z = zaps[i];
+        c.strokeStyle = "#2dd4bf";
+        c.lineWidth = 3.2;
+        c.beginPath();
+        c.moveTo(projectX(z.x1, z.y1), z.y1);
+        c.lineTo(projectX(z.x2, z.y2), z.y2);
+        c.stroke();
+      }
+
+      for (let i = 0; i < shockwaves.length; i++) {
+        const sw = shockwaves[i];
+        const sc = getDepthScale(sw.y);
+        const px = projectX(sw.x, sw.y);
+        const prog = 1 - Math.max(0, sw.life / sw.maxLife);
+        c.globalAlpha = Math.max(0, 1 - prog);
+        c.strokeStyle = sw.color;
+        c.lineWidth = 3.5 * (1 - prog * 0.5);
+        c.beginPath();
+        c.arc(px, sw.y, Math.max(4, sw.maxR * prog * sc), 0, Math.PI * 2);
+        c.stroke();
+      }
+
+      for (let i = 0; i < muzzleFlashes.length; i++) {
+        const mf = muzzleFlashes[i];
+        const px = projectX(mf.x, mf.y);
+        c.globalAlpha = Math.max(0, mf.life / mf.maxLife);
+        const mg = c.createRadialGradient(px, mf.y, 1, px, mf.y, mf.r * 1.5);
+        mg.addColorStop(0, "#ffffff");
+        mg.addColorStop(0.5, mf.color);
+        mg.addColorStop(1, "rgba(0,0,0,0)");
+        c.fillStyle = mg;
+        c.beginPath();
+        c.arc(px, mf.y, mf.r * 1.5, 0, Math.PI * 2);
+        c.fill();
+      }
+
       for (let i = 0; i < particles.length; i++) {
         const pt = particles[i];
+        const px = projectX(pt.x, pt.y);
         c.globalAlpha = Math.max(0, pt.life / pt.maxLife);
         c.fillStyle = pt.color;
         c.beginPath();
-        c.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+        c.arc(px, pt.y, pt.r, 0, Math.PI * 2);
         c.fill();
       }
+      c.restore();
       c.globalAlpha = 1;
 
       // Player Army Formation (1 equipped Math Galaxy pet + visible shooting army buddies)
@@ -1903,9 +2094,10 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         c.fillStyle = ft.color;
         c.font = "bold 12px system-ui, sans-serif";
         c.textAlign = "center";
-        c.fillText(ft.text, ft.x, ft.y);
+        c.fillText(ft.text, projectX(ft.x, ft.y), ft.y);
         c.restore();
       }
+      c.restore(); // End world/shake transform before fixed screen HUD
 
       // HUD bar + progress
       const totalDuration = Math.max(10, (activeLevel.events[activeLevel.events.length - 1]?.t || 20) + 6);
@@ -2003,13 +2195,14 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           }
           continue;
         }
-        const ix = laneToX(ev.lane);
-        if (Math.abs(x - ix) <= 44 && Math.abs(y - iy) <= 22) {
+        const ix = projectX(laneToX(ev.lane), iy);
+        const sc = getDepthScale(iy);
+        if (Math.abs(x - ix) <= 44 * sc && Math.abs(y - iy) <= 22) {
           openInspectModal(i);
           return;
         }
       }
-      openPlaceWizard(xToLane(x), builderYToTime(y));
+      openPlaceWizard(xToLane(unprojectX(x, y)), builderYToTime(y));
     }
 
     function onPointerDown(x, y) {

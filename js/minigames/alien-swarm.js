@@ -191,6 +191,9 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     let bolts = [];
     let pickups = [];
     let particles = [];
+    let splats = [];
+    let shockwaves = [];
+    let muzzleFlashes = [];
     let craters = [];
     let floatTexts = [];
     let elapsed = 0;
@@ -204,6 +207,78 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     let lastSoundAt = 0;
     let over = false;
     let joy = null;
+
+    // Pre-baked high-detail SVG alien stamps (zero per-frame overhead, 2 animation frames per type)
+    const ALIEN_STAMPS = (function buildAlienStampBank() {
+      if (typeof Image === "undefined") return null;
+      const toImg = (svgBody) => {
+        const img = new Image();
+        img.src =
+          "data:image/svg+xml;charset=utf-8," +
+          encodeURIComponent(
+            `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">${svgBody}</svg>`
+          );
+        return img;
+      };
+      const mkPair = (fn) => [toImg(fn(0)), toImg(fn(1))];
+      return {
+        scout: mkPair((f) => {
+          const swing = f === 0 ? -4 : 4;
+          return `
+            <defs><radialGradient id="gS" cx="40%" cy="32%" r="65%"><stop offset="0%" stop-color="#bbf7d0"/><stop offset="55%" stop-color="#22c55e"/><stop offset="100%" stop-color="#14532d"/></radialGradient></defs>
+            <path d="M32 66 Q24 80 ${22 + swing} 86 M64 66 Q72 80 ${74 - swing} 86" stroke="#15803d" stroke-width="7" stroke-linecap="round" fill="none"/>
+            <path d="M34 26 Q24 10 ${20 - swing} 8 M62 26 Q72 10 ${76 + swing} 8" stroke="#86efac" stroke-width="4" stroke-linecap="round" fill="none"/>
+            <circle cx="${20 - swing}" cy="8" r="4.5" fill="#fde047"/>
+            <circle cx="${76 + swing}" cy="8" r="4.5" fill="#fde047"/>
+            <ellipse cx="48" cy="48" rx="28" ry="26" fill="url(#gS)" stroke="#dcfce7" stroke-width="2.5"/>
+            <ellipse cx="38" cy="36" rx="10" ry="5" fill="#ffffff" opacity="0.28" transform="rotate(-18 38 36)"/>
+            <ellipse cx="37" cy="44" rx="7" ry="8.5" fill="#020617" stroke="#fef08a" stroke-width="1.5"/>
+            <ellipse cx="59" cy="44" rx="7" ry="8.5" fill="#020617" stroke="#fef08a" stroke-width="1.5"/>
+            <circle cx="39" cy="42" r="2.6" fill="#fef08a"/><circle cx="61" cy="42" r="2.6" fill="#fef08a"/>
+            <path d="M34 59 Q48 66 62 59" stroke="#052e16" stroke-width="3.5" fill="none" stroke-linecap="round"/>
+            <polygon points="39,60 43,66 46,61" fill="#ffffff"/><polygon points="50,61 53,66 57,60" fill="#ffffff"/>
+          `;
+        }),
+        sprinter: mkPair((f) => {
+          const wRot = f === 0 ? 14 : -10;
+          return `
+            <defs><linearGradient id="gSp" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#fef08a"/><stop offset="55%" stop-color="#f59e0b"/><stop offset="100%" stop-color="#78350f"/></linearGradient></defs>
+            <ellipse cx="22" cy="46" rx="18" ry="8" fill="#fef9c3" opacity="0.6" transform="rotate(${-24 + wRot} 22 46)"/>
+            <ellipse cx="74" cy="46" rx="18" ry="8" fill="#fef9c3" opacity="0.6" transform="rotate(${24 - wRot} 74 46)"/>
+            <path d="M38 66 L30 84 M58 66 L66 84" stroke="#facc15" stroke-width="5" stroke-linecap="round"/>
+            <path d="M48 14 L68 58 L48 76 L28 58 Z" fill="url(#gSp)" stroke="#fef9c3" stroke-width="2.5" stroke-linejoin="round"/>
+            <path d="M38 38 L46 43 M58 38 L50 43" stroke="#78350f" stroke-width="3" stroke-linecap="round"/>
+            <circle cx="40" cy="46" r="5" fill="#dc2626" stroke="#fef08a" stroke-width="1.5"/>
+            <circle cx="56" cy="46" r="5" fill="#dc2626" stroke="#fef08a" stroke-width="1.5"/>
+            <circle cx="41" cy="45" r="2" fill="#ffffff"/><circle cx="57" cy="45" r="2" fill="#ffffff"/>
+          `;
+        }),
+        mite: mkPair((f) => {
+          const dy = f === 0 ? -5 : 5;
+          return `
+            <defs><radialGradient id="gM" cx="45%" cy="40%" r="60%"><stop offset="0%" stop-color="#fbcfe8"/><stop offset="60%" stop-color="#ec4899"/><stop offset="100%" stop-color="#831843"/></radialGradient></defs>
+            <path d="M30 40 L12 ${30 + dy} M30 50 L10 ${52 - dy} M32 60 L16 ${74 + dy} M66 40 L84 ${30 - dy} M66 50 L86 ${52 + dy} M64 60 L80 ${74 - dy}" stroke="#f472b6" stroke-width="4.5" stroke-linecap="round"/>
+            <ellipse cx="48" cy="49" rx="22" ry="20" fill="url(#gM)" stroke="#fce7f3" stroke-width="2.2"/>
+            <circle cx="48" cy="49" r="8" fill="#fdf4ff" opacity="0.75"/>
+            <circle cx="40" cy="42" r="3.5" fill="#0f172a"/><circle cx="56" cy="42" r="3.5" fill="#0f172a"/>
+          `;
+        }),
+        brute: mkPair((f) => {
+          const stomp = f === 0 ? 3 : -3;
+          return `
+            <defs><linearGradient id="gB" x1="0%" y1="0%" x2="0%" y2="100%"><stop offset="0%" stop-color="#d8b4fe"/><stop offset="50%" stop-color="#7e22ce"/><stop offset="100%" stop-color="#3b0764"/></linearGradient></defs>
+            <rect x="24" y="${66 + stomp}" width="16" height="16" rx="5" fill="#581c87" stroke="#d8b4fe" stroke-width="2"/>
+            <rect x="56" y="${66 - stomp}" width="16" height="16" rx="5" fill="#581c87" stroke="#d8b4fe" stroke-width="2"/>
+            <polygon points="28,32 10,12 34,22" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+            <polygon points="68,32 86,12 62,22" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.5"/>
+            <rect x="16" y="24" width="64" height="50" rx="16" fill="url(#gB)" stroke="#e9d5ff" stroke-width="2.8"/>
+            <path d="M26 36 L70 36 L64 49 L32 49 Z" fill="#1e1b4b" stroke="#f0abfc" stroke-width="1.5"/>
+            <ellipse cx="38" cy="42" rx="5.5" ry="3" fill="#f43f5e"/><ellipse cx="58" cy="42" rx="5.5" ry="3" fill="#f43f5e"/>
+            <circle cx="48" cy="60" r="6" fill="#38bdf8" stroke="#e0f2fe" stroke-width="2"/>
+          `;
+        })
+      };
+    })();
 
     function buildCraters() {
       const list = [];
@@ -250,6 +325,9 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       bolts = [];
       pickups = [];
       particles = [];
+      splats = [];
+      shockwaves = [];
+      muzzleFlashes = [];
       floatTexts = [];
       craters = buildCraters();
       elapsed = 0;
@@ -452,7 +530,12 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         kills += 1;
         score += alien.pts;
         api.setScore(score);
-        emitBurst(alien.x, alien.y, alien.color, 7, 120);
+        emitBurst(alien.x, alien.y, alien.color, alien.type === "brute" ? 14 : 8, 145);
+        splats.push({ x: alien.x, y: alien.y, r: alien.r * 1.1, color: alien.color, life: 4.5, maxLife: 4.5 });
+        if (splats.length > 42) splats.shift();
+        if (alien.type === "brute") {
+          shockwaves.push({ x: alien.x, y: alien.y, maxR: 54, color: "#c084fc", life: 0.28, maxLife: 0.28 });
+        }
         maybeDropLoot(alien);
         maybePlaySound("playHit", 0.09);
       }
@@ -496,6 +579,14 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
 
       const aim = Math.atan2(target.y - player.y, target.x - player.x);
       player.aimAngle = aim;
+      muzzleFlashes.push({
+        x: player.x + Math.cos(aim) * (player.r + 12),
+        y: player.y + Math.sin(aim) * (player.r + 12),
+        color: spec.color,
+        r: spec.kind === "plasma" ? 14 : 9,
+        life: 0.08,
+        maxLife: 0.08
+      });
       const dmg = spec.damage * tierBonusDmg;
 
       if (spec.kind === "projectile" || spec.kind === "plasma") {
@@ -755,7 +846,8 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
             const hitR = a.r + b.r;
             if ((a.x - b.x) ** 2 + (a.y - b.y) ** 2 <= hitR * hitR) {
               if (b.aoeRadius > 0) {
-                emitBurst(b.x, b.y, b.color, 10, 160);
+                emitBurst(b.x, b.y, b.color, 12, 185);
+                shockwaves.push({ x: b.x, y: b.y, maxR: b.aoeRadius, color: b.color, life: 0.26, maxLife: 0.26 });
                 for (let k = 0; k < aliens.length; k++) {
                   const other = aliens[k];
                   if (other.dead) continue;
@@ -875,7 +967,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         }
       }
 
-      // 7. Decay beams, lightning bolts, particles, and floating labels
+      // 7. Decay beams, lightning bolts, particles, shockwaves, splats, flashes & floating labels
       for (let i = beams.length - 1; i >= 0; i--) {
         beams[i].life -= dt;
         if (beams[i].life <= 0) beams.splice(i, 1);
@@ -891,6 +983,18 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         pt.life -= dt;
         if (pt.life <= 0) particles.splice(i, 1);
       }
+      for (let i = splats.length - 1; i >= 0; i--) {
+        splats[i].life -= dt;
+        if (splats[i].life <= 0) splats.splice(i, 1);
+      }
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        shockwaves[i].life -= dt;
+        if (shockwaves[i].life <= 0) shockwaves.splice(i, 1);
+      }
+      for (let i = muzzleFlashes.length - 1; i >= 0; i--) {
+        muzzleFlashes[i].life -= dt;
+        if (muzzleFlashes[i].life <= 0) muzzleFlashes.splice(i, 1);
+      }
       for (let i = floatTexts.length - 1; i >= 0; i--) {
         floatTexts[i].y -= 28 * dt;
         floatTexts[i].life -= dt;
@@ -901,60 +1005,56 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     function drawAlien(c, a) {
       c.save();
       c.translate(a.x, a.y);
-      const scaleY = 1 + Math.sin(a.wobble) * 0.08;
-      c.scale(1, scaleY);
 
       // Soft ground shadow
-      c.fillStyle = "rgba(2, 6, 23, 0.45)";
+      c.fillStyle = "rgba(2, 6, 23, 0.52)";
       c.beginPath();
-      c.ellipse(0, a.r * 0.85, a.r * 0.85, a.r * 0.35, 0, 0, Math.PI * 2);
+      c.ellipse(0, a.r * 0.85, a.r * 0.92, a.r * 0.36, 0, 0, Math.PI * 2);
       c.fill();
 
-      // Body
-      c.fillStyle = a.hitFlash > 0 ? "#ffffff" : a.color;
-      c.strokeStyle = a.rim;
-      c.lineWidth = 2;
-      c.beginPath();
-      if (a.type === "sprinter") {
-        c.moveTo(0, -a.r);
-        c.lineTo(a.r * 0.92, a.r * 0.85);
-        c.lineTo(0, a.r * 0.45);
-        c.lineTo(-a.r * 0.92, a.r * 0.85);
-        c.closePath();
+      const pair = ALIEN_STAMPS && ALIEN_STAMPS[a.type];
+      const frameIdx = Math.floor(a.wobble * 0.9) % 2;
+      const stamp = pair && pair[frameIdx];
+
+      if (stamp && stamp.complete && stamp.naturalWidth > 0 && a.hitFlash <= 0) {
+        const sSize = a.r * 2.55;
+        const bobScale = 1 + Math.sin(a.wobble) * 0.05;
+        c.scale(1, bobScale);
+        c.drawImage(stamp, -sSize * 0.5, -sSize * 0.5, sSize, sSize);
       } else {
-        c.arc(0, 0, a.r, 0, Math.PI * 2);
-      }
-      c.fill();
-      c.stroke();
-
-      // Antennae / Horns for Scouts & Brutes
-      if (a.type === "scout" || a.type === "brute") {
+        const scaleY = 1 + Math.sin(a.wobble) * 0.08;
+        c.scale(1, scaleY);
+        c.fillStyle = a.hitFlash > 0 ? "#ffffff" : a.color;
         c.strokeStyle = a.rim;
-        c.lineWidth = a.type === "brute" ? 3 : 2;
+        c.lineWidth = 2;
         c.beginPath();
-        c.moveTo(-a.r * 0.45, -a.r * 0.75);
-        c.lineTo(-a.r * 0.7, -a.r * 1.25);
-        c.moveTo(a.r * 0.45, -a.r * 0.75);
-        c.lineTo(a.r * 0.7, -a.r * 1.25);
+        if (a.type === "sprinter") {
+          c.moveTo(0, -a.r);
+          c.lineTo(a.r * 0.92, a.r * 0.85);
+          c.lineTo(0, a.r * 0.45);
+          c.lineTo(-a.r * 0.92, a.r * 0.85);
+          c.closePath();
+        } else {
+          c.arc(0, 0, a.r, 0, Math.PI * 2);
+        }
+        c.fill();
         c.stroke();
+
+        c.fillStyle = a.eye;
+        const eyeY = a.type === "sprinter" ? 1 : -2;
+        const eyeR = Math.max(2, a.r * 0.22);
+        c.beginPath();
+        c.arc(-a.r * 0.34, eyeY, eyeR, 0, Math.PI * 2);
+        c.arc(a.r * 0.34, eyeY, eyeR, 0, Math.PI * 2);
+        c.fill();
       }
 
-      // Angry alien eyes
-      c.fillStyle = a.eye;
-      const eyeY = a.type === "sprinter" ? 1 : -2;
-      const eyeR = Math.max(2, a.r * 0.22);
-      c.beginPath();
-      c.arc(-a.r * 0.34, eyeY, eyeR, 0, Math.PI * 2);
-      c.arc(a.r * 0.34, eyeY, eyeR, 0, Math.PI * 2);
-      c.fill();
-
-      // Brute mini HP bar
       if (a.type === "brute" && a.hp < a.maxHp) {
-        const bw = a.r * 1.8;
-        c.fillStyle = "rgba(15, 23, 42, 0.8)";
-        c.fillRect(-bw * 0.5, -a.r - 10, bw, 4);
+        const bw = a.r * 1.9;
+        c.fillStyle = "rgba(15, 23, 42, 0.85)";
+        c.fillRect(-bw * 0.5, -a.r - 12, bw, 5);
         c.fillStyle = "#e879f9";
-        c.fillRect(-bw * 0.5, -a.r - 10, bw * Math.max(0, a.hp / a.maxHp), 4);
+        c.fillRect(-bw * 0.5 + 1, -a.r - 11, (bw - 2) * Math.max(0, a.hp / a.maxHp), 3);
       }
 
       c.restore();
@@ -969,14 +1069,17 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       c.save();
       c.translate(-camX, -camY);
 
-      // Tactical outpost floor grid & arena wall boundary
+      // Textured outpost deck plates, panel rivets & shaded craters
       const gridStep = 80;
       const startX = Math.max(0, Math.floor(camX / gridStep) * gridStep);
       const endX = Math.min(WORLD_SIZE, camX + w + gridStep);
       const startY = Math.max(0, Math.floor(camY / gridStep) * gridStep);
       const endY = Math.min(WORLD_SIZE, camY + h + gridStep);
 
-      c.strokeStyle = "rgba(56, 189, 248, 0.11)";
+      c.fillStyle = "rgba(15, 23, 42, 0.52)";
+      c.fillRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+
+      c.strokeStyle = "rgba(56, 189, 248, 0.14)";
       c.lineWidth = 1;
       c.beginPath();
       for (let gx = startX; gx <= endX; gx += gridStep) {
@@ -989,11 +1092,21 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       }
       c.stroke();
 
-      // Moon craters on ground
+      c.fillStyle = "rgba(148, 163, 184, 0.22)";
+      for (let gx = startX; gx <= endX; gx += gridStep) {
+        for (let gy = startY; gy <= endY; gy += gridStep) {
+          c.fillRect(gx + 3, gy + 3, 2, 2);
+        }
+      }
+
       for (let i = 0; i < craters.length; i++) {
         const cr = craters[i];
-        c.fillStyle = "rgba(30, 41, 59, 0.42)";
-        c.strokeStyle = "rgba(148, 163, 184, 0.12)";
+        const cg = c.createRadialGradient(cr.x - cr.r * 0.2, cr.y - cr.r * 0.2, cr.r * 0.2, cr.x, cr.y, cr.r);
+        cg.addColorStop(0, "rgba(15, 23, 42, 0.72)");
+        cg.addColorStop(0.75, "rgba(30, 41, 59, 0.52)");
+        cg.addColorStop(1, "rgba(148, 163, 184, 0.18)");
+        c.fillStyle = cg;
+        c.strokeStyle = "rgba(148, 163, 184, 0.16)";
         c.lineWidth = 1.5;
         c.beginPath();
         c.arc(cr.x, cr.y, cr.r, 0, Math.PI * 2);
@@ -1001,10 +1114,25 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         c.stroke();
       }
 
-      // Arena perimeter barrier
-      c.strokeStyle = "rgba(248, 113, 113, 0.65)";
-      c.lineWidth = 5;
+      // Ground alien slime splats
+      for (let i = 0; i < splats.length; i++) {
+        const sp = splats[i];
+        c.save();
+        c.globalAlpha = Math.max(0, Math.min(0.32, (sp.life / sp.maxLife) * 0.32));
+        c.fillStyle = sp.color;
+        c.beginPath();
+        c.ellipse(sp.x, sp.y, sp.r, sp.r * 0.65, 0.3, 0, Math.PI * 2);
+        c.fill();
+        c.restore();
+      }
+
+      // Glowing laser perimeter hazard wall
+      c.strokeStyle = "rgba(248, 113, 113, 0.78)";
+      c.lineWidth = 6;
       c.strokeRect(4, 4, WORLD_SIZE - 8, WORLD_SIZE - 8);
+      c.strokeStyle = "rgba(254, 202, 202, 0.45)";
+      c.lineWidth = 2;
+      c.strokeRect(10, 10, WORLD_SIZE - 20, WORLD_SIZE - 20);
 
       // Pickups
       for (let i = 0; i < pickups.length; i++) {
@@ -1013,24 +1141,28 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         c.save();
         c.translate(p.x, p.y + bob);
         if (p.kind === "gem") {
-          c.fillStyle = p.color;
+          const gg = c.createRadialGradient(-2, -2, 1, 0, 0, p.r * 1.4);
+          gg.addColorStop(0, "#ffffff");
+          gg.addColorStop(0.5, p.color);
+          gg.addColorStop(1, "rgba(56, 189, 248, 0.15)");
+          c.fillStyle = gg;
           c.beginPath();
           c.moveTo(0, -p.r);
-          c.lineTo(p.r * 0.8, 0);
+          c.lineTo(p.r * 0.85, 0);
           c.lineTo(0, p.r);
-          c.lineTo(-p.r * 0.8, 0);
+          c.lineTo(-p.r * 0.85, 0);
           c.closePath();
           c.fill();
         } else {
           const isUpgrade = p.kind === "weapon" && p.weaponId === player.weaponId;
-          c.fillStyle = "rgba(15, 23, 42, 0.9)";
+          c.fillStyle = "rgba(15, 23, 42, 0.92)";
           c.strokeStyle = isUpgrade ? "#4ade80" : p.color;
           c.lineWidth = isUpgrade ? 3 : 2.5;
           c.beginPath();
-          c.arc(0, 0, p.r, 0, Math.PI * 2);
+          c.arc(0, 0, p.r + 1, 0, Math.PI * 2);
           c.fill();
           c.stroke();
-          c.font = "13px system-ui, sans-serif";
+          c.font = "14px system-ui, sans-serif";
           c.textAlign = "center";
           c.textBaseline = "middle";
           c.fillText(p.icon, 0, 1);
@@ -1038,46 +1170,8 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           c.fillStyle = isUpgrade ? "#4ade80" : p.kind === "weapon" ? "#fbbf24" : "#f8fafc";
           c.font = "bold 10px system-ui, sans-serif";
           const tag = p.kind === "weapon" ? `${isUpgrade ? "⬆️ " : "🔄 "}${p.label}` : p.label;
-          c.fillText(tag, 0, p.r + 10);
+          c.fillText(tag, 0, p.r + 11);
         }
-        c.restore();
-      }
-
-      // Laser beams
-      for (let i = 0; i < beams.length; i++) {
-        const b = beams[i];
-        c.save();
-        c.globalAlpha = Math.max(0, b.life / b.maxLife);
-        c.strokeStyle = b.color;
-        c.lineWidth = b.width;
-        c.lineCap = "round";
-        c.beginPath();
-        c.moveTo(b.x1, b.y1);
-        c.lineTo(b.x2, b.y2);
-        c.stroke();
-        c.strokeStyle = "#ffffff";
-        c.lineWidth = Math.max(1.5, b.width * 0.35);
-        c.stroke();
-        c.restore();
-      }
-
-      // Tesla lightning bolts
-      for (let i = 0; i < bolts.length; i++) {
-        const lt = bolts[i];
-        c.save();
-        c.globalAlpha = Math.max(0, lt.life / lt.maxLife);
-        c.strokeStyle = lt.color;
-        c.lineWidth = 3;
-        c.beginPath();
-        c.moveTo(lt.x1, lt.y1);
-        const mx = (lt.x1 + lt.x2) * 0.5 + (Math.random() - 0.5) * 18;
-        const my = (lt.y1 + lt.y2) * 0.5 + (Math.random() - 0.5) * 18;
-        c.lineTo(mx, my);
-        c.lineTo(lt.x2, lt.y2);
-        c.stroke();
-        c.strokeStyle = "#e0f2fe";
-        c.lineWidth = 1.4;
-        c.stroke();
         c.restore();
       }
 
@@ -1086,20 +1180,79 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         drawAlien(c, aliens[i]);
       }
 
-      // Bullets
+      // Additive glow pass for lasers, Tesla arcs, plasma cores, muzzle flashes & shockwaves
+      c.save();
+      c.globalCompositeOperation = "lighter";
+
+      for (let i = 0; i < beams.length; i++) {
+        const b = beams[i];
+        c.globalAlpha = Math.max(0, b.life / b.maxLife);
+        c.strokeStyle = b.color;
+        c.lineWidth = b.width * 1.45;
+        c.lineCap = "round";
+        c.beginPath();
+        c.moveTo(b.x1, b.y1);
+        c.lineTo(b.x2, b.y2);
+        c.stroke();
+        c.strokeStyle = "#ffffff";
+        c.lineWidth = Math.max(1.8, b.width * 0.42);
+        c.stroke();
+      }
+
+      for (let i = 0; i < bolts.length; i++) {
+        const lt = bolts[i];
+        c.globalAlpha = Math.max(0, lt.life / lt.maxLife);
+        c.strokeStyle = lt.color;
+        c.lineWidth = 4.2;
+        c.beginPath();
+        c.moveTo(lt.x1, lt.y1);
+        const mx = (lt.x1 + lt.x2) * 0.5 + (Math.random() - 0.5) * 18;
+        const my = (lt.y1 + lt.y2) * 0.5 + (Math.random() - 0.5) * 18;
+        c.lineTo(mx, my);
+        c.lineTo(lt.x2, lt.y2);
+        c.stroke();
+        c.strokeStyle = "#e0f2fe";
+        c.lineWidth = 1.6;
+        c.stroke();
+      }
+
       for (let i = 0; i < bullets.length; i++) {
         const b = bullets[i];
-        c.fillStyle = b.color;
+        c.globalAlpha = 0.85;
+        const bg = c.createRadialGradient(b.x, b.y, 1, b.x, b.y, b.r * 2.1);
+        bg.addColorStop(0, "#ffffff");
+        bg.addColorStop(0.45, b.color);
+        bg.addColorStop(1, "rgba(0,0,0,0)");
+        c.fillStyle = bg;
         c.beginPath();
-        c.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-        c.fill();
-        c.fillStyle = "#ffffff";
-        c.beginPath();
-        c.arc(b.x, b.y, b.r * 0.45, 0, Math.PI * 2);
+        c.arc(b.x, b.y, b.r * 2.1, 0, Math.PI * 2);
         c.fill();
       }
 
-      // Particles
+      for (let i = 0; i < shockwaves.length; i++) {
+        const sw = shockwaves[i];
+        const prog = 1 - Math.max(0, sw.life / sw.maxLife);
+        c.globalAlpha = Math.max(0, 1 - prog);
+        c.strokeStyle = sw.color;
+        c.lineWidth = 4 * (1 - prog * 0.6);
+        c.beginPath();
+        c.arc(sw.x, sw.y, Math.max(4, sw.maxR * prog), 0, Math.PI * 2);
+        c.stroke();
+      }
+
+      for (let i = 0; i < muzzleFlashes.length; i++) {
+        const mf = muzzleFlashes[i];
+        c.globalAlpha = Math.max(0, mf.life / mf.maxLife);
+        const mg = c.createRadialGradient(mf.x, mf.y, 1, mf.x, mf.y, mf.r * 1.6);
+        mg.addColorStop(0, "#ffffff");
+        mg.addColorStop(0.5, mf.color);
+        mg.addColorStop(1, "rgba(0,0,0,0)");
+        c.fillStyle = mg;
+        c.beginPath();
+        c.arc(mf.x, mf.y, mf.r * 1.6, 0, Math.PI * 2);
+        c.fill();
+      }
+
       for (let i = 0; i < particles.length; i++) {
         const pt = particles[i];
         c.globalAlpha = Math.max(0, pt.life / pt.maxLife);
@@ -1108,6 +1261,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         c.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
         c.fill();
       }
+      c.restore();
       c.globalAlpha = 1;
 
       // Player character (equipped Math Galaxy pet) + auto-aim gun barrel

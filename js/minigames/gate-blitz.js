@@ -92,7 +92,8 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         return { level: cloneLevel(opts.customLevel), isBuilder: false };
       }
       if (opts.scenarioId === "builder") {
-        return { level: createBlankCustomLevel(), isBuilder: true };
+        const draft = LEVELS.loadBuilderDraft ? LEVELS.loadBuilderDraft() : null;
+        return { level: draft || createBlankCustomLevel(), isBuilder: true };
       }
       const all = [...builtins, ...custom];
       const matched = opts.scenarioId ? all.find((l) => l.id === opts.scenarioId) : null;
@@ -241,6 +242,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       const finishPlace = (evObj) => {
         builderLevel.events.push(evObj);
         builderLevel.events.sort((a, b) => a.t - b.t);
+        if (LEVELS.saveBuilderDraft) LEVELS.saveBuilderDraft(builderLevel);
         closeWizardModal();
         refreshBuilderHudSummary();
       };
@@ -550,6 +552,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           q("#gb-insp-m").addEventListener("click", () => {
             ev.t = Math.max(0, Number((ev.t - 0.5).toFixed(1)));
             builderLevel.events.sort((a, b) => a.t - b.t);
+            if (LEVELS.saveBuilderDraft) LEVELS.saveBuilderDraft(builderLevel);
             renderInspect();
           });
         }
@@ -557,12 +560,14 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           q("#gb-insp-p").addEventListener("click", () => {
             ev.t = Number((ev.t + 0.5).toFixed(1));
             builderLevel.events.sort((a, b) => a.t - b.t);
+            if (LEVELS.saveBuilderDraft) LEVELS.saveBuilderDraft(builderLevel);
             renderInspect();
           });
         }
         if (q("#gb-insp-del")) {
           q("#gb-insp-del").addEventListener("click", () => {
             builderLevel.events.splice(evIdx, 1);
+            if (LEVELS.saveBuilderDraft) LEVELS.saveBuilderDraft(builderLevel);
             closeWizardModal();
             refreshBuilderHudSummary();
           });
@@ -636,6 +641,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           if (match) {
             builderLevel = cloneLevel(match.lv);
             builderScrollTime = 0;
+            if (LEVELS.saveBuilderDraft) LEVELS.saveBuilderDraft(builderLevel);
             closeWizardModal();
             refreshBuilderHudSummary();
           }
@@ -645,6 +651,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         q("#gb-save-btn").addEventListener("click", () => {
           syncMeta();
           LEVELS.saveCustomLevel(builderLevel);
+          if (LEVELS.saveBuilderDraft) LEVELS.saveBuilderDraft(builderLevel);
           refreshBuilderHudSummary();
           const ta = q("#gb-level-text");
           if (ta) ta.value = LEVELS.serializeLevelText(builderLevel);
@@ -693,10 +700,57 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           }
           builderLevel = LEVELS.parseLevelText(ta.value);
           builderScrollTime = 0;
+          if (LEVELS.saveBuilderDraft) LEVELS.saveBuilderDraft(builderLevel);
           closeWizardModal();
           refreshBuilderHudSummary();
         });
       }
+    }
+
+    function showPlaytestResult(won, statusMsg) {
+      const container = api.getContainer ? api.getContainer() : null;
+      if (!container) return false;
+      closeWizardModal();
+
+      const backdrop = document.createElement("div");
+      backdrop.className = "gb-wizard-backdrop";
+      backdrop.innerHTML = `
+        <div class="gb-wizard-card">
+          <div class="gb-wizard-head">
+            <h4>${won ? "🎉 Playtest Cleared!" : "💥 Playtest Ended"}</h4>
+            <button type="button" class="ghost-btn" id="gb-pt-edit-x" title="Back to Editor">✕</button>
+          </div>
+          <div style="font-size:0.86rem;color:#e2e8f0;">${statusMsg}</div>
+          <div style="font-size:0.8rem;color:#93c5fd;">Score: ${Math.max(0, Math.floor(score))} • Time: ${elapsed.toFixed(1)}s</div>
+          <div class="gb-builder-top-actions">
+            <button type="button" class="primary-btn" id="gb-pt-again-btn">↻ Playtest Again</button>
+            <button type="button" class="secondary-btn" id="gb-pt-editor-btn">🛠️ Back to Editor</button>
+            <button type="button" class="ghost-btn" id="gb-pt-save-btn">💾 Save / Text</button>
+          </div>
+        </div>
+      `;
+      container.appendChild(backdrop);
+      wizardBackdrop = backdrop;
+
+      const q = (sel) => backdrop.querySelector(sel);
+      if (q("#gb-pt-again-btn")) {
+        q("#gb-pt-again-btn").addEventListener("click", () => {
+          startLevel(builderLevel || activeLevel, true);
+        });
+      }
+      if (q("#gb-pt-editor-btn")) {
+        q("#gb-pt-editor-btn").addEventListener("click", openBuilderMode);
+      }
+      if (q("#gb-pt-edit-x")) {
+        q("#gb-pt-edit-x").addEventListener("click", openBuilderMode);
+      }
+      if (q("#gb-pt-save-btn")) {
+        q("#gb-pt-save-btn").addEventListener("click", () => {
+          openBuilderMode();
+          openSaveIoModal();
+        });
+      }
+      return true;
     }
 
     function renderBuilderDom(container) {
@@ -711,7 +765,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           <strong id="gb-builder-title-badge">🛠️ ${lv.title} (${lv.events.length})</strong>
           <div class="gb-builder-top-actions">
             <button type="button" class="primary-btn" id="gb-playtest-btn">▶ Playtest</button>
-            <button type="button" class="ghost-btn" id="gb-restart-builder-btn" title="Clear board">↻ Reset</button>
+            <button type="button" class="ghost-btn" id="gb-restart-builder-btn" title="Clear board">🗑️ Clear</button>
             <button type="button" class="ghost-btn" id="gb-io-toggle-btn">💾 Save / Text</button>
           </div>
         </div>
@@ -736,12 +790,13 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       };
 
       on("#gb-playtest-btn", "click", () => {
-        LEVELS.saveCustomLevel(builderLevel);
+        if (LEVELS.saveBuilderDraft) LEVELS.saveBuilderDraft(builderLevel);
         startLevel(builderLevel, true);
       });
       on("#gb-restart-builder-btn", "click", () => {
         builderLevel.events = [];
         builderScrollTime = 0;
+        if (LEVELS.saveBuilderDraft) LEVELS.saveBuilderDraft(builderLevel);
         closeWizardModal();
         refreshBuilderHudSummary();
       });
@@ -1009,8 +1064,11 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         api.setScore(score);
       }
       const statusMsg = won
-        ? `Cleared ${activeLevel.title}! (${kills} defeated • ${player.squad}x squad left)`
+        ? `Cleared ${activeLevel.title}! (${kills} defeated • ${player.squad} army left)`
         : reason || `Defeated on ${activeLevel.title}`;
+      if (cameFromBuilder && showPlaytestResult(won, statusMsg)) {
+        return;
+      }
       api.endRun(score, statusMsg, {
         mapId: activeLevel.id,
         timeSec: elapsed,

@@ -1119,6 +1119,20 @@ test("Gate Blitz enforces Test Lab gating, compact deterministic text levels, 5 
   bInst.draw(ctx);
   bInst.destroy();
 
+  // Autosaved unsaved draft persists across Builder reopen AND Playtest ends show in-place Playtest Again / Back to Editor without erasing draft
+  Levels.saveBuilderDraft(parsedCustom);
+  const bReopen = blitzSpec.create(ctx, builderApi);
+  bReopen.init();
+  assert.equal(bReopen.getDebugState().builderEventCount, parsedCustom.events.length, "Reopening builder must restore autosaved draft level");
+  bReopen.startCustomLevel(parsedCustom);
+  for (let i = 0; i < 500 && !bReopen.getDebugState().over; i++) bReopen.update(0.04);
+  const ptWizHtml = bReopen._testInspectWizardHtml();
+  assert(ptWizHtml.includes("gb-pt-again-btn"), "Playtest end should offer Playtest Again button");
+  assert(ptWizHtml.includes("gb-pt-editor-btn"), "Playtest end should offer Back to Editor button");
+  assert.equal(Levels.loadBuilderDraft().events.length, parsedCustom.events.length, "Autosaved draft must stay intact after Playtest ends");
+  bReopen.destroy();
+  Levels.clearBuilderDraft();
+
   // Play through deterministic custom level from start to victory
   endMeta = null;
   endScore = 0;

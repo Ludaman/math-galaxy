@@ -1,6 +1,7 @@
 // Compact deterministic text-level parser, serializer & built-in campaigns for Gate Blitz
 window.GATE_BLITZ_LEVELS = (function () {
   const STORAGE_KEY = "math_galaxy_gate_blitz_custom_v1";
+  const DRAFT_STORAGE_KEY = "math_galaxy_gate_blitz_draft_v1";
 
   const ENEMY_TYPES = {
     grunt: { id: "grunt", label: "Slime Alien", icon: "👾", color: "#4ade80", speed: 78, hpMult: 1.0, radius: 15, breachCost: 1 },
@@ -348,6 +349,39 @@ window.GATE_BLITZ_LEVELS = (function () {
     return list;
   }
 
+  function loadBuilderDraft() {
+    try {
+      const raw = typeof localStorage !== "undefined" ? localStorage.getItem(DRAFT_STORAGE_KEY) : null;
+      if (!raw) return null;
+      return parseLevelText(raw);
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  function saveBuilderDraft(levelObj) {
+    if (!levelObj) return null;
+    const text = serializeLevelText(levelObj);
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.setItem(DRAFT_STORAGE_KEY, text);
+      }
+    } catch (_err) {
+      // Ignore storage quota issues gracefully
+    }
+    return parseLevelText(text);
+  }
+
+  function clearBuilderDraft() {
+    try {
+      if (typeof localStorage !== "undefined") {
+        localStorage.removeItem(DRAFT_STORAGE_KEY);
+      }
+    } catch (_err) {
+      // Ignore storage issues
+    }
+  }
+
   return {
     ENEMY_TYPES,
     PROP_CATALOG,
@@ -360,6 +394,9 @@ window.GATE_BLITZ_LEVELS = (function () {
     loadCustomLevels,
     saveCustomLevel,
     deleteCustomLevel,
+    loadBuilderDraft,
+    saveBuilderDraft,
+    clearBuilderDraft,
     createSeededRng
   };
 })();

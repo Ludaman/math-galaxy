@@ -943,7 +943,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     }
 
     function draw(c) {
-      api.drawStarfield(c, stars, w, h, "#060b1a");
+      api.drawStarfield(c, w, h, stars, elapsed * 12);
 
       const camX = player.x - w * 0.5;
       const camY = player.y - h * 0.5;

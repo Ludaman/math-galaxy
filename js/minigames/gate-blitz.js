@@ -1045,7 +1045,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     }
 
     function draw(c) {
-      api.drawStarfield(c, stars, w, h, "#05091a");
+      api.drawStarfield(c, w, h, stars, elapsed * 45);
       if (mode === "builder") return;
 
       const g = getBridgeGeom();

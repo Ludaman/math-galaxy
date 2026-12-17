@@ -107,7 +107,12 @@ test("Each mini-game initializes, updates, handles controls, and draws frames wi
       setScore: (s) => { lastScore = s; },
       endRun: () => {},
       sound: sandbox.window.SoundFX,
-      drawStarfield() {},
+      drawStarfield(_c, sw, sh, sArr, sY) {
+        assert(typeof sw === "number" && Number.isFinite(sw) && sw > 0, `${spec.id} drawStarfield width invalid: ${sw}`);
+        assert(typeof sh === "number" && Number.isFinite(sh) && sh > 0, `${spec.id} drawStarfield height invalid: ${sh}`);
+        assert(Array.isArray(sArr), `${spec.id} drawStarfield stars must be 4th argument`);
+        assert(typeof sY === "number" && Number.isFinite(sY), `${spec.id} drawStarfield scrollY must be numeric: ${sY}`);
+      },
       createStars: () => [{ x: 0.5, y: 10, r: 1, speed: 0.2, alpha: 0.8 }]
     };
 

@@ -395,7 +395,10 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       const isMilestoneKill = kills === 3 || kills === 8;
       const dropChance = alien.type === "brute" ? 0.38 : 0.14;
       if (isMilestoneKill || Math.random() < dropChance) {
-        const weaponId = DROP_WEAPON_IDS[Math.floor(Math.random() * DROP_WEAPON_IDS.length)];
+        const favorCurrent = player.weaponId !== "blaster" && Math.random() < 0.34;
+        const weaponId = favorCurrent
+          ? player.weaponId
+          : DROP_WEAPON_IDS[Math.floor(Math.random() * DROP_WEAPON_IDS.length)];
         const spec = WEAPONS[weaponId];
         pickups.push({
           kind: "weapon",
@@ -585,17 +588,27 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       if (!spec) return;
       weaponPickups += 1;
       if (player.weaponId === weaponId) {
-        player.weaponTier = Math.min(4, player.weaponTier + 1);
+        player.weaponTier = Math.min(5, player.weaponTier + 1);
         maxWeaponTier = Math.max(maxWeaponTier, player.weaponTier);
-        addFloatText(player.x, player.y - 26, `${spec.icon} ${spec.short} Lv.${player.weaponTier}!`, spec.color);
+        addFloatText(player.x, player.y - 26, `⬆️ ${spec.short} Lv.${player.weaponTier}!`, spec.color);
+        score += 35;
+        if (api.sound && api.sound.playCorrect) api.sound.playCorrect();
       } else {
+        const wasHigh = player.weaponTier > 1;
         player.weaponId = weaponId;
-        player.weaponTier = Math.min(4, Math.max(1, player.weaponTier));
-        addFloatText(player.x, player.y - 26, `${spec.icon} ${spec.name}!`, spec.color);
+        player.weaponTier = 1;
+        addFloatText(
+          player.x,
+          player.y - 26,
+          `🔄 ${spec.name} (Lv.1${wasHigh ? " Reset" : ""})`,
+          wasHigh ? "#fbbf24" : spec.color
+        );
+        score += 20;
+        if (api.sound && (wasHigh ? api.sound.click : api.sound.playCorrect)) {
+          (wasHigh ? api.sound.click : api.sound.playCorrect)();
+        }
       }
-      score += 25;
       api.setScore(score);
-      if (api.sound && api.sound.playCorrect) api.sound.playCorrect();
     }
 
     function getJoystickVector() {
@@ -840,7 +853,8 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         const dx = player.x - p.x;
         const dy = player.y - p.y;
         const dist = Math.hypot(dx, dy) || 1;
-        if (dist < runStats.pickupRadius) {
+        const allowMagnet = p.kind !== "weapon" || p.weaponId === player.weaponId;
+        if (allowMagnet && dist < runStats.pickupRadius) {
           const pull = 280 * dt;
           p.x += (dx / dist) * pull;
           p.y += (dy / dist) * pull;
@@ -1008,9 +1022,10 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           c.closePath();
           c.fill();
         } else {
+          const isUpgrade = p.kind === "weapon" && p.weaponId === player.weaponId;
           c.fillStyle = "rgba(15, 23, 42, 0.9)";
-          c.strokeStyle = p.color;
-          c.lineWidth = 2.5;
+          c.strokeStyle = isUpgrade ? "#4ade80" : p.color;
+          c.lineWidth = isUpgrade ? 3 : 2.5;
           c.beginPath();
           c.arc(0, 0, p.r, 0, Math.PI * 2);
           c.fill();
@@ -1020,9 +1035,10 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           c.textBaseline = "middle";
           c.fillText(p.icon, 0, 1);
 
-          c.fillStyle = "#f8fafc";
+          c.fillStyle = isUpgrade ? "#4ade80" : p.kind === "weapon" ? "#fbbf24" : "#f8fafc";
           c.font = "bold 10px system-ui, sans-serif";
-          c.fillText(p.label, 0, p.r + 10);
+          const tag = p.kind === "weapon" ? `${isUpgrade ? "⬆️ " : "🔄 "}${p.label}` : p.label;
+          c.fillText(tag, 0, p.r + 10);
         }
         c.restore();
       }

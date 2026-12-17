@@ -999,6 +999,9 @@ test("Alien Swarm gates in Test Lab, moves via thumb joystick, auto-shoots, drop
   inst._testDropWeapon("plasma-nova");
   inst._testDropWeapon("plasma-nova");
   assert(inst.getTestState().weaponTier >= 2, "Duplicate pickup must level up Plasma weapon tier");
+  inst._testDropWeapon("laser");
+  assert.equal(inst.getTestState().weaponId, "laser", "Different pickup must swap weapon");
+  assert.equal(inst.getTestState().weaponTier, 1, "Different weapon pickup must reset weaponTier back down to 1");
 
   // Draw HUD, arena, beams, and joystick cleanly without errors
   inst.draw(ctx);

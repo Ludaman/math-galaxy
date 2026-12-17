@@ -17,12 +17,12 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
     const LEVELS = window.GATE_BLITZ_LEVELS;
     const ENEMY_TYPES = LEVELS ? LEVELS.ENEMY_TYPES : {};
     const WEAPONS = {
-      blaster: { id: "blaster", name: "Pulse Blaster", icon: "🔫", color: "#38bdf8", rate: 0.23, dmg: 3.4, speed: 540, kind: "single" },
-      "twin-pulse": { id: "twin-pulse", name: "Twin Pulse", icon: "⚡", color: "#60a5fa", rate: 0.21, dmg: 3.2, speed: 560, kind: "twin" },
-      "tri-laser": { id: "tri-laser", name: "Tri-Beam", icon: "🔦", color: "#fb7185", rate: 0.23, dmg: 4.3, speed: 600, kind: "tri", pierce: 1 },
-      gatling: { id: "gatling", name: "Hyper Gatling", icon: "🔥", color: "#facc15", rate: 0.085, dmg: 3.0, speed: 620, kind: "rapid" },
-      "plasma-cannon": { id: "plasma-cannon", name: "Plasma Cannon", icon: "🔮", color: "#c084fc", rate: 0.34, dmg: 12.0, speed: 440, kind: "plasma", aoe: 58 },
-      "tesla-bolt": { id: "tesla-bolt", name: "Tesla Arc", icon: "🌩️", color: "#2dd4bf", rate: 0.28, dmg: 6.4, speed: 560, kind: "tesla", chains: 2 }
+      blaster: { id: "blaster", name: "Pulse Blaster", icon: "🔫", color: "#38bdf8", rate: 0.58, dmg: 5.0, speed: 520, kind: "single" },
+      "twin-pulse": { id: "twin-pulse", name: "Twin Pulse", icon: "⚡", color: "#60a5fa", rate: 0.52, dmg: 4.2, speed: 540, kind: "twin" },
+      "tri-laser": { id: "tri-laser", name: "Tri-Beam", icon: "🔦", color: "#fb7185", rate: 0.56, dmg: 4.8, speed: 580, kind: "tri", pierce: 1 },
+      gatling: { id: "gatling", name: "Hyper Gatling", icon: "🔥", color: "#facc15", rate: 0.24, dmg: 3.4, speed: 600, kind: "rapid" },
+      "plasma-cannon": { id: "plasma-cannon", name: "Plasma Cannon", icon: "🔮", color: "#c084fc", rate: 0.78, dmg: 14.0, speed: 430, kind: "plasma", aoe: 58 },
+      "tesla-bolt": { id: "tesla-bolt", name: "Tesla Arc", icon: "🌩️", color: "#2dd4bf", rate: 0.62, dmg: 8.5, speed: 540, kind: "tesla", chains: 2 }
     };
 
     const BRIDGE_SCROLL_SPEED = 92;
@@ -264,13 +264,16 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
               </div>
 
               <div class="gb-tool-box">
-                <strong>📦 Box / Crate</strong>
+                <strong>🚧 Roadblock Scenery</strong>
                 <div class="gb-tool-controls">
-                  <input id="gb-box-hp" type="number" min="5" max="500" value="30" style="width:54px;" title="Crate HP" />
+                  <select id="gb-box-prop">
+                    ${(LEVELS.PROP_CATALOG || []).map((p) => `<option value="${p.id}">${p.icon} ${p.label}</option>`).join("")}
+                  </select>
+                  <input id="gb-box-hp" type="number" min="5" max="500" value="30" style="width:54px;" title="Roadblock HP" />
                   <select id="gb-box-drop">
                     <option value="none">No Drop</option>
-                    <option value="squad:+2">+2 Squad</option>
-                    <option value="squad:+4">+4 Squad</option>
+                    <option value="squad:+2">+2 Army</option>
+                    <option value="squad:+4">+4 Army</option>
                     ${LEVELS.WEAPON_CATALOG.filter((wp) => wp.id !== "blaster").map((wp) => `<option value="weapon:${wp.id}">${wp.icon} ${wp.label}</option>`).join("")}
                   </select>
                   <button type="button" class="ghost-btn" id="gb-add-box">+ Add</button>
@@ -372,7 +375,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           let badge = "";
           if (ev.kind === "gate") badge = `✖️ Gate [${ev.lane}] ${ev.op === "*" ? "×" : "+"}${ev.val}`;
           else if (ev.kind === "sub") badge = `➖ Sub [${ev.lane}] ${ev.op === "/" ? "÷" : "−"}${ev.val}`;
-          else if (ev.kind === "box") badge = `📦 Box [${ev.lane}] ${ev.hp}HP (${ev.drop})`;
+          else if (ev.kind === "box") badge = `🚧 ${ev.prop || "barrel"} [${ev.lane}] ${ev.hp}HP (${ev.drop})`;
           else if (ev.kind === "weapon") badge = `🔫 Weapon [${ev.lane}] ${ev.weaponId} (${ev.hp}HP)`;
           else if (ev.kind === "wave") {
             const spec = ENEMY_TYPES[ev.enemyType] || ENEMY_TYPES.grunt;
@@ -452,8 +455,9 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       on("#gb-add-box", "click", () => {
         const { t, lane } = readTimeAndLane();
         const hp = Math.max(5, Number(q("#gb-box-hp") && q("#gb-box-hp").value) || 30);
+        const prop = (q("#gb-box-prop") && q("#gb-box-prop").value) || "barrel";
         const drop = (q("#gb-box-drop") && q("#gb-box-drop").value) || "none";
-        lv.events.push({ t, kind: "box", lane, hp, drop });
+        lv.events.push({ t, kind: "box", lane, hp, prop, drop });
         bumpNextTime();
         refreshTimelineAndText();
       });
@@ -639,13 +643,18 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         });
       } else if (ev.kind === "box" || ev.kind === "weapon") {
         const dropVal = ev.kind === "weapon" ? `weapon:${ev.weaponId}` : ev.drop || "none";
+        const propKind =
+          ev.kind === "weapon"
+            ? "weapon-crate"
+            : ev.prop || (ev.hp >= 70 ? "bus" : ev.hp >= 42 ? "car" : ev.hp >= 24 ? "wall" : "barrel");
         boxes.push({
           x: cx,
           y: -28,
-          w: g.laneW - 16,
-          h: 34,
+          w: propKind === "bus" || propKind === "car" ? g.laneW - 10 : g.laneW - 16,
+          h: propKind === "bus" ? 42 : 34,
           hp: ev.hp,
           maxHp: ev.hp,
+          prop: propKind,
           drop: dropVal,
           flash: 0
         });
@@ -693,7 +702,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
 
       player.squad = Math.min(60, player.squad);
       const isGood = player.squad >= before;
-      addFloatText(player.x, player.y - 32, `${gate.label} → ${Math.max(0, player.squad)}x`, isGood ? "#4ade80" : "#f87171");
+      addFloatText(player.x, player.y - 32, `${gate.label} → ${Math.max(0, player.squad)} Army!`, isGood ? "#4ade80" : "#f87171");
       if (isGood) {
         score += 35;
         api.setScore(score);
@@ -704,7 +713,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
 
       if (player.squad <= 0) {
         player.squad = 0;
-        finishRun(false, `Squad wiped out by ${gate.label} gate!`);
+        finishRun(false, `Army wiped out by ${gate.label} gate!`);
       }
     }
 
@@ -718,7 +727,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       } else if (drop.drop.startsWith("squad:+")) {
         const add = Math.max(1, parseInt(drop.drop.slice(7), 10) || 2);
         player.squad = Math.min(60, player.squad + add);
-        addFloatText(player.x, player.y - 34, `+${add} Squad!`, "#4ade80");
+        addFloatText(player.x, player.y - 34, `+${add} Army!`, "#4ade80");
       }
       score += 40;
       api.setScore(score);
@@ -753,20 +762,37 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       }
     }
 
+    function getArmyUnitOffsets(count) {
+      const n = Math.max(1, Math.min(18, Math.floor(count || 1)));
+      const slots = [{ ox: 0, oy: 0 }];
+      for (let i = 1; i < n; i++) {
+        const row = Math.floor((i - 1) / 4);
+        const idxInRow = (i - 1) % 4;
+        const side = idxInRow % 2 === 0 ? -1 : 1;
+        const tier = Math.floor(idxInRow / 2) + 1;
+        slots.push({
+          ox: side * (tier * 17 + (row % 2) * 5),
+          oy: 12 + row * 15
+        });
+      }
+      return slots;
+    }
+
     function fireForward() {
       const spec = WEAPONS[player.weaponId] || WEAPONS.blaster;
-      const squadMult = 1 + Math.min(24, player.squad - 1) * 0.28;
-      const dmg = spec.dmg * squadMult;
-      const wingStreams = Math.min(2, Math.floor((player.squad - 1) / 3));
+      const shooterCount = Math.max(1, Math.min(12, player.squad));
+      const overflowMult = player.squad > 12 ? player.squad / 12 : 1;
+      const dmg = spec.dmg * overflowMult;
+      const slots = getArmyUnitOffsets(shooterCount);
 
-      const spawnBullet = (ox, angOffset) => {
+      const spawnBullet = (bx, by, angOffset) => {
         const ang = -Math.PI * 0.5 + angOffset;
         bullets.push({
-          x: player.x + ox,
-          y: player.y - 16,
+          x: bx,
+          y: by,
           vx: Math.cos(ang) * spec.speed,
           vy: Math.sin(ang) * spec.speed,
-          r: spec.kind === "plasma" ? 7 : 4,
+          r: spec.kind === "plasma" ? 7 : 3.8,
           color: spec.color,
           dmg,
           pierce: spec.pierce || 0,
@@ -776,22 +802,23 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         });
       };
 
-      if (spec.kind === "twin") {
-        spawnBullet(-9, 0);
-        spawnBullet(9, 0);
-      } else if (spec.kind === "tri") {
-        spawnBullet(0, 0);
-        spawnBullet(-10, -0.14);
-        spawnBullet(10, 0.14);
-      } else if (spec.kind === "rapid") {
-        spawnBullet((rng() - 0.5) * 10, (rng() - 0.5) * 0.09);
-      } else {
-        spawnBullet(0, 0);
-      }
-
-      for (let wIdx = 1; wIdx <= wingStreams; wIdx++) {
-        spawnBullet(-14 - wIdx * 7, -0.02 * wIdx);
-        spawnBullet(14 + wIdx * 7, 0.02 * wIdx);
+      for (let s = 0; s < slots.length; s++) {
+        const sx = player.x + slots[s].ox;
+        const sy = player.y + slots[s].oy - 14;
+        if (spec.kind === "twin") {
+          spawnBullet(sx - 5, sy, 0);
+          spawnBullet(sx + 5, sy, 0);
+        } else if (spec.kind === "tri") {
+          spawnBullet(sx, sy, 0);
+          if (s === 0) {
+            spawnBullet(sx - 8, sy, -0.14);
+            spawnBullet(sx + 8, sy, 0.14);
+          }
+        } else if (spec.kind === "rapid") {
+          spawnBullet(sx + (rng() - 0.5) * 6, sy, (rng() - 0.5) * 0.07);
+        } else {
+          spawnBullet(sx, sy, 0);
+        }
       }
       maybeSound("playLaser");
     }
@@ -1086,58 +1113,169 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       c.lineTo(g.rightX, player.y + 18);
       c.stroke();
 
-      // Math Gates (Blue/Green = Boost, Red/Amber = Subtract/Divide)
+      // Colorful Glowing Oval Math Portals (+ / × = Grow Army, − / ÷ = Lose Army)
+      const drawHpBar = (cx, topY, barW, hpVal, maxVal, fillCol) => {
+        const pctHp = Math.max(0, Math.min(1, hpVal / Math.max(1, maxVal)));
+        c.fillStyle = "rgba(2, 6, 23, 0.85)";
+        c.fillRect(cx - barW * 0.5, topY, barW, 7);
+        c.fillStyle = fillCol || "#ef4444";
+        c.fillRect(cx - barW * 0.5 + 1, topY + 1, (barW - 2) * pctHp, 5);
+        c.fillStyle = "#f8fafc";
+        c.font = "bold 9px system-ui, sans-serif";
+        c.textAlign = "center";
+        c.textBaseline = "bottom";
+        c.fillText(String(Math.ceil(hpVal)), cx, topY - 1);
+      };
+
       for (let i = 0; i < gates.length; i++) {
         const gt = gates[i];
         const isGood = gt.kind === "gate";
         c.save();
-        c.fillStyle = isGood ? "rgba(34, 197, 94, 0.26)" : "rgba(239, 68, 68, 0.28)";
+        // Translucent colorful glowing oval
+        c.fillStyle = isGood ? "rgba(16, 185, 129, 0.34)" : "rgba(239, 68, 68, 0.36)";
         c.strokeStyle = isGood ? "#4ade80" : "#f87171";
-        c.lineWidth = 2.5;
+        c.lineWidth = 3;
         c.beginPath();
-        c.roundRect(gt.x - gt.w * 0.5, gt.y - gt.h * 0.5, gt.w, gt.h, 8);
+        c.ellipse(gt.x, gt.y, gt.w * 0.47, 17, 0, 0, Math.PI * 2);
         c.fill();
         c.stroke();
 
+        c.strokeStyle = isGood ? "rgba(187, 247, 208, 0.65)" : "rgba(254, 202, 202, 0.65)";
+        c.lineWidth = 1.4;
+        c.beginPath();
+        c.ellipse(gt.x, gt.y, gt.w * 0.41, 12, 0, 0, Math.PI * 2);
+        c.stroke();
+
         c.fillStyle = "#ffffff";
-        c.font = "bold 16px system-ui, sans-serif";
+        c.font = "bold 15px system-ui, sans-serif";
         c.textAlign = "center";
         c.textBaseline = "middle";
-        c.fillText(gt.label, gt.x, gt.y + 1);
+        c.fillText(gt.label, gt.x, gt.y - 2);
+        c.fillStyle = isGood ? "#bbf7d0" : "#fecaca";
+        c.font = "bold 8px system-ui, sans-serif";
+        c.fillText(isGood ? "ARMY BOOST" : "DANGER", gt.x, gt.y + 10);
         c.restore();
       }
 
-      // Shoot-Through Crates
+      // Destructible Scenery Obstacles (Barrels, Fences, Walls, Wrecked Cars, Buses, Iron Gates, Weapon Lockers)
       for (let i = 0; i < boxes.length; i++) {
         const bx = boxes[i];
         const hasWeapon = bx.drop.startsWith("weapon:");
+        const prop = bx.prop || "barrel";
         c.save();
-        c.fillStyle = bx.flash > 0 ? "#fef08a" : hasWeapon ? "#312e81" : "#78350f";
-        c.strokeStyle = hasWeapon ? "#a78bfa" : "#f59e0b";
-        c.lineWidth = 2.5;
-        c.beginPath();
-        c.roundRect(bx.x - bx.w * 0.5, bx.y - bx.h * 0.5, bx.w, bx.h, 7);
-        c.fill();
-        c.stroke();
+        c.translate(bx.x, bx.y);
+        const hw = bx.w * 0.5;
+        const hh = bx.h * 0.5;
 
-        // Diagonal crate brace
-        c.strokeStyle = "rgba(255,255,255,0.18)";
-        c.lineWidth = 1.5;
-        c.beginPath();
-        c.moveTo(bx.x - bx.w * 0.4, bx.y - bx.h * 0.35);
-        c.lineTo(bx.x + bx.w * 0.4, bx.y + bx.h * 0.35);
-        c.stroke();
+        if (bx.flash > 0) {
+          c.fillStyle = "#fef08a";
+          c.beginPath();
+          c.roundRect(-hw, -hh, bx.w, bx.h, 6);
+          c.fill();
+        } else if (prop === "barrel") {
+          for (const dx of [-hw * 0.42, hw * 0.42]) {
+            c.fillStyle = "#dc2626";
+            c.strokeStyle = "#fca5a5";
+            c.lineWidth = 2;
+            c.beginPath();
+            c.ellipse(dx, 0, 12, 15, 0, 0, Math.PI * 2);
+            c.fill();
+            c.stroke();
+            c.fillStyle = "#facc15";
+            c.fillRect(dx - 9, -3, 18, 6);
+          }
+        } else if (prop === "fence") {
+          c.fillStyle = "#78350f";
+          c.fillRect(-hw, -4, bx.w, 8);
+          c.fillStyle = "#facc15";
+          for (let sx = -hw + 4; sx < hw - 4; sx += 14) {
+            c.fillRect(sx, -hh + 3, 7, bx.h - 6);
+          }
+          c.strokeStyle = "#0f172a";
+          c.lineWidth = 2;
+          c.strokeRect(-hw, -hh + 2, bx.w, bx.h - 4);
+        } else if (prop === "wall") {
+          c.fillStyle = "#64748b";
+          c.strokeStyle = "#cbd5e1";
+          c.lineWidth = 2;
+          c.fillRect(-hw, -hh + 3, bx.w, bx.h - 6);
+          c.strokeRect(-hw, -hh + 3, bx.w, bx.h - 6);
+          c.strokeStyle = "#334155";
+          c.beginPath();
+          c.moveTo(-hw, 0);
+          c.lineTo(hw, 0);
+          c.moveTo(0, -hh + 3);
+          c.lineTo(0, 0);
+          c.moveTo(-hw * 0.45, 0);
+          c.lineTo(-hw * 0.45, hh - 3);
+          c.moveTo(hw * 0.45, 0);
+          c.lineTo(hw * 0.45, hh - 3);
+          c.stroke();
+        } else if (prop === "car" || prop === "bus") {
+          const isBus = prop === "bus";
+          c.fillStyle = "#0f172a";
+          for (const wx of [-hw + 6, hw - 12]) {
+            c.fillRect(wx, -hh - 2, 6, 8);
+            c.fillRect(wx, hh - 6, 6, 8);
+          }
+          c.fillStyle = isBus ? "#ca8a04" : "#b45309";
+          c.strokeStyle = isBus ? "#fde047" : "#fb923c";
+          c.lineWidth = 2;
+          c.beginPath();
+          c.roundRect(-hw, -hh + 2, bx.w, bx.h - 4, 6);
+          c.fill();
+          c.stroke();
+          // Cracked windshield & roof detail
+          c.fillStyle = "#38bdf8";
+          c.fillRect(-hw + 8, -hh + 6, bx.w - 16, 7);
+          c.strokeStyle = "#0f172a";
+          c.beginPath();
+          c.moveTo(-6, -hh + 6);
+          c.lineTo(4, -hh + 13);
+          c.stroke();
+        } else if (prop === "gate") {
+          c.fillStyle = "#334155";
+          c.strokeStyle = "#94a3b8";
+          c.lineWidth = 2.5;
+          c.fillRect(-hw, -hh + 4, bx.w, bx.h - 8);
+          c.strokeRect(-hw, -hh + 4, bx.w, bx.h - 8);
+          for (let gx = -hw + 8; gx < hw; gx += 10) {
+            c.beginPath();
+            c.moveTo(gx, -hh + 4);
+            c.lineTo(gx, hh - 4);
+            c.stroke();
+          }
+        } else {
+          // Weapon Locker Crate
+          c.fillStyle = "#312e81";
+          c.strokeStyle = "#c084fc";
+          c.lineWidth = 2.5;
+          c.beginPath();
+          c.roundRect(-hw, -hh, bx.w, bx.h, 7);
+          c.fill();
+          c.stroke();
+        }
 
-        c.fillStyle = "#ffffff";
-        c.font = "bold 13px system-ui, sans-serif";
-        c.textAlign = "center";
-        c.textBaseline = "middle";
-        const tag = hasWeapon ? "🔫 " : bx.drop.startsWith("squad:") ? "🛡️ " : "📦 ";
-        c.fillText(`${tag}${Math.ceil(bx.hp)}`, bx.x, bx.y + 1);
+        if (hasWeapon) {
+          const wSpec = WEAPONS[bx.drop.slice(7)];
+          c.fillStyle = "#ffffff";
+          c.font = "15px system-ui, sans-serif";
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          c.fillText(wSpec ? wSpec.icon : "🔫", 0, 1);
+        } else if (bx.drop.startsWith("squad:")) {
+          c.fillStyle = "#4ade80";
+          c.font = "bold 10px system-ui, sans-serif";
+          c.textAlign = "center";
+          c.textBaseline = "middle";
+          c.fillText(`+${bx.drop.slice(7)} ARMY`, 0, 1);
+        }
         c.restore();
+
+        drawHpBar(bx.x, bx.y - hh - 9, Math.max(36, bx.w * 0.78), bx.hp, bx.maxHp, hasWeapon ? "#c084fc" : "#f59e0b");
       }
 
-      // Collectible drops
+      // Collectible drops (Weapons or +Army Reinforcements)
       for (let i = 0; i < drops.length; i++) {
         const d = drops[i];
         const isWep = d.drop.startsWith("weapon:");
@@ -1154,53 +1292,159 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         c.font = "13px system-ui, sans-serif";
         c.textAlign = "center";
         c.textBaseline = "middle";
-        c.fillText(wep ? wep.icon : "🛡️", d.x, d.y + 1);
+        c.fillText(wep ? wep.icon : "👥", d.x, d.y + 1);
         c.restore();
       }
 
-      // 5 Enemy Types
+      // 5 Expressive Alien Enemy Types + Health Bars
       for (let i = 0; i < enemies.length; i++) {
         const en = enemies[i];
         c.save();
         c.translate(en.x, en.y);
-        c.fillStyle = en.flash > 0 ? "#ffffff" : en.color;
-        c.strokeStyle = "#f8fafc";
-        c.lineWidth = en.type === "boss" ? 3 : 1.8;
-        c.beginPath();
+        const fill = en.flash > 0 ? "#ffffff" : en.color;
+
         if (en.type === "sprinter") {
-          c.moveTo(0, en.r);
-          c.lineTo(-en.r, -en.r);
-          c.lineTo(en.r, -en.r);
-          c.closePath();
+          // Zapper Bug: wings + segmented body + pincers + glowing eyes
+          c.fillStyle = "rgba(254, 240, 138, 0.55)";
+          c.beginPath();
+          c.ellipse(-en.r * 0.9, -2, en.r * 0.55, en.r * 0.3, -0.35, 0, Math.PI * 2);
+          c.ellipse(en.r * 0.9, -2, en.r * 0.55, en.r * 0.3, 0.35, 0, Math.PI * 2);
+          c.fill();
+          c.fillStyle = fill;
+          c.strokeStyle = "#fef9c3";
+          c.lineWidth = 1.8;
+          c.beginPath();
+          c.ellipse(0, 0, en.r * 0.78, en.r * 1.05, 0, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          // Pincer mandibles pointing down toward player
+          c.strokeStyle = "#fde047";
+          c.lineWidth = 2.2;
+          c.beginPath();
+          c.moveTo(-4, en.r * 0.8);
+          c.lineTo(-7, en.r * 1.25);
+          c.moveTo(4, en.r * 0.8);
+          c.lineTo(7, en.r * 1.25);
+          c.stroke();
         } else if (en.type === "zigzag") {
-          c.moveTo(0, -en.r);
-          c.lineTo(en.r, 0);
-          c.lineTo(0, en.r);
-          c.lineTo(-en.r, 0);
+          // Void Squid: dome + waving tentacles
+          c.strokeStyle = fill;
+          c.lineWidth = 2.4;
+          for (let tIdx = -1; tIdx <= 1; tIdx++) {
+            c.beginPath();
+            c.moveTo(tIdx * 5, en.r * 0.3);
+            c.lineTo(tIdx * 8 + Math.sin(en.phase + tIdx) * 3, en.r * 1.15);
+            c.stroke();
+          }
+          c.fillStyle = fill;
+          c.strokeStyle = "#e0f2fe";
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(0, -2, en.r * 0.88, Math.PI, 0);
+          c.lineTo(en.r * 0.88, en.r * 0.45);
+          c.lineTo(-en.r * 0.88, en.r * 0.45);
           c.closePath();
+          c.fill();
+          c.stroke();
         } else if (en.type === "shield") {
-          c.roundRect(-en.r, -en.r * 0.85, en.r * 2, en.r * 1.7, 6);
-        } else {
+          // Cyber Brute: horned armored monster
+          c.fillStyle = "#e2e8f0";
+          c.beginPath();
+          c.moveTo(-en.r * 0.65, -en.r * 0.6);
+          c.lineTo(-en.r * 1.05, -en.r * 1.2);
+          c.lineTo(-en.r * 0.25, -en.r * 0.85);
+          c.moveTo(en.r * 0.65, -en.r * 0.6);
+          c.lineTo(en.r * 1.05, -en.r * 1.2);
+          c.lineTo(en.r * 0.25, -en.r * 0.85);
+          c.fill();
+          c.fillStyle = fill;
+          c.strokeStyle = "#e9d5ff";
+          c.lineWidth = 2.4;
+          c.beginPath();
+          c.roundRect(-en.r * 0.92, -en.r * 0.82, en.r * 1.84, en.r * 1.64, 7);
+          c.fill();
+          c.stroke();
+        } else if (en.type === "boss") {
+          // Alien Mothership / War Boss: twin war horns, armored skull plates, 3 eyes & fangs
+          c.fillStyle = "#fecaca";
+          c.beginPath();
+          c.moveTo(-en.r * 0.6, -en.r * 0.7);
+          c.lineTo(-en.r * 1.15, -en.r * 1.25);
+          c.lineTo(-en.r * 0.2, -en.r * 0.9);
+          c.moveTo(en.r * 0.6, -en.r * 0.7);
+          c.lineTo(en.r * 1.15, -en.r * 1.25);
+          c.lineTo(en.r * 0.2, -en.r * 0.9);
+          c.fill();
+          c.fillStyle = fill;
+          c.strokeStyle = "#fecaca";
+          c.lineWidth = 3;
+          c.beginPath();
           c.arc(0, 0, en.r, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          // Fangs
+          c.fillStyle = "#ffffff";
+          for (const fx of [-10, 0, 10]) {
+            c.beginPath();
+            c.moveTo(fx - 3, en.r * 0.35);
+            c.lineTo(fx + 3, en.r * 0.35);
+            c.lineTo(fx, en.r * 0.68);
+            c.closePath();
+            c.fill();
+          }
+        } else {
+          // Slime Alien Grunt: antennae + lumpy alien head + toothy grin
+          c.strokeStyle = "#bbf7d0";
+          c.lineWidth = 2;
+          c.beginPath();
+          c.moveTo(-5, -en.r * 0.75);
+          c.lineTo(-9, -en.r * 1.25);
+          c.moveTo(5, -en.r * 0.75);
+          c.lineTo(9, -en.r * 1.25);
+          c.stroke();
+          c.fillStyle = fill;
+          c.strokeStyle = "#dcfce7";
+          c.lineWidth = 2;
+          c.beginPath();
+          c.arc(0, 0, en.r, 0, Math.PI * 2);
+          c.fill();
+          c.stroke();
+          c.fillStyle = "#064e3b";
+          c.fillRect(-6, 4, 12, 3);
         }
-        c.fill();
-        c.stroke();
 
-        // HP label
-        c.fillStyle = "#0f172a";
-        c.font = `bold ${en.type === "boss" ? 13 : 10}px system-ui, sans-serif`;
-        c.textAlign = "center";
-        c.textBaseline = "middle";
-        c.fillText(String(Math.ceil(en.hp)), 0, 1);
-
-        if (en.type === "boss") {
-          const bw = 64;
-          c.fillStyle = "rgba(15, 23, 42, 0.85)";
-          c.fillRect(-bw * 0.5, -en.r - 12, bw, 5);
+        // Alien glowing eyes
+        c.fillStyle = en.type === "boss" || en.type === "sprinter" ? "#fef08a" : "#0f172a";
+        if (en.type === "zigzag") {
+          c.beginPath();
+          c.arc(0, -1, 4.2, 0, Math.PI * 2);
+          c.fill();
           c.fillStyle = "#ef4444";
-          c.fillRect(-bw * 0.5, -en.r - 12, bw * Math.max(0, en.hp / en.maxHp), 5);
+          c.beginPath();
+          c.arc(0, -1, 1.8, 0, Math.PI * 2);
+          c.fill();
+        } else {
+          const er = en.type === "boss" ? 4.2 : 2.6;
+          c.beginPath();
+          c.arc(-en.r * 0.35, -2, er, 0, Math.PI * 2);
+          c.arc(en.r * 0.35, -2, er, 0, Math.PI * 2);
+          c.fill();
+          if (en.type === "boss") {
+            c.beginPath();
+            c.arc(0, -en.r * 0.35, 3.4, 0, Math.PI * 2);
+            c.fill();
+          }
         }
         c.restore();
+
+        drawHpBar(
+          en.x,
+          en.y - en.r - 12,
+          en.type === "boss" ? 68 : Math.max(26, en.r * 1.9),
+          en.hp,
+          en.maxHp,
+          en.type === "boss" ? "#ef4444" : en.color
+        );
       }
 
       // Bullets
@@ -1236,21 +1480,40 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       }
       c.globalAlpha = 1;
 
-      // Player + squad drone wingmen + equipped Math Galaxy pet
+      // Player Army Formation (1 equipped Math Galaxy pet + visible shooting army buddies)
       const spec = WEAPONS[player.weaponId] || WEAPONS.blaster;
       if (player.invuln <= 0 || Math.floor(player.invuln * 14) % 2 === 0) {
-        const droneVis = Math.min(8, Math.max(0, player.squad - 1));
-        for (let d = 0; d < droneVis; d++) {
-          const side = d % 2 === 0 ? -1 : 1;
-          const rank = Math.floor(d / 2) + 1;
-          const dx = player.x + side * (22 + rank * 11);
-          const dy = player.y + 8 + rank * 3;
+        const petImg = api.getSprite("pet");
+        const bobY = Math.sin(player.bob) * 1.5;
+        const unitSlots = getArmyUnitOffsets(player.squad);
+
+        // Draw helper army troopers behind/around hero first
+        for (let u = unitSlots.length - 1; u >= 1; u--) {
+          const ux = player.x + unitSlots[u].ox;
+          const uy = player.y + unitSlots[u].oy + bobY * 0.6;
+          c.save();
+          c.translate(ux, uy);
           c.fillStyle = spec.color;
+          c.fillRect(-2, -11, 4, 5);
+          c.fillStyle = "rgba(15, 23, 42, 0.82)";
+          c.strokeStyle = spec.color;
+          c.lineWidth = 1.6;
           c.beginPath();
-          c.arc(dx, dy, 5, 0, Math.PI * 2);
+          c.arc(0, 0, 8.5, 0, Math.PI * 2);
           c.fill();
+          c.stroke();
+          if (petImg && petImg.complete && petImg.naturalWidth > 0) {
+            c.drawImage(petImg, -7.5, -7.5, 15, 15);
+          } else {
+            c.fillStyle = "#38bdf8";
+            c.beginPath();
+            c.arc(0, 0, 5.5, 0, Math.PI * 2);
+            c.fill();
+          }
+          c.restore();
         }
 
+        // Main Hero Commander at front
         c.save();
         c.translate(player.x, player.y);
         c.fillStyle = "rgba(15, 23, 42, 0.85)";
@@ -1265,8 +1528,6 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         c.fillStyle = spec.color;
         c.fillRect(-3, -player.r - 6, 6, 8);
 
-        const petImg = api.getSprite("pet");
-        const bobY = Math.sin(player.bob) * 1.5;
         if (petImg && petImg.complete && petImg.naturalWidth > 0) {
           c.drawImage(petImg, -16, -16 + bobY, 32, 32);
         } else {
@@ -1277,9 +1538,9 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         }
 
         c.fillStyle = "#f8fafc";
-        c.font = "bold 12px system-ui, sans-serif";
+        c.font = "bold 11px system-ui, sans-serif";
         c.textAlign = "center";
-        c.fillText(`${player.squad}x Squad`, 0, player.r + 16);
+        c.fillText(`Army: ${player.squad}`, 0, -player.r - 14);
         c.restore();
       }
 
@@ -1308,7 +1569,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       c.font = "bold 12px system-ui, sans-serif";
       c.textAlign = "left";
       c.textBaseline = "middle";
-      c.fillText(`${spec.icon} ${spec.name} • ${player.squad}x`, 22, 24);
+      c.fillText(`${spec.icon} ${spec.name} • Army ${player.squad}`, 22, 24);
 
       c.textAlign = "right";
       c.fillStyle = "#fbbf24";

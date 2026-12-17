@@ -1047,14 +1047,16 @@ test("Gate Blitz enforces Test Lab gating, compact deterministic text levels, 5 
   for (let i = 0; i < 8; i++) assert.equal(rA(), rB());
 
   // Custom level save/load + Level Builder DOM controls (gates, sub, boxes, weapons, enemies, HP checkpoints, export)
+  assert(Levels.PROP_CATALOG.length >= 6, "Gate Blitz should offer 6 roadblock scenery prop types");
   const customTxt = [
     "# LEVEL: test-builder-lvl | Builder Test | 🛠️ | seed=777 | Mini clear test",
     "@0.0  GATE   C  x2",
-    "@0.4  BOX    C  hp=12  drop=weapon:twin-pulse",
+    "@0.4  BOX    C  hp=10  prop=bus  drop=weapon:twin-pulse",
     "@0.8  HP     mult=1.5",
-    "@1.0  WAVE   grunt  C  n=2  hp=8"
+    "@1.0  WAVE   grunt  C  n=2  hp=6"
   ].join("\n");
   const parsedCustom = Levels.parseLevelText(customTxt);
+  assert.equal(parsedCustom.events[1].prop, "bus", "BOX prop=bus should parse and preserve scenery type");
   Levels.saveCustomLevel(parsedCustom);
   const loaded = Levels.loadCustomLevels();
   assert(loaded.some((c) => c.id === "test-builder-lvl"), "Custom level should save/reload from localStorage");
@@ -1089,7 +1091,8 @@ test("Gate Blitz enforces Test Lab gating, compact deterministic text levels, 5 
   const overlay = stageContainer.children[0];
   assert(overlay && overlay.innerHTML.includes("gb-add-gate"), "Builder should include Multiplier Gate tool");
   assert(overlay.innerHTML.includes("gb-add-sub"), "Builder should include Subtraction Field tool");
-  assert(overlay.innerHTML.includes("gb-add-box"), "Builder should include Shoot-Through Box tool");
+  assert(overlay.innerHTML.includes("gb-add-box"), "Builder should include Roadblock Scenery tool");
+  assert(overlay.innerHTML.includes("gb-box-prop"), "Builder should include scenery prop selector");
   assert(overlay.innerHTML.includes("gb-add-weapon"), "Builder should include Weapon Crate tool");
   assert(overlay.innerHTML.includes("gb-add-wave"), "Builder should include Enemy Wave tool");
   assert(overlay.innerHTML.includes("gb-add-hp"), "Builder should include Enemy HP Scaling tool");

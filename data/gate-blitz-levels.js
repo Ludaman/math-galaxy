@@ -3,12 +3,21 @@ window.GATE_BLITZ_LEVELS = (function () {
   const STORAGE_KEY = "math_galaxy_gate_blitz_custom_v1";
 
   const ENEMY_TYPES = {
-    grunt: { id: "grunt", label: "Scout Blob", icon: "🟢", color: "#4ade80", speed: 82, hpMult: 1.0, radius: 14, breachCost: 1 },
-    sprinter: { id: "sprinter", label: "Dart Raider", icon: "🟡", color: "#facc15", speed: 128, hpMult: 0.72, radius: 12, breachCost: 1 },
-    zigzag: { id: "zigzag", label: "Warp Weaver", icon: "🔷", color: "#38bdf8", speed: 94, hpMult: 1.15, radius: 14, breachCost: 1 },
-    shield: { id: "shield", label: "Armored Tank", icon: "🛡️", color: "#a855f7", speed: 58, hpMult: 2.7, radius: 19, breachCost: 2 },
-    boss: { id: "boss", label: "Dreadnought", icon: "👹", color: "#ef4444", speed: 36, hpMult: 7.5, radius: 30, breachCost: 5 }
+    grunt: { id: "grunt", label: "Slime Alien", icon: "👾", color: "#4ade80", speed: 78, hpMult: 1.0, radius: 15, breachCost: 1 },
+    sprinter: { id: "sprinter", label: "Zapper Bug", icon: "🦂", color: "#facc15", speed: 120, hpMult: 0.72, radius: 13, breachCost: 1 },
+    zigzag: { id: "zigzag", label: "Void Squid", icon: "🐙", color: "#38bdf8", speed: 90, hpMult: 1.15, radius: 15, breachCost: 1 },
+    shield: { id: "shield", label: "Cyber Brute", icon: "👹", color: "#a855f7", speed: 56, hpMult: 2.7, radius: 20, breachCost: 2 },
+    boss: { id: "boss", label: "Alien Boss", icon: "🛸", color: "#ef4444", speed: 34, hpMult: 7.5, radius: 31, breachCost: 5 }
   };
+
+  const PROP_CATALOG = [
+    { id: "barrel", label: "Fuel Barrels", icon: "🛢️" },
+    { id: "fence", label: "Spike Fence", icon: "🚧" },
+    { id: "wall", label: "Brick Wall", icon: "🧱" },
+    { id: "car", label: "Wrecked Car", icon: "🚗" },
+    { id: "bus", label: "Armored Bus", icon: "🚌" },
+    { id: "gate", label: "Iron Gate", icon: "⛩️" }
+  ];
 
   const WEAPON_CATALOG = [
     { id: "blaster", label: "Pulse Blaster", icon: "🔫", color: "#38bdf8" },
@@ -19,72 +28,72 @@ window.GATE_BLITZ_LEVELS = (function () {
     { id: "tesla-bolt", label: "Tesla Arc", icon: "🌩️", color: "#2dd4bf" }
   ];
 
-  // Compact plain-text level files (< 800 bytes each) for predictable, deterministically beatable layouts
+  // Compact plain-text level files (< 1KB each) for deterministic, strategy-driven levels
   const BUILTIN_LEVEL_TEXTS = [
-`# LEVEL: level-1 | Bridge Ambush | 🌉 | seed=101 | Pick boost gates, crack weapon crates & beat the Dreadnought!
+`# LEVEL: level-1 | Bridge Ambush | 🌉 | seed=101 | Grow your army at boost portals, smash roadblocks & beat the Alien Boss!
 @0.0  GATE   L  +2
+@0.0  SUB    R  -1
+@1.8  WAVE   grunt    C   n=3  hp=9
+@3.8  BOX    L  hp=14    prop=barrel  drop=weapon:twin-pulse
+@3.8  BOX    R  hp=16    prop=fence   drop=none
+@5.8  HP     mult=1.4
+@6.2  GATE   L  x2
+@6.2  SUB    R  -2
+@8.2  WAVE   sprinter R   n=4  hp=11
+@10.6 BOX    C  hp=38    prop=car     drop=weapon:tri-laser
+@12.8 WAVE   zigzag   L   n=4  hp=20
+@15.0 HP     mult=1.8
+@15.4 GATE   R  +4
+@15.4 SUB    L  -3
+@17.2 WAVE   shield   C   n=2  hp=52
+@19.6 WEAPON R  plasma-cannon  hp=32
+@22.0 WAVE   grunt    L   n=4  hp=22
+@24.6 WAVE   boss     C   n=1  hp=190`,
+
+`# LEVEL: level-2 | Junkyard Roadblock | 🚗 | seed=202 | Blast through barrels, fences, cars & buses to power up your army!
+@0.0  BOX    L  hp=12    prop=barrel  drop=squad:+2
 @0.0  SUB    R  -2
-@1.6  WAVE   grunt    C   n=4  hp=10
-@3.4  BOX    L  hp=18    drop=weapon:twin-pulse
-@3.4  BOX    R  hp=20    drop=none
-@5.5  HP     mult=1.4
-@6.0  GATE   L  x2
-@6.0  SUB    R  -3
-@7.8  WAVE   sprinter R   n=5  hp=12
-@10.2 BOX    C  hp=48    drop=weapon:tri-laser
-@12.2 WAVE   zigzag   L   n=4  hp=22
-@14.4 HP     mult=1.9
-@14.8 GATE   R  +4
-@14.8 SUB    L  -4
-@16.6 WAVE   shield   C   n=2  hp=58
-@19.2 WEAPON R  plasma-cannon  hp=38
-@21.5 WAVE   grunt    L   n=5  hp=24
-@24.0 WAVE   boss     C   n=1  hp=220`,
+@2.0  WAVE   sprinter C   n=4  hp=11
+@4.0  GATE   L  x2
+@4.0  BOX    R  hp=28    prop=fence   drop=weapon:gatling
+@6.4  WAVE   zigzag   C   n=4  hp=18
+@8.6  HP     mult=1.5
+@9.0  BOX    L  hp=52    prop=car     drop=weapon:tesla-bolt
+@9.0  BOX    R  hp=54    prop=wall    drop=none
+@11.6 WAVE   shield   L   n=2  hp=50
+@12.0 GATE   R  +5
+@14.2 SUB    C  /2
+@14.2 GATE   L  x2
+@16.4 WAVE   sprinter R   n=5  hp=20
+@18.8 HP     mult=2.0
+@19.2 WEAPON C  plasma-cannon  hp=48
+@21.8 WAVE   zigzag   R   n=5  hp=30
+@24.4 BOX    C  hp=95    prop=bus     drop=squad:+4
+@27.0 WAVE   boss     C   n=1  hp=290`,
 
-`# LEVEL: level-2 | Crate Gauntlet | 📦 | seed=202 | Focus fire to smash heavy armored boxes and unlock Gatling firepower!
-@0.0  BOX    L  hp=16    drop=squad:+2
-@0.0  SUB    R  -3
-@1.8  WAVE   sprinter C   n=4  hp=12
-@3.8  GATE   L  x2
-@3.8  BOX    R  hp=34    drop=weapon:gatling
-@6.0  WAVE   zigzag   C   n=5  hp=20
-@8.4  HP     mult=1.6
-@8.8  BOX    L  hp=65    drop=weapon:tesla-bolt
-@8.8  BOX    R  hp=65    drop=none
-@11.4 WAVE   shield   L   n=2  hp=55
-@11.8 GATE   R  +5
-@14.0 SUB    C  /2
-@14.0 GATE   L  x2
-@16.2 WAVE   sprinter R   n=6  hp=22
-@18.5 HP     mult=2.2
-@19.0 WEAPON C  plasma-cannon  hp=55
-@21.5 WAVE   zigzag   R   n=5  hp=34
-@24.2 WAVE   shield   C   n=3  hp=85
-@27.2 WAVE   boss     C   n=1  hp=340`,
-
-`# LEVEL: level-3 | Dreadnought Siege | 🛸 | seed=303 | Tough division gates & rising HP checkpoints test your lane routing!
+`# LEVEL: level-3 | Highway Siege | 🚌 | seed=303 | Dodge division traps, shred armored buses & survive rising alien HP!
 @0.0  GATE   L  +3
-@0.0  SUB    R  -3
-@1.6  WAVE   grunt    C   n=5  hp=14
-@3.6  BOX    L  hp=30    drop=weapon:twin-pulse
-@3.6  SUB    R  -4
-@5.8  HP     mult=1.5
-@6.2  WAVE   sprinter L   n=6  hp=18
-@8.6  GATE   R  x2
-@8.6  BOX    C  hp=55    drop=weapon:tri-laser
-@11.0 WAVE   zigzag   C   n=5  hp=28
-@13.5 HP     mult=2.1
-@13.8 SUB    L  /2
-@13.8 GATE   R  +6
-@16.0 BOX    R  hp=90    drop=weapon:plasma-cannon
-@18.5 WAVE   shield   L   n=3  hp=80
-@21.2 HP     mult=2.7
-@21.6 GATE   L  x2
-@21.6 SUB    C  -6
-@24.0 WEAPON R  tesla-bolt  hp=70
-@26.5 WAVE   sprinter C   n=7  hp=32
-@29.2 WAVE   shield   R   n=3  hp=110
-@32.0 WAVE   boss     C   n=1  hp=480`
+@0.0  SUB    R  -2
+@1.8  WAVE   grunt    C   n=4  hp=12
+@3.8  BOX    L  hp=24    prop=fence   drop=weapon:twin-pulse
+@3.8  SUB    R  -3
+@6.0  HP     mult=1.5
+@6.4  WAVE   sprinter L   n=5  hp=16
+@8.8  GATE   R  x2
+@8.8  BOX    C  hp=46    prop=wall    drop=weapon:tri-laser
+@11.2 WAVE   zigzag   C   n=5  hp=25
+@13.8 HP     mult=2.0
+@14.0 SUB    L  /2
+@14.0 GATE   R  +6
+@16.4 BOX    R  hp=78    prop=bus     drop=weapon:plasma-cannon
+@18.8 WAVE   shield   L   n=3  hp=72
+@21.4 HP     mult=2.5
+@21.8 GATE   L  x2
+@21.8 SUB    C  -5
+@24.2 WEAPON R  tesla-bolt  hp=62
+@26.6 WAVE   sprinter C   n=6  hp=28
+@29.4 WAVE   shield   R   n=3  hp=96
+@32.2 WAVE   boss     C   n=1  hp=420`
   ];
 
   function createSeededRng(seedVal) {
@@ -175,11 +184,16 @@ window.GATE_BLITZ_LEVELS = (function () {
         });
       } else if (kind === "BOX") {
         const lane = normalizeLane(parts[2]);
+        const boxHp = Math.max(5, Number(kv.hp) || 25);
+        const propRaw = String(kv.prop || "").toLowerCase();
+        const defaultProp = boxHp >= 75 ? "bus" : boxHp >= 45 ? "car" : boxHp >= 26 ? "wall" : "barrel";
+        const prop = PROP_CATALOG.some((p) => p.id === propRaw) ? propRaw : defaultProp;
         level.events.push({
           t,
           kind: "box",
           lane,
-          hp: Math.max(5, Number(kv.hp) || 25),
+          hp: boxHp,
+          prop,
           drop: kv.drop || "none"
         });
       } else if (kind === "WEAPON") {
@@ -236,7 +250,8 @@ window.GATE_BLITZ_LEVELS = (function () {
         const sym = ev.op === "*" ? "x" : ev.op === "/" ? "/" : ev.op === "-" ? "-" : "+";
         lines.push(`${tStr}  ${tag.padEnd(6)} ${lane}  ${sym}${ev.val}`);
       } else if (ev.kind === "box") {
-        lines.push(`${tStr}  BOX    ${lane}  hp=${Math.round(ev.hp || 25)}  drop=${ev.drop || "none"}`);
+        const propTag = ev.prop ? `  prop=${ev.prop}` : "";
+        lines.push(`${tStr}  BOX    ${lane}  hp=${Math.round(ev.hp || 25)}${propTag}  drop=${ev.drop || "none"}`);
       } else if (ev.kind === "weapon") {
         lines.push(`${tStr}  WEAPON ${lane}  ${ev.weaponId || "twin-pulse"}  hp=${Math.round(ev.hp || 30)}`);
       } else if (ev.kind === "wave") {
@@ -335,6 +350,7 @@ window.GATE_BLITZ_LEVELS = (function () {
 
   return {
     ENEMY_TYPES,
+    PROP_CATALOG,
     WEAPON_CATALOG,
     BUILTIN_LEVEL_TEXTS,
     getBuiltinLevels,

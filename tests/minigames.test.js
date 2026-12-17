@@ -1145,15 +1145,26 @@ test("Gate Blitz enforces Test Lab gating, compact deterministic text levels, 5 
   const sStart = pInst.getDebugState();
   assert.equal(sStart.squad, 1);
 
-  // Move left/right cleanly with keyboard & pointer
+  // Move left/right cleanly with keyboard & relative touch drag anywhere on screen
   pInst.onKeyDown("ArrowLeft");
   pInst.update(0.05);
   pInst.onKeyUp("ArrowLeft");
-  assert(pInst.getDebugState().playerX < sStart.playerX, "ArrowLeft should slide character left");
-  pInst.onPointerDown(190, 400);
-  pInst.onPointerMove(190, 400);
-  for (let i = 0; i < 10; i++) pInst.update(0.03);
+  const afterKeyLeft = pInst.getDebugState().playerX;
+  assert(afterKeyLeft < sStart.playerX, "ArrowLeft should slide character left");
+
+  // Touching down on far-right side must NOT jump toward finger; dragging left moves left, dragging right moves right
+  pInst.onPointerDown(330, 400);
+  for (let i = 0; i < 6; i++) pInst.update(0.03);
+  assert.equal(pInst.getDebugState().playerX, afterKeyLeft, "Touching down without dragging must not pull player toward finger");
+  pInst.onPointerMove(290, 400);
+  assert(pInst.getDebugState().playerX < afterKeyLeft - 30, "Dragging finger left while on right side must move character left");
+  const afterDragLeft = pInst.getDebugState().playerX;
+  pInst.onPointerMove(344, 400);
+  assert(pInst.getDebugState().playerX > afterDragLeft + 40, "Dragging finger right must slide character right");
   pInst.onPointerUp();
+  pInst.onKeyDown("ArrowRight");
+  for (let i = 0; i < 6 && pInst.getDebugState().playerX < 185; i++) pInst.update(0.03);
+  pInst.onKeyUp("ArrowRight");
 
   // Hold center lane to collect x2 gate, crack weapon box, upgrade weapon, and clear final wave
   for (let i = 0; i < 500 && !endMeta; i++) {

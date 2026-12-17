@@ -4,7 +4,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
   title: "Gate Blitz",
   icon: "🚧",
   tagline: "Slide left/right & auto-fire forward through multiplier gates, crates, weapon drops & 5 scaling enemy types — plus a Level Builder!",
-  controlsHint: "Drag Left/Right (or A/D / Arrows) • Character Auto-Shoots Forward",
+  controlsHint: "Touch & Slide Left/Right Anywhere (or A/D / Arrows) • Auto-Shoots Forward",
   labOnly: true,
   timeMode: "min",
   scenarios: [
@@ -1090,11 +1090,6 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       if (moveDir !== 0) {
         player.x += moveDir * 330 * dt;
         player.bob += dt * 14;
-      } else if (pointerActive && targetX !== null) {
-        const dx = targetX - player.x;
-        const step = Math.sign(dx) * Math.min(Math.abs(dx), 420 * dt);
-        player.x += step;
-        if (Math.abs(dx) > 2) player.bob += dt * 14;
       }
       player.x = Math.max(g.leftX + player.r, Math.min(g.rightX - player.r, player.x));
 
@@ -2059,7 +2054,13 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         }
         return;
       }
-      if (!pointerActive) return;
+      if (!pointerActive || !player || over) return;
+      if (targetX !== null) {
+        const g = getBridgeGeom();
+        const dx = (x - targetX) * 1.25;
+        player.x = Math.max(g.leftX + player.r, Math.min(g.rightX - player.r, player.x + dx));
+        player.bob += Math.abs(dx) * 0.14;
+      }
       targetX = x;
     }
 

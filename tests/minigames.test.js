@@ -60,11 +60,13 @@ function loadMiniGamesSandbox() {
   runRepoScript(sandbox, "js/minigames/crash-junction.js");
   runRepoScript(sandbox, "js/minigames/pet-racer.js");
   runRepoScript(sandbox, "js/minigames/demolition-derby.js");
+  runRepoScript(sandbox, "data/gate-blitz-levels.js");
   runRepoScript(sandbox, "js/minigames/alien-swarm.js");
+  runRepoScript(sandbox, "js/minigames/gate-blitz.js");
   return sandbox;
 }
 
-test("MiniGameLab registers all 14 arcade prototypes cleanly", () => {
+test("MiniGameLab registers all 15 arcade prototypes cleanly", () => {
   const sandbox = loadMiniGamesSandbox();
   const games = sandbox.window.MiniGameLab.getGames();
   const ids = Array.from(games, (g) => g.id);
@@ -82,7 +84,8 @@ test("MiniGameLab registers all 14 arcade prototypes cleanly", () => {
     "crash-junction",
     "pet-racer",
     "demolition-derby",
-    "alien-swarm"
+    "alien-swarm",
+    "gate-blitz"
   ]);
   for (const g of games) {
     assert(typeof g.title === "string" && g.title.length > 0);
@@ -1008,4 +1011,117 @@ test("Alien Swarm gates in Test Lab, moves via thumb joystick, auto-shoots, drop
     assert(late.spawnInterval < earlyInterval * 0.25, `Spawn interval past 60s should tighten dramatically (${earlyInterval} -> ${late.spawnInterval})`);
   }
   inst.draw(ctx);
+});
+
+test("Gate Blitz enforces Test Lab gating, compact deterministic text levels, 5 enemy types, Level Builder & full clear", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const lab = sandbox.window.MiniGameLab;
+  const Levels = sandbox.window.GATE_BLITZ_LEVELS;
+  const blitzSpec = lab.getGames().find((g) => g.id === "gate-blitz");
+
+  assert(blitzSpec, "gate-blitz must be registered in MiniGameLab");
+  assert.equal(blitzSpec.labOnly, true, "gate-blitz must remain gated inside Parent Test Lab");
+  assert(!lab.getGames({ excludeLabOnly: true }).some((g) => g.id === "gate-blitz"));
+  assert.equal(Object.keys(Levels.ENEMY_TYPES).length, 5, "Gate Blitz must provide 5 distinct enemy types");
+
+  // Compact text parser + serializer roundtrip & local custom persistence
+  const builtins = Levels.getBuiltinLevels();
+  assert(builtins.length >= 3, "At least 3 deterministic built-in levels should exist");
+  for (const lv of builtins) {
+    const txt = Levels.serializeLevelText(lv);
+    assert(txt.length < 1000, `Level ${lv.id} text should stay compact (<1KB), got ${txt.length} bytes`);
+    const reparsed = Levels.parseLevelText(txt);
+    assert.equal(reparsed.id, lv.id);
+    assert.equal(reparsed.seed, lv.seed);
+    assert.equal(reparsed.events.length, lv.events.length);
+  }
+
+  // Deterministic PRNG produces identical sequence for equal seeds
+  const rA = Levels.createSeededRng(101);
+  const rB = Levels.createSeededRng(101);
+  for (let i = 0; i < 8; i++) assert.equal(rA(), rB());
+
+  // Custom level save/load + Level Builder DOM controls (gates, sub, boxes, weapons, enemies, HP checkpoints, export)
+  const customTxt = [
+    "# LEVEL: test-builder-lvl | Builder Test | 🛠️ | seed=777 | Mini clear test",
+    "@0.0  GATE   C  x2",
+    "@0.4  BOX    C  hp=12  drop=weapon:twin-pulse",
+    "@0.8  HP     mult=1.5",
+    "@1.0  WAVE   grunt  C  n=2  hp=8"
+  ].join("\n");
+  const parsedCustom = Levels.parseLevelText(customTxt);
+  Levels.saveCustomLevel(parsedCustom);
+  const loaded = Levels.loadCustomLevels();
+  assert(loaded.some((c) => c.id === "test-builder-lvl"), "Custom level should save/reload from localStorage");
+  const est = Levels.estimateLevelStats(parsedCustom);
+  assert.equal(est.enemyCount, 2);
+  assert.equal(est.peakHpMult, 1.5);
+
+  // Test interactive Level Builder UI overlay inside container
+  const stageContainer = sandbox.document.createElement("div");
+  sandbox.document.body.appendChild(stageContainer);
+  let endMeta = null;
+  let endScore = 0;
+  const ctx = makeMockCanvasCtx();
+  const builderApi = {
+    getSize: () => ({ width: 380, height: 540 }),
+    getContainer: () => stageContainer,
+    getLaunchOpts: () => ({ scenarioId: "builder" }),
+    getEquipped: () => ({ pet: "pet-astro-pup" }),
+    getSprite: () => null,
+    setScore(s) { endScore = s; },
+    endRun: (s, _msg, meta) => {
+      endScore = s;
+      endMeta = meta;
+    },
+    sound: sandbox.window.SoundFX,
+    drawStarfield() {},
+    createStars: () => [{ x: 0.4, y: 12, r: 1, speed: 0.2, alpha: 0.8 }]
+  };
+  const bInst = blitzSpec.create(ctx, builderApi);
+  bInst.init();
+  assert.equal(bInst.getDebugState().mode, "builder", "Builder scenario should open interactive Level Builder overlay");
+  const overlay = stageContainer.children[0];
+  assert(overlay && overlay.innerHTML.includes("gb-add-gate"), "Builder should include Multiplier Gate tool");
+  assert(overlay.innerHTML.includes("gb-add-sub"), "Builder should include Subtraction Field tool");
+  assert(overlay.innerHTML.includes("gb-add-box"), "Builder should include Shoot-Through Box tool");
+  assert(overlay.innerHTML.includes("gb-add-weapon"), "Builder should include Weapon Crate tool");
+  assert(overlay.innerHTML.includes("gb-add-wave"), "Builder should include Enemy Wave tool");
+  assert(overlay.innerHTML.includes("gb-add-hp"), "Builder should include Enemy HP Scaling tool");
+  assert(overlay.innerHTML.includes("gb-export-btn"), "Builder should include Export Text button");
+  assert(overlay.innerHTML.includes("gb-playtest-btn"), "Builder should include Playtest button");
+  bInst.destroy();
+
+  // Play through deterministic custom level from start to victory
+  endMeta = null;
+  endScore = 0;
+  const playApi = {
+    ...builderApi,
+    getLaunchOpts: () => ({ customLevel: parsedCustom })
+  };
+  const pInst = blitzSpec.create(ctx, playApi);
+  pInst.init();
+  const sStart = pInst.getDebugState();
+  assert.equal(sStart.squad, 1);
+
+  // Move left/right cleanly with keyboard & pointer
+  pInst.onKeyDown("ArrowLeft");
+  pInst.update(0.05);
+  pInst.onKeyUp("ArrowLeft");
+  assert(pInst.getDebugState().playerX < sStart.playerX, "ArrowLeft should slide character left");
+  pInst.onPointerDown(190, 400);
+  pInst.onPointerMove(190, 400);
+  for (let i = 0; i < 10; i++) pInst.update(0.03);
+  pInst.onPointerUp();
+
+  // Hold center lane to collect x2 gate, crack weapon box, upgrade weapon, and clear final wave
+  for (let i = 0; i < 500 && !endMeta; i++) {
+    pInst.update(0.04);
+  }
+  pInst.draw(ctx);
+  const sDone = pInst.getDebugState();
+  assert(sDone.squad >= 2, `Stepping into x2 gate should boost squad (${sDone.squad})`);
+  assert.equal(sDone.weaponId, "twin-pulse", "Cracking weapon box should equip Twin Pulse");
+  assert(sDone.hpMult >= 1.5, `HP checkpoint should scale enemy HP (${sDone.hpMult})`);
+  assert(endMeta && endMeta.completed === true, `Deterministic test level should be cleanly beatable (score=${endScore})`);
 });

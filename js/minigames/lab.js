@@ -95,6 +95,7 @@ window.MiniGameLab = (function () {
       "pet-racer": 18,
       "demolition-derby": 18,
       "alien-swarm": 18,
+      "gate-blitz": 18,
       "solar-duel": 20,
       "crash-junction": 20,
       "alien-squadron": 25

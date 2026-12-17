@@ -103,12 +103,14 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
         short: "Plasma",
         icon: "🔮",
         color: "#c084fc",
-        fireRate: 0.68,
-        damage: 2.8,
-        range: 350,
+        fireRate: 0.62,
+        damage: 3.0,
+        range: 360,
         kind: "plasma",
-        aoeRadius: 68,
-        speed: 355
+        count: 1,
+        spread: 0.18,
+        aoeRadius: 76,
+        speed: 380
       }
     };
 
@@ -494,9 +496,11 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
       const dmg = spec.damage * tierBonusDmg;
 
       if (spec.kind === "projectile" || spec.kind === "plasma") {
-        const extra = spec.kind === "plasma" ? 0 : Math.floor((tier - 1) / 1);
-        const total = spec.count + (spec.id === "rapid-blaster" ? Math.min(2, extra) : extra);
-        const spreadArc = spec.spread + (total > 1 && spec.spread === 0 ? 0.16 : 0);
+        const extra = spec.kind === "plasma" ? Math.floor((tier - 1) / 2) : Math.floor((tier - 1) / 1);
+        const baseCount = spec.count || 1;
+        const baseSpread = spec.spread || 0;
+        const total = baseCount + (spec.id === "rapid-blaster" ? Math.min(2, extra) : extra);
+        const spreadArc = baseSpread + (total > 1 && baseSpread === 0 ? 0.18 : 0);
         for (let i = 0; i < total; i++) {
           const offset = total === 1 ? 0 : ((i / (total - 1)) - 0.5) * spreadArc;
           const jitter = spec.id === "rapid-blaster" ? (Math.random() - 0.5) * 0.1 : 0;
@@ -504,13 +508,13 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
           bullets.push({
             x: player.x + Math.cos(ang) * (player.r + 4),
             y: player.y + Math.sin(ang) * (player.r + 4),
-            vx: Math.cos(ang) * spec.speed,
-            vy: Math.sin(ang) * spec.speed,
-            r: spec.kind === "plasma" ? 8 + tier : 4.2,
+            vx: Math.cos(ang) * (spec.speed || 420),
+            vy: Math.sin(ang) * (spec.speed || 420),
+            r: spec.kind === "plasma" ? 9 + tier : 4.2,
             color: spec.color,
             dmg,
-            life: spec.range / spec.speed + 0.15,
-            aoeRadius: spec.kind === "plasma" ? spec.aoeRadius + tier * 10 : 0
+            life: (spec.range || 320) / (spec.speed || 420) + 0.15,
+            aoeRadius: spec.kind === "plasma" ? (spec.aoeRadius || 68) + tier * 12 : 0
           });
         }
       } else if (spec.kind === "beam") {

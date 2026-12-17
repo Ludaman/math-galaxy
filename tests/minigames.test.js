@@ -988,14 +988,17 @@ test("Alien Swarm gates in Test Lab, moves via thumb joystick, auto-shoots, drop
   assert(sCombat.kills >= 1, `Auto-shooter should kill encroaching aliens automatically (kills=${sCombat.kills})`);
   assert(sCombat.score > 0, `Auto-combat kills should increment score (score=${sCombat.score})`);
 
-  // Random weapon pickup swaps weapons & levels up same-weapon tier
-  inst._testDropWeapon("lightning-chain");
-  assert.equal(inst.getTestState().weaponId, "lightning-chain");
-  assert.equal(inst.getTestState().weaponTier, 1);
-  inst._testDropWeapon("lightning-chain");
-  assert.equal(inst.getTestState().weaponTier, 2);
-  inst._testDropWeapon("dual-laser");
-  assert.equal(inst.getTestState().weaponId, "dual-laser");
+  // Every drop weapon swaps cleanly AND actively fires/kills enemies (regression guard for Plasma Cannon!)
+  for (const wId of ["rapid-blaster", "laser", "dual-laser", "triple-spread", "lightning-chain", "plasma-nova"]) {
+    inst._testDropWeapon(wId);
+    assert.equal(inst.getTestState().weaponId, wId);
+    const killsBefore = inst.getTestState().kills;
+    for (let f = 0; f < 90 && !endSummary; f++) inst.update(0.04);
+    assert(inst.getTestState().kills > killsBefore, `Weapon ${wId} must actively fire & kill aliens (before=${killsBefore}, after=${inst.getTestState().kills})`);
+  }
+  inst._testDropWeapon("plasma-nova");
+  inst._testDropWeapon("plasma-nova");
+  assert(inst.getTestState().weaponTier >= 2, "Duplicate pickup must level up Plasma weapon tier");
 
   // Draw HUD, arena, beams, and joystick cleanly without errors
   inst.draw(ctx);

@@ -897,6 +897,7 @@ window.MiniGameLab && window.MiniGameLab.registerGame({
             b.y >= box.y - box.h * 0.5 - b.r &&
             b.y <= box.y + box.h * 0.5 + b.r
           ) {
+            if (b.aoe > 0) emitBurst(b.x, b.y, b.color, 8);
             damageTarget(box, b.dmg, false);
             consumed = true;
             break;

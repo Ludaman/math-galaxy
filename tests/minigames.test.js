@@ -60,10 +60,11 @@ function loadMiniGamesSandbox() {
   runRepoScript(sandbox, "js/minigames/crash-junction.js");
   runRepoScript(sandbox, "js/minigames/pet-racer.js");
   runRepoScript(sandbox, "js/minigames/demolition-derby.js");
+  runRepoScript(sandbox, "js/minigames/alien-swarm.js");
   return sandbox;
 }
 
-test("MiniGameLab registers all 13 arcade prototypes cleanly", () => {
+test("MiniGameLab registers all 14 arcade prototypes cleanly", () => {
   const sandbox = loadMiniGamesSandbox();
   const games = sandbox.window.MiniGameLab.getGames();
   const ids = Array.from(games, (g) => g.id);
@@ -80,7 +81,8 @@ test("MiniGameLab registers all 13 arcade prototypes cleanly", () => {
     "black-hole",
     "crash-junction",
     "pet-racer",
-    "demolition-derby"
+    "demolition-derby",
+    "alien-swarm"
   ]);
   for (const g of games) {
     assert(typeof g.title === "string" && g.title.length > 0);
@@ -918,4 +920,92 @@ test("Demolition Derby 3D resolves 2D OBB SAT impulses, 5 wall-ride arenas, Spac
   inst.destroy();
   assert(endSummary && endSummary.includes("Last Pet Standing"), `Expected Last Pet Standing summary, got: ${endSummary}`);
   assert(endScore >= 500, `Expected KO + survival victory score >= 500, got ${endScore}`);
+});
+
+test("Alien Swarm gates in Test Lab, moves via thumb joystick, auto-shoots, drops weapons & scales past 60s", () => {
+  const sandbox = loadMiniGamesSandbox();
+  const lab = sandbox.window.MiniGameLab;
+  const allGames = lab.getGames();
+  const bonusGames = lab.getGames({ excludeLabOnly: true });
+  const swarmSpec = allGames.find((g) => g.id === "alien-swarm");
+
+  assert(swarmSpec, "alien-swarm must be registered in MiniGameLab");
+  assert.equal(swarmSpec.labOnly, true, "alien-swarm must stay gated inside Parent Test Lab");
+  assert(!bonusGames.some((g) => g.id === "alien-swarm"), "alien-swarm must be excluded from bonus rotation");
+  for (let i = 0; i < 30; i++) {
+    assert.notEqual(lab.pickRandomGame().id, "alien-swarm", "pickRandomGame must skip labOnly alien-swarm");
+  }
+
+  let endSummary = null;
+  let endScore = 0;
+  const ctx = makeMockCanvasCtx();
+  const api = {
+    getSize: () => ({ width: 380, height: 540 }),
+    getEquipped: () => ({ pet: "pet-astro-pup" }),
+    getSprite: () => null,
+    setScore(s) {
+      endScore = s;
+    },
+    endRun: (s, summary) => {
+      endScore = s;
+      endSummary = summary;
+    },
+    sound: sandbox.window.SoundFX,
+    drawStarfield() {},
+    createStars: () => [{ x: 0.4, y: 12, r: 1, speed: 0.2, alpha: 0.8 }]
+  };
+
+  const inst = swarmSpec.create(ctx, api);
+  inst.init();
+  const s0 = inst.getTestState();
+  assert.equal(s0.weaponId, "blaster");
+  assert(s0.alienCount >= 3, "Initial wave should spawn scouts immediately");
+
+  // Single-thumb joystick movement (move right and up)
+  const joyDefX = Math.max(66, Math.min(92, 380 * 0.22));
+  const joyDefY = Math.max(120, 540 - 78);
+  inst.onPointerDown(joyDefX, joyDefY);
+  inst.onPointerMove(joyDefX + 42, joyDefY - 12);
+  for (let i = 0; i < 20; i++) inst.update(0.03);
+  inst.onPointerUp();
+  const sMoved = inst.getTestState();
+  assert(sMoved.playerX > s0.playerX + 40, `Joystick should move player east (${s0.playerX} -> ${sMoved.playerX})`);
+  assert(sMoved.playerY < s0.playerY - 10, `Joystick should move player north (${s0.playerY} -> ${sMoved.playerY})`);
+
+  // Auto-shoot kills enemies without pressing any fire key or button
+  for (let i = 0; i < 180; i++) {
+    inst.update(0.04);
+  }
+  const sCombat = inst.getTestState();
+  assert(sCombat.kills >= 1, `Auto-shooter should kill encroaching aliens automatically (kills=${sCombat.kills})`);
+  assert(sCombat.score > 0, `Auto-combat kills should increment score (score=${sCombat.score})`);
+
+  // Random weapon pickup swaps weapons & levels up same-weapon tier
+  inst._testDropWeapon("lightning-chain");
+  assert.equal(inst.getTestState().weaponId, "lightning-chain");
+  assert.equal(inst.getTestState().weaponTier, 1);
+  inst._testDropWeapon("lightning-chain");
+  assert.equal(inst.getTestState().weaponTier, 2);
+  inst._testDropWeapon("dual-laser");
+  assert.equal(inst.getTestState().weaponId, "dual-laser");
+
+  // Draw HUD, arena, beams, and joystick cleanly without errors
+  inst.draw(ctx);
+
+  // Exponential scaling check: compare t<10s vs t>=60s threat & spawn interval
+  const earlyInterval = s0.spawnInterval;
+  const earlyThreat = s0.threatMultiplier;
+  for (let i = 0; i < 1200 && !endSummary; i++) {
+    inst.onKeyDown(i % 60 < 30 ? "ArrowRight" : "ArrowLeft");
+    inst.update(0.055);
+    inst.onKeyUp("ArrowRight");
+    inst.onKeyUp("ArrowLeft");
+  }
+  const late = inst.getTestState();
+  assert(late.elapsed >= 60 || endSummary, "Simulation should reach >= 60s or overwhelm player");
+  if (late.elapsed >= 60) {
+    assert(late.threatMultiplier > earlyThreat * 6, `Threat past 60s should scale exponentially (${earlyThreat} -> ${late.threatMultiplier})`);
+    assert(late.spawnInterval < earlyInterval * 0.25, `Spawn interval past 60s should tighten dramatically (${earlyInterval} -> ${late.spawnInterval})`);
+  }
+  inst.draw(ctx);
 });
